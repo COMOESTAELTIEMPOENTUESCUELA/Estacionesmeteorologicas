@@ -2184,6 +2184,30 @@ body.modo-pro .switch-modo { border-color: var(--acento); color: var(--acento); 
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .persona:hover, .postit.resaltada:hover { transform: none; }
 }
+
+/* ----- Recorridos guiados ----- */
+#tour { position: fixed; inset: 0; z-index: 3000; pointer-events: none; }
+#tour-foco { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(2, 6, 23, .58); outline: 2px solid var(--acento);
+  transition: left .25s, top .25s, width .25s, height .25s; pointer-events: none; }
+#tour-tarjeta { position: fixed; width: min(360px, calc(100vw - 20px)); background: var(--superficie); color: var(--tinta); border-radius: 14px;
+  padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); pointer-events: auto; border: 1px solid var(--borde); }
+#tour-tarjeta.abajo-fija { left: 10px !important; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); top: auto !important; width: auto; }
+#tour-tarjeta h3 { margin: 4px 0 6px; font-size: 16px; }
+#tour-tarjeta p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.tour-paso { font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--tinta-2); }
+.tour-botones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.tour-botones #tour-salir { margin-right: auto; }
+#tour-aviso, #tour-invita { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 3001;
+  background: var(--superficie); color: var(--tinta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100vw - 24px); }
+#tour-invita { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84px; }
+.rec-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.rec-btn { text-align: left; font: inherit; color: var(--tinta); background: var(--plano); border: 1px solid var(--borde); border-radius: 12px;
+  padding: 10px 12px; cursor: pointer; display: grid; gap: 3px; }
+.rec-btn:hover { border-color: var(--acento); }
+.rec-btn span { font-size: 13px; color: var(--tinta-2); }
+.rec-btn small { font-size: 12px; color: var(--tinta-2); }
 </style>
 </head>
 <body>
@@ -3301,6 +3325,13 @@ nos fue. Además funciona como la <b>agenda meteorológica</b> del grupo: lo que
 guardado en su día y se puede volver a encontrar.</p>
 <p class="ay-tip">💡 Casi todos los botones tienen una explicación: pasá el mouse por encima (en el celular, mantené apretado
 el botón medio segundo).</p>
+</section>
+
+<section id="ay-recorridos-sec" data-tit="Recorridos guiados">
+<h3>Recorridos guiados</h3>
+<p>La página te lleva paso a paso y te muestra cada cosa en su lugar. Avanzás con «Siguiente» o con las flechas del teclado, y
+salís cuando quieras (Esc). Los que ya hiciste quedan con ✓.</p>
+<div class="rec-lista" id="ay-recorridos"></div>
 </section>
 
 <section id="ay-moverse" data-tit="Cómo moverse">
@@ -11982,6 +12013,241 @@ addEventListener("popstate", (e) => {
   addEventListener("scroll", () => { if (mostrado) ocultar(); }, true);
   addEventListener("keydown", (e) => { if (e.key === "Escape") ocultar(); });
 })();
+</script>
+<div id="tour" hidden>
+  <div id="tour-foco"></div>
+  <div id="tour-tarjeta" role="dialog" aria-labelledby="tour-tit" aria-live="polite">
+    <div class="tour-paso" id="tour-paso"></div>
+    <h3 id="tour-tit"></h3>
+    <p id="tour-txt"></p>
+    <div class="tour-botones">
+      <button type="button" class="boton" id="tour-salir" title="Salir del recorrido (Esc)">Salir</button>
+      <button type="button" class="boton" id="tour-ant" title="Paso anterior (←)">← Anterior</button>
+      <button type="button" class="boton primario" id="tour-sig" title="Paso siguiente (→)">Siguiente →</button>
+    </div>
+  </div>
+</div>
+<div id="tour-aviso" role="status" hidden></div>
+<div id="tour-invita" hidden>¿Primera vez en Meteo UNLP?
+  <button type="button" class="boton primario" data-si="1">Hacé el recorrido (1 min)</button>
+  <button type="button" class="boton">Ahora no</button>
+</div>
+<script>
+// ----- Recorridos guiados: la página te lleva paso a paso, resaltando cada cosa -----
+// Cada paso: { sel: selector o lista de selectores (se usa el primero visible), titulo, texto,
+//              antes: () => { navegar a donde está }, si: () => condición para mostrarlo }.
+// Si el elemento no existe o no se ve (sin sesión, copia pública, celular), el paso se saltea.
+const RECORRIDOS = {
+  primeros: {
+    titulo: "Primeros pasos", dura: "1 min",
+    desc: "Las secciones, cómo moverse y las opciones de arriba.",
+    pasos: [
+      { sel: "#nav-principal", antes: () => irGrupo("ahora"), titulo: "Las secciones",
+        texto: "Arriba están las secciones: <b>Ahora</b> (lo que pasa en este momento), <b>Análisis</b> (cartas, satélite y observaciones de una hora), <b>Pronóstico</b> (el modelo GFS y lo que pronosticamos), <b>Verificación</b> (cómo nos fue) y <b>Grupo</b> (cuando ingresás)." },
+      { sel: "#subnav", titulo: "Las partes de cada sección",
+        texto: "Algunas secciones tienen partes. En <b>Ahora</b>: el mapa, las estaciones automáticas, las del SMN, la lluvia del día, comparar estaciones y el estado de cada una." },
+      { sel: ".switch-modo", titulo: "Modo Análisis",
+        texto: "Prendido muestra las herramientas completas: tablas, más cartas y atajos de teclado. Apagado, la página queda más simple. Se recuerda en este navegador." },
+      { sel: ".letra", titulo: "Tamaño de la letra", texto: "Agrandá o achicá toda la página. También queda guardado." },
+      { sel: "#ayuda-btn", titulo: "La ayuda completa",
+        texto: "Todo explicado en detalle, con buscador: qué es cada carta, cada número y cada sigla. Los recorridos guiados también están ahí." },
+      { sel: "#tema", titulo: "Claro u oscuro", texto: "Cambia el tema: automático (el de tu sistema), claro u oscuro." },
+      { sel: "#cuenta", titulo: "Tu cuenta",
+        texto: "Ingresando, aparece la sección <b>Grupo</b>: publicar lo que viste, dibujar sobre las cartas, mensajes, la reunión sinóptica y avisos al celular." },
+      { sel: "#barra-abajo", titulo: "La barra de abajo (celular)",
+        texto: "En el celular, lo más usado queda a mano del pulgar: inicio, cartas, publicar, mensajes, el grupo y tu perfil." },
+    ],
+  },
+  ahora: {
+    titulo: "Qué está pasando ahora", dura: "2 min",
+    desc: "El mapa de estaciones, los meteogramas, la lluvia y el estado de la red.",
+    pasos: [
+      { sel: ".mapa-var-barra", antes: () => irGrupo("ahora", "mapa"), titulo: "Qué variable ver en el mapa",
+        texto: "Elegí temperatura, humedad, viento, presión o lluvia: cada estación muestra su último valor." },
+      { sel: ".leyenda-estado", titulo: "Qué redes y en qué estado",
+        texto: "Prendé o apagá cada red (automáticas, municipales, SMN). El símbolo dice si la estación está <b>al día</b>, <b>demorada</b> o <b>sin datos</b>." },
+      { sel: "#mapa", titulo: "El mapa", texto: "Tocá una estación para ver sus datos. Con la ruedita o los dedos te acercás." },
+      { sel: "#tabla-emas", antes: () => irGrupo("ahora", "emas"), titulo: "Las estaciones automáticas, hoy",
+        texto: "Máxima y mínima desde las 00 y la lluvia desde las 9 (día pluviométrico). <b>Tocá una fila</b> para ver su meteograma." },
+      { sel: "#meteograma", titulo: "El meteograma",
+        texto: "La evolución de la estación: temperatura, humedad, presión, viento y lluvia. Arrastrando sobre un gráfico marcás un momento o un período para anotarlo." },
+      { sel: "#tab-smn .tarjeta", antes: () => irGrupo("ahora", "smn"), titulo: "Las estaciones del SMN",
+        texto: "Las observaciones sinópticas (SYNOP) de los últimos días, cada 1 o 3 horas." },
+      { sel: ["#lp-tabla", "#tab-lluvia .tarjeta"], antes: () => irGrupo("ahora", "lluvia"), titulo: "La lluvia del día",
+        texto: "Cuánto llovió en cada estación, por períodos y con la intensidad (débil, moderada, fuerte…)." },
+      { sel: "#f-variable", antes: () => irGrupo("ahora", "series"), titulo: "Comparar estaciones",
+        texto: "Una variable de varias estaciones en el mismo gráfico: sirve para ver pasar un frente o la isla de calor." },
+      { sel: "#tab-estado .tarjeta", antes: () => irGrupo("ahora", "estado"), titulo: "El estado de la red",
+        texto: "Si cada estación está mandando datos, sus cortes y el historial de fallas y mantenimiento." },
+    ],
+  },
+  analisis: {
+    titulo: "Analizar un evento", dura: "2 min",
+    desc: "Elegir la hora, mirar las cartas y abrir el visor con sus herramientas.",
+    pasos: [
+      { sel: '#nav-principal [data-grupo="analisis"]', antes: () => irGrupo("analisis"), titulo: "La sección Análisis",
+        texto: "Lo que pasó a una hora: cartas de análisis, satélite, rayos y observaciones, todas a la misma hora. El modelo hacia adelante está en <b>Pronóstico</b>." },
+      { sel: ["#f-c-fecha", "#f-c-hora"], titulo: "El día y la hora",
+        texto: "Elegí la fecha y la hora sinóptica. Todas las cartas pasan a ese momento." },
+      { sel: "#c-grupos", titulo: "Qué tipo de cartas",
+        texto: "Prendé o apagá modelo, satélite, rayos y observaciones, para quedarte con lo que te interesa." },
+      { sel: "#f-c-cursor", titulo: "Cursor sincronizado",
+        texto: "Al pasar el mouse por una carta aparece una cruz en el mismo punto de las otras: ideal para comparar la superficie con la altura." },
+      { sel: "#c-grid .carta-img", titulo: "Abrir una carta",
+        texto: "<b>Tocá una carta</b> y se abre el visor grande: zoom, dibujar frentes y centros (A y B), medir distancias y áreas, ver los reportes del grupo en el mapa y pasar de hora con las flechas." },
+      { sel: "#ci", titulo: "Contexto climático",
+        texto: "El estado del ENSO, el SAM, la MJO y otros índices en el día que estás mirando." },
+    ],
+  },
+  pronostico: {
+    titulo: "Pronóstico y verificación", dura: "2 min",
+    desc: "Las cartas del GFS, los plazos y cómo nos fue con los pronósticos.",
+    pasos: [
+      { sel: "#cpr-corrida", antes: () => irGrupo("pronostico", "pron"), titulo: "La corrida del modelo",
+        texto: "El GFS corre 4 veces por día. Elegí cuál mirar; por defecto, la última." },
+      { sel: "#cpr-vista", titulo: "Cómo verlas",
+        texto: "Una carta grande, cuatro juntas, o dos para comparar (por ejemplo, la misma hora en dos corridas: cuánto cambió el modelo)." },
+      { sel: "#cpr-plazo", titulo: "El plazo",
+        texto: "De +0 a +192 h. Usá las flechas del teclado o <b>▶ Animar</b> para ver avanzar el sistema." },
+      { sel: "#cpr-grid", titulo: "Las cartas",
+        texto: "Con sesión podés dibujar encima y compartirlo, y ver el dibujo de la corrida anterior para la misma hora." },
+      { sel: "#cpm-titulo", titulo: "El meteograma del modelo", texto: "Lo que pronostica el GFS para cada ciudad, hora por hora." },
+      { sel: ["#v-temp", "#tab-verif .tarjeta"], antes: () => irGrupo("verif"), titulo: "Cómo nos fue",
+        texto: "El error de cada pronóstico de temperatura contra lo observado (sesgo y error medio), comparado con la persistencia («mañana igual que hoy»)." },
+      { sel: "#v-pp", titulo: "La lluvia", texto: "Aciertos, falsas alarmas y sorpresas al pronosticar lluvia." },
+    ],
+  },
+  grupo: {
+    titulo: "Participar en el grupo", dura: "2 min", sesion: true,
+    desc: "Publicar lo que viste, la reunión sinóptica, los mensajes y los avisos.",
+    pasos: [
+      { sel: "#mc-texto", antes: () => { irGrupo("grupo"); if (typeof verRed === "function") verRed("inicio"); }, titulo: "Contá lo que viste",
+        texto: "Escribí una nota: lo que viste, algo que te llamó la atención o una duda. Podés pegar un link de Instagram, YouTube o TikTok y se ve el video." },
+      { sel: "#mc-tipo", titulo: "Qué tipo de nota", texto: "Lo que vi, me llamó la atención, duda o <b>pregunta para la reunión sinóptica</b>." },
+      { sel: "#mc-priv", titulo: "Privada o para el grupo", texto: "Una nota privada la ven solo vos y los administradores." },
+      { sel: "#mc-ubic", titulo: "La ubicación",
+        texto: "Marcá dónde y cuándo lo viste: la nota aparece como un reporte sobre las cartas y el satélite de esa hora." },
+      { sel: "#mc-publicar", titulo: "Publicar", texto: "Listo: queda en el muro del grupo y en la agenda de ese día." },
+      { sel: "#rf-tipos", titulo: "Filtrar el muro", texto: "Mirá solo los pronósticos, las notas o las preguntas." },
+      { sel: ["#red-ayer", ".red-der"], titulo: "Ayer, pronosticado contra observado",
+        texto: "Cómo salieron los pronósticos de ayer en cada ciudad. Tocá una ciudad para ver el panorama completo de ese día." },
+      { sel: ["#red-nav", "#barra-abajo"], titulo: "El resto del grupo",
+        texto: "Tu perfil, la agenda, los integrantes, los <b>mensajes</b>, la <b>reunión sinóptica</b> y las métricas del grupo." },
+      { sel: "#avisos-btn", titulo: "Los avisos",
+        texto: "La campanita junta los comentarios, reacciones, mensajes y respuestas. Desde ahí activás los avisos en el celular." },
+    ],
+  },
+};
+
+const tour = { id: null, i: 0, el: null, dir: 1 };
+function recorridosHechos() { try { return new Set(JSON.parse(localStorage.getItem("recorridos-hechos") || "[]")); } catch (_) { return new Set(); } }
+function marcarHecho(id) { try { const s = recorridosHechos(); s.add(id); localStorage.setItem("recorridos-hechos", JSON.stringify([...s])); } catch (_) {} }
+const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && getComputedStyle(el).visibility !== "hidden"; };
+function buscarPaso(p) {
+  for (const s of [].concat(p.sel)) for (const el of document.querySelectorAll(s)) if (visible(el)) return el;
+  return null;
+}
+function empezarRecorrido(id) {
+  const R = RECORRIDOS[id]; if (!R) return;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  if (R.sesion && !YO) { avisoRecorrido("Para este recorrido tenés que ingresar con tu usuario."); return; }
+  $("#tour-invita").hidden = true;                          // si estaba la invitación, ya no hace falta
+  try { localStorage.setItem("recorridos-invitado", "1"); } catch (_) {}
+  Object.assign(tour, { id, i: 0, dir: 1, el: null });
+  $("#tour-paso").textContent = R.titulo; $("#tour-tit").textContent = "…"; $("#tour-txt").textContent = "";   // sin restos del anterior
+  $("#tour").hidden = false;
+  document.body.classList.add("en-recorrido");
+  irPaso(0);
+}
+function terminarRecorrido(completo) {
+  if (completo && tour.id) marcarHecho(tour.id);
+  tour.id = null; tour.el = null;
+  $("#tour").hidden = true;
+  document.body.classList.remove("en-recorrido");
+}
+async function irPaso(i) {
+  const R = RECORRIDOS[tour.id]; if (!R) return;
+  tour.dir = i >= tour.i ? 1 : -1;
+  // Saltea los pasos cuyo elemento no está (o no se ve) en esta página.
+  while (i >= 0 && i < R.pasos.length) {
+    const p = R.pasos[i];
+    if (p.si && !p.si()) { i += tour.dir; continue; }
+    try { p.antes?.(); } catch (_) {}
+    let el = null;
+    for (let k = 0; k < 8 && !el; k++) { await new Promise((r) => setTimeout(r, k ? 150 : 60)); el = buscarPaso(p); }
+    if (el) { tour.i = i; tour.el = el; break; }
+    i += tour.dir;
+  }
+  if (i < 0) return irPaso(0);
+  if (i >= R.pasos.length) { terminarRecorrido(true); avisoRecorrido(`Terminaste «${R.titulo}». Hay más recorridos en ❓ Ayuda.`); return; }
+  const p = R.pasos[tour.i];
+  // block: la página; inline: las filas que se deslizan de costado (en el celular, la de publicar)
+  tour.el.scrollIntoView({ block: "center", inline: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const ultimo = !R.pasos.slice(tour.i + 1).some((q) => !q.si || q.si());
+  $("#tour-paso").textContent = `${R.titulo} · paso ${tour.i + 1} de ${R.pasos.length}`;
+  $("#tour-tit").textContent = p.titulo;
+  $("#tour-txt").innerHTML = p.texto;
+  $("#tour-ant").disabled = tour.i === 0;
+  $("#tour-sig").textContent = ultimo ? "Terminar ✓" : "Siguiente →";
+  setTimeout(ubicarRecorrido, 380);
+  ubicarRecorrido();
+  $("#tour-sig").focus({ preventScroll: true });
+}
+// El foco (un recuadro con todo lo demás oscurecido) y la tarjeta al lado.
+function ubicarRecorrido() {
+  if (!tour.el) return;
+  const r = tour.el.getBoundingClientRect(), m = 6, foco = $("#tour-foco"), tj = $("#tour-tarjeta");
+  Object.assign(foco.style, { left: `${r.left - m}px`, top: `${r.top - m}px`, width: `${r.width + 2 * m}px`, height: `${Math.min(r.height + 2 * m, innerHeight)}px` });
+  const angosto = innerWidth < 640;
+  tj.classList.toggle("abajo-fija", angosto);
+  if (angosto) { tj.style.left = tj.style.top = ""; return; }
+  const tw = tj.offsetWidth, th = tj.offsetHeight;
+  let top = r.bottom + 14;
+  if (top + th > innerHeight - 10) top = r.top - th - 14;             // no entra abajo: arriba
+  if (top < 10) top = Math.min(innerHeight - th - 10, Math.max(10, r.top + 10));
+  const left = Math.max(10, Math.min(innerWidth - tw - 10, r.left));
+  tj.style.left = `${left}px`; tj.style.top = `${top}px`;
+}
+function avisoRecorrido(texto) {
+  const a = $("#tour-aviso"); a.textContent = texto; a.hidden = false;
+  clearTimeout(avisoRecorrido.t); avisoRecorrido.t = setTimeout(() => (a.hidden = true), 5000);
+}
+$("#tour-sig").addEventListener("click", () => irPaso(tour.i + 1));
+$("#tour-ant").addEventListener("click", () => irPaso(tour.i - 1));
+$("#tour-salir").addEventListener("click", () => terminarRecorrido(false));
+addEventListener("resize", ubicarRecorrido);
+addEventListener("scroll", ubicarRecorrido, true);
+addEventListener("keydown", (e) => {
+  if (!tour.id) return;
+  if (e.key === "Escape") terminarRecorrido(false);
+  else if (e.key === "ArrowRight" && !e.target.closest("input, select, textarea")) { e.preventDefault(); irPaso(tour.i + 1); }
+  else if (e.key === "ArrowLeft" && !e.target.closest("input, select, textarea")) { e.preventDefault(); irPaso(tour.i - 1); }
+});
+// La lista de recorridos, adentro de la ayuda (❓)
+function pintarRecorridos() {
+  const hechos = recorridosHechos();
+  $("#ay-recorridos").innerHTML = Object.entries(RECORRIDOS).map(([id, R]) =>
+    `<button type="button" class="rec-btn" data-recorrido="${id}"${R.sesion && !YO ? ' title="Hay que ingresar para hacerlo"' : ""}>
+      <b>${hechos.has(id) ? "✓ " : ""}${esc(R.titulo)}</b><span>${esc(R.desc)}</span><small>${R.dura}${R.sesion ? " · con sesión" : ""}</small></button>`).join("");
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-recorrido]"); if (b) { e.preventDefault(); empezarRecorrido(b.dataset.recorrido); } });
+$("#ayuda-btn").addEventListener("click", () => setTimeout(pintarRecorridos, 0));
+window.empezarRecorrido = empezarRecorrido;
+// La primera vez que alguien entra: una invitación (una sola vez por navegador).
+setTimeout(() => {
+  let visto = true;
+  try { visto = !!localStorage.getItem("recorridos-invitado") || recorridosHechos().size > 0; } catch (_) {}
+  if (visto || tour.id || document.querySelector("dialog[open]")) return;
+  $("#tour-invita").hidden = false;
+}, 4000);
+$("#tour-invita").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  try { localStorage.setItem("recorridos-invitado", "1"); } catch (_) {}
+  $("#tour-invita").hidden = true;
+  if (b.dataset.si) empezarRecorrido("primeros");
+});
+if (location.hash === "#recorrido") setTimeout(() => empezarRecorrido("primeros"), 1500);
+
 </script>
 </body>
 </html>

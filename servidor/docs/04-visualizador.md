@@ -97,3 +97,21 @@ Para generar una clave: `openssl rand -base64 12`. Conviene ponerla antes de
 abrir la página al público con Tailscale Funnel: ahí viaja cifrada (HTTPS).
 Por `http://` en la red de la casa viaja legible, pero no sale de la casa.
 Cada intento fallido espera 1 segundo, para frenar a quien prueba claves.
+
+## Recorridos guiados
+
+Además de la ayuda de referencia (❓, con buscador), hay **recorridos guiados**:
+la página lleva paso a paso, oscurece todo menos el elemento del que habla y
+muestra una tarjeta con la explicación («Siguiente», «Anterior», flechas del
+teclado, Esc para salir). Se empiezan desde ❓ → «Recorridos guiados», con la
+dirección `#recorrido` (el de primeros pasos), y a quien entra por primera vez
+se le ofrece una sola vez.
+
+Recorridos: Primeros pasos · Qué está pasando ahora · Analizar un evento ·
+Pronóstico y verificación · Participar en el grupo (con sesión).
+
+Están en `RECORRIDOS` (al final de `web/static/index.html`): cada paso tiene un
+selector del elemento real, un título, un texto y, si hace falta, a dónde ir
+antes (`antes: () => irGrupo(...)`). Si el elemento no existe o no se ve (copia
+pública, sin sesión, celular), el paso se saltea solo: agregar un paso es
+sumar una línea. Los recorridos hechos quedan marcados con ✓ en ese navegador.
