@@ -145,7 +145,7 @@ def test_pronostico_gfs_todos_los_plazos_de_la_ultima_corrida(tmp_path, monkeypa
     productos = [{"id": f"pro_{k}", "fuente": "gfs_pronostico", "carta": k} for k in eb.CARTAS]
     analisis = [{"id": "ana_ivt", "fuente": "gfs_analisis", "carta": "ivt"}]
     ahora = datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
-    assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora, analisis=analisis) == 33 * 4
+    assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora, analisis=analisis) == 33 * len(eb.CARTAS)
     # El +0 h queda archivado para siempre como carta de análisis de esa hora.
     assert descarga.archivo.existe(tmp_path, "ana_ivt", datetime(2026, 10, 29, 6, tzinfo=UTC))
     # Y los valores en cada ciudad de cada plazo, para el meteograma del pronóstico.
@@ -165,7 +165,7 @@ def test_pronostico_gfs_todos_los_plazos_de_la_ultima_corrida(tmp_path, monkeypa
         descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora)
     assert pronostico.leer(tmp_path, "pro_ivt")["inicio"] == "2026-10-29T06:00:00+00:00"
     falla["plazo"] = None
-    assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora) == 33 * 4
+    assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora) == 33 * len(eb.CARTAS)
     # La nueva es la última; la anterior queda en el historial (8 días).
     assert [d["inicio"][:13] for d in pronostico.corridas(tmp_path, "pro_ivt")] == ["2026-10-29T12", "2026-10-29T06"]
     assert pronostico.leer(tmp_path, "pro_ivt")["marco"]["caja"] == [0.1, 0.05, 0.9, 0.85]
@@ -183,7 +183,7 @@ def test_estilo_bentley_dibuja_las_cuatro():
     onda = np.sin(np.radians(lo * 3)) * np.cos(np.radians(la * 2))
     valores = {"PRMSL": 101300 + 1500 * onda, "PRES": np.full(la.shape, 100000.0), "TMP": 280 + 10 * onda,
                "RH": 60 + 30 * onda, "ABSV": 1e-4 * onda, "VVEL": -1.0 * onda, "SPFH": 0.008 + 0.004 * onda,
-               "UGRD": 20 + 30 * onda, "VGRD": 10 * onda}
+               "UGRD": 20 + 30 * onda, "VGRD": 10 * onda, "APCP": np.clip(40 * onda, 0, None)}
     alturas = {"1000 mb": 100, "850 mb": 1450, "700 mb": 3000, "500 mb": 5600}
     campos = {}
     for var, nivel in eb.PEDIDOS:
@@ -191,6 +191,10 @@ def test_estilo_bentley_dibuja_las_cuatro():
         campos[(var, nivel)] = Campo(lat, lon, np.asarray(v, float))
     out = eb.dibujar(campos, datetime(2026, 10, 29, 6, tzinfo=UTC), 48)
     assert set(out) == set(eb.CARTAS) and all(png[:4] == b"\x89PNG" for png in out.values())
+    # El análisis (+0 h) no trae lluvia acumulada: la carta de precipitación sale igual, sin sombreado.
+    del campos[("APCP", "surface")]
+    out = eb.dibujar(campos, datetime(2026, 10, 29, 6, tzinfo=UTC), 0)
+    assert out["pcpn_850t"][:4] == b"\x89PNG"
 
 
 def test_marco_ubica_las_ciudades_donde_las_pone_cartopy():
@@ -244,7 +248,7 @@ def test_analisis_propio_formato_bentley(tmp_path, monkeypatch):
     monkeypatch.setattr(eb, "dibujar", lambda campos, ts, plazo: (plazos.append(plazo) or {k: png for k in eb.CARTAS}))
     productos = [{"id": f"ana_{k}", "fuente": "gfs_analisis", "carta": k} for k in eb.CARTAS]
     desde, hasta = datetime(2026, 10, 26, tzinfo=UTC), datetime(2026, 10, 26, 12, tzinfo=UTC)
-    assert descarga._correr_gfs(productos, tmp_path, None, (0, 6, 12, 18), desde, hasta) == 12
+    assert descarga._correr_gfs(productos, tmp_path, None, (0, 6, 12, 18), desde, hasta) == 3 * len(eb.CARTAS)
     from meteo.cartas import puntos
     assert vistos[0] == (eb.PEDIDOS | puntos.PEDIDOS, eb.REGION) and set(plazos) == {0}
     assert descarga.archivo.existe(tmp_path, "ana_500_vort", datetime(2026, 10, 26, 6, tzinfo=UTC))

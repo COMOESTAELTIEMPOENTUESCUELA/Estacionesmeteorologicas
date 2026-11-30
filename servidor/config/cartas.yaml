@@ -93,6 +93,14 @@ productos:
     nivel: "500 hPa"
     fuente: gfs_pronostico
     carta: 500_vort
+  # Lluvia de las últimas 6 h (como la "Precip, 850-hPa Temp, MSLP" de
+  # Bentley), con las isotermas de 850 hPa (la línea de 0 °C en azul) y el
+  # viento en 10 m. En el análisis (+0 h) sale sin lluvia: no hay acumulado.
+  - id: gfs_pro_pcpn_850t
+    nombre: "Precipitación (6 h), temperatura en 850 hPa y presión"
+    nivel: "Superficie y 850 hPa"
+    fuente: gfs_pronostico
+    carta: pcpn_850t
 
   # --- Cartas de diagnóstico propias: ANÁLISIS del GFS (formato Bentley) ---
   # El análisis (+0 h) de cada hora sinóptica, dibujado en el servidor con el

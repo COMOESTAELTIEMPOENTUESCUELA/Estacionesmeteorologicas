@@ -13,6 +13,7 @@ Las cuatro cartas (una por plazo, de +0 a +192 h cada 6 h):
   850_thetae   Altura de 850 hPa, θe y viento
   ivt          Altura de 700 hPa y transporte integrado de vapor (IVT)
   500_vort     Altura y temperatura en 500 hPa, ascenso y vorticidad ciclónica
+  pcpn_850t    Lluvia de las últimas 6 h, temperatura en 850 hPa, presión y viento en 10 m
 
 Los datos: los mismos archivos del GFS que usa diagnostico.py, pero de cada
 plazo de pronóstico (f000 ... f192) en vez de solo el análisis.
@@ -38,7 +39,8 @@ PLAZOS = list(range(0, 193, 6))         # +0 (análisis) a +192 h, cada 6 h
 PEDIDOS = ({("PRMSL", "mean sea level"), ("PRES", "surface"),
             ("HGT", "1000 mb"), ("HGT", "850 mb"), ("HGT", "700 mb"), ("HGT", "500 mb"),
             ("UGRD", "250 mb"), ("VGRD", "250 mb"), ("TMP", "850 mb"), ("RH", "850 mb"),
-            ("TMP", "500 mb"), ("ABSV", "500 mb"), ("VVEL", "500 mb")}
+            ("TMP", "500 mb"), ("ABSV", "500 mb"), ("VVEL", "500 mb"),
+            ("UGRD", "10 m above ground"), ("VGRD", "10 m above ground"), ("APCP", "surface")}
            | {(v, f"{n} mb") for v in ("SPFH", "UGRD", "VGRD") for n in NIVELES_IVT})
 
 CARTAS = {
@@ -46,6 +48,7 @@ CARTAS = {
     "850_thetae": "Temperatura potencial equivalente en 850 hPa",
     "ivt": "Transporte integrado de vapor (IVT) y altura de 700 hPa",
     "500_vort": "Vorticidad, temperatura y ascenso en 500 hPa",
+    "pcpn_850t": "Precipitación, temperatura en 850 hPa y presión",
 }
 
 # ---------------------------------------------------------------------------
@@ -66,6 +69,11 @@ IVT = ([250, 300, 400, 500, 600, 700, 800, 1000, 1200, 1400, 1600],
 VORT_CICLONICA = ([-28, -24, -20, -16, -12, -10, -8, -6],
                   ["#c81d13", "#e6281d", "#ff5500", "#ff6f33", "#ff9a33", "#ffaf34", "#fecc32", "#ffe770",
                    "none"])
+# Precipitación de las últimas 6 h (mm). Menos de 0,25 mm: sin color.
+PRECIP_6H = ([0.25, 2.5, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200],
+             ["none", "#77f94e", "#00c93c", "#008822", "#005188", "#0098f8", "#00b6ea", "#00eeee", "#a383df",
+              "#9049f4", "#8f1b87", "#910100", "#d60702", "#f74110", "#ff7f24", "#d48423", "#ffd442", "#fffa50",
+              "#fff5ab"])
 
 TIERRA = "#d3d3d3"
 PC = ccrs.PlateCarree()
@@ -128,13 +136,14 @@ def _marco(titulo, inicio, plazo, tierra=True, costa="black", titulo2_der=""):
     return fig, ax
 
 
-def _barra(fig, mapeo, limites):
+def _barra(fig, mapeo, limites, tam=19.5):
     cax = fig.add_axes(_caja(BARRA_PX))
     # Las cajas de los extremos ("menos que" y "más que") del mismo ancho que
     # las demás, como en las de Bentley.
     cb = fig.colorbar(mapeo, cax=cax, orientation="horizontal", ticks=limites, extend="both",
                       extendfrac=1 / (len(mapeo.levels) - 1), extendrect=True, drawedges=True)
-    cb.ax.tick_params(labelsize=19.5, length=0, pad=8)
+    cb.ax.tick_params(labelsize=tam, length=0, pad=8)
+    cb.ax.set_xticklabels([f"{v:g}" for v in limites])      # 0.25 y no "0.2"; 10 y no "10.0"
     cb.outline.set_linewidth(0.8)
     cb.dividers.set_linewidth(0.8)
 
@@ -284,4 +293,28 @@ def dibujar(campos, inicio, plazo):
     _barbas(ax, lon, lat, c("UGRD", "500 mb"), c("VGRD", "500 mb"))
     _barra(fig, m, VORT_CICLONICA[0])
     salida["500_vort"] = _png(fig)
+
+    # 5) Lluvia de 6 h, temperatura en 850 hPa, presión y viento en 10 m.
+    #    APCP (kg/m² = mm) del plazo: la acumulada en las ÚLTIMAS 6 h (el primer
+    #    APCP del índice; ver puntos.py). El análisis (+0 h) no trae lluvia
+    #    (todavía no pasó tiempo para acumular): se dibuja sin sombreado.
+    fig, ax = _marco("MSLP (black, hPa), precipitation (shaded, mm/6h), 850-hPa temperature (red/blue, C), "
+                     "10-m wind (barbs, kt)", inicio, plazo)
+    lluvia = campos.get(("APCP", "surface"))
+    if lluvia is not None:
+        m = _sombreado(ax, lon, lat, lluvia.valores, PRECIP_6H)
+    else:
+        # Sin lluvia: un sombreado vacío (todo "menos de 0,25": sin color) para que la barra salga igual.
+        m = _sombreado(ax, lon, lat, np.zeros_like(lon), PRECIP_6H)
+        ax.text(0.5, 0.97, "Análisis (+0 h): sin precipitación (el modelo todavía no acumuló)",
+                transform=ax.transAxes, ha="center", va="top", fontsize=11, zorder=7,
+                bbox={"facecolor": "white", "alpha": 0.8, "pad": 2, "linewidth": 0})
+    # Isotermas de 850 hPa cada 5 °C: rojas por encima de 0 °C, azules de 0 °C para abajo.
+    t850 = suavizar(c("TMP", "850 mb") - 273.15, 2)
+    _contornos(ax, lon, lat, t850, np.arange(5, 41, 5), "#ee1111", 1.1, TRAZOS, tam=9)
+    _contornos(ax, lon, lat, t850, np.arange(-40, 1, 5), "#1111cc", 1.1, TRAZOS, tam=9)
+    _contornos(ax, lon, lat, suavizar(c("PRMSL", "mean sea level") / 100, pasadas=3), np.arange(900, 1081, 4))
+    _barbas(ax, lon, lat, c("UGRD", "10 m above ground"), c("VGRD", "10 m above ground"))
+    _barra(fig, m, PRECIP_6H[0], tam=15)      # 18 rótulos: más chicos que en las otras
+    salida["pcpn_850t"] = _png(fig)
     return salida

@@ -2699,7 +2699,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <button type="button" class="boton chico" id="cpr-otra" title="Una corrida vieja: si ya no está guardada, se puede volver a dibujar desde el archivo de NOAA (desde 2021)">🕓 Otra corrida…</button>
         <label class="en-linea">Vista
           <select id="cpr-vista">
-            <option value="cuatro">Las 4 juntas</option>
+            <option value="cuatro">Todas juntas</option>
             <option value="una">Una carta grande</option>
             <option value="dos-cartas">Comparar 2 cartas</option>
             <option value="dos-plazos">Comparar 2 plazos</option>
@@ -2744,7 +2744,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <label class="en-linea" id="cpr-l-flujo" title="Animar el viento encima de cada carta (como Windy): Superficie y chorro en 250 hPa, θe en 850, IVT en 700 y vorticidad en 500. Apagado no se baja ni se dibuja nada (para que ande rápido)."><input type="checkbox" id="cpr-flujo"> 🌬️ Flujo</label>
         <span class="tenue" id="cpr-flujo-estado" style="font-size:12px"></span>
         <button type="button" class="boton chico primario" id="cpr-dibujar" hidden title="Dibujar directamente en estas cartas, con la barra de herramientas del visor: cada trazo va a la carta donde lo hacés">✏️ Dibujar acá</button>
-        <button type="button" class="boton chico" id="cpr-las4" hidden title="Dibujar una sola vez y que se vea en las cuatro cartas de este plazo (frentes, centros…)">✏️ Dibujar en las 4</button>
+        <button type="button" class="boton chico" id="cpr-las4" hidden title="Dibujar una sola vez y que se vea en todas las cartas de este plazo (frentes, centros…)">✏️ Dibujar en todas</button>
         <label class="en-linea" id="cpr-l-fantasma" title="Mostrar, en gris y transparente, lo dibujado (por vos o compartido) en la corrida anterior para esta misma hora: para ver cuánto cambió el modelo"><input type="checkbox" id="cpr-fantasma"> 👻 Dibujo de la corrida anterior</label>
         <button class="boton anotar" id="cpr-anotar" hidden title="Anotar en tu libreta algo de este plazo del pronóstico">📝 Anotar</button>
       </div>
@@ -2954,7 +2954,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <!-- Con sesión: la capa es de cada uno, privada salvo que se comparta -->
         <label class="en-linea solo-dibujo c-compartir" id="c-compartir" hidden title="Si está tildado, los demás ven tu dibujo encima de esta carta (sin poder tocarlo)">
           <input type="checkbox" id="c-compartir-chk"> 🔓 Compartir mi dibujo</label>
-        <label class="en-linea" id="c-las4-l" hidden title="Lo que dibujes se ve en las cuatro cartas de este plazo (comparten el mapa). Destildado: solo en esta carta."><input type="checkbox" id="c-las4"> ✏️ En las 4 cartas a la vez</label>
+        <label class="en-linea" id="c-las4-l" hidden title="Lo que dibujes se ve en todas las cartas de este plazo (comparten el mapa). Destildado: solo en esta carta."><input type="checkbox" id="c-las4"> ✏️ En todas las cartas a la vez</label>
         <label class="en-linea" id="c-fantasma-l" hidden title="Ver, en gris, lo dibujado en la corrida anterior para esta misma hora"><input type="checkbox" id="c-fantasma"> 👻 Corrida anterior <span class="tenue" id="c-fantasma-info"></span></label>
         <button type="button" class="boton" id="c-copiar-ant" hidden title="Traer a tu capa lo que dibujaste en la corrida anterior para esta misma hora (después lo podés mover o borrar)">📋 Copiar de la corrida anterior</button>
         <span class="c-capas-otras" id="c-capas-otras"></span>
@@ -3394,7 +3394,7 @@ Aparecen en los gráficos y en la Agenda de ese día. Privadas, salvo que las co
 <p>Las cartas del GFS (el modelo global de NOAA) dibujadas en el servidor con el formato de las de Alicia Bentley, de
 <b>+0 a +192 h</b> cada 6 h. Se actualiza con cada <b>corrida</b> nueva (4 por día; salen ~5 h después de su hora).</p>
 <ul>
-<li><b>Vistas</b>: las 4 cartas juntas, una grande, comparar 2 cartas, comparar 2 plazos, <b>consistencia entre corridas</b>
+<li><b>Vistas</b>: todas las cartas juntas, una grande, comparar 2 cartas, comparar 2 plazos, <b>consistencia entre corridas</b>
 (la misma hora pronosticada por las últimas corridas: si cambia mucho, hay que confiar menos) y <b>pronóstico contra lo que
 pasó</b> (contra el análisis de esa hora).</li>
 <li><b>Meteograma</b>: los valores del GFS en cada ciudad para todos los plazos.</li>
@@ -5491,7 +5491,7 @@ document.addEventListener("click", (e) => {
 // /cartas-img/_pronostico/_viento/<corrida>/grilla.json y f048.bin (int8, m/s:
 // [nivel][u, v][lat][lon]). Cada carta anima su nivel. Apagado (por defecto) no se
 // pide ni se dibuja nada; se pausa solo si la tarjeta o la pestaña no están a la vista.
-const NIVEL_FLUJO = { mslp_jet: "250", "850_thetae": "850", ivt: "700", "500_vort": "500" };
+const NIVEL_FLUJO = { mslp_jet: "250", "850_thetae": "850", ivt: "700", "500_vort": "500", pcpn_850t: "850" };
 const flujo = { on: false, cache: new Map(), lienzos: [], raf: null, gen: 0 };
 try { flujo.on = localStorage.getItem("gfs-flujo") === "si"; } catch (_) {}
 async function datosFlujo(clave, plazo) {
@@ -7091,7 +7091,7 @@ function mostrarEnVisor() {
   const p = cartasVisor().find((c) => c.id === cartaVisor);
   const img = $("#c-vista img");
   $("#c-dialogo-titulo").textContent = visorPron
-    ? `Pronóstico GFS · corrida del ${fmtCorrida(visorPron.inicio)} · +${visorPron.plazo} h · ${textoValida(tsVisor())} — ${p ? tituloCarta(p) : "no está guardada"}${dibujarLas4 ? " · ✏️ dibujando en las 4 cartas" : ""}`
+    ? `Pronóstico GFS · corrida del ${fmtCorrida(visorPron.inicio)} · +${visorPron.plazo} h · ${textoValida(tsVisor())} — ${p ? tituloCarta(p) : "no está guardada"}${dibujarLas4 ? " · ✏️ dibujando en todas las cartas" : ""}`
     : `${$("#c-titulo").textContent} — ${p ? tituloCarta(p) : "no archivada para esta hora"}`;
   img.hidden = !p;
   if (!p) {                                   // sin carta a esta hora: tampoco reportes (no los de la hora anterior)
@@ -7814,7 +7814,7 @@ function aplicarSuperposicion() {
 // la vaguada), pero se puede ver encima, tenue, lo marcado en las otras. Solo
 // cartas con el mismo mapa (grupoCarta): si no, las marcas caerían en otro lugar.
 // Por carta: qué otras cartas se ven encima de ella ({destino: [orígenes]}, ids sin la corrida).
-// Es la misma elección en el visor y en «Las 4 juntas», y se recuerda en el navegador.
+// Es la misma elección en el visor y en «Todas juntas», y se recuerda en el navegador.
 let cruces = {};
 try { cruces = JSON.parse(localStorage.getItem("cruces-cartas") || "{}") || {}; } catch (_) {}
 const baseCarta = (id) => String(id).split("@")[0];

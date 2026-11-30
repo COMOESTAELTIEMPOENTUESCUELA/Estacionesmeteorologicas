@@ -121,6 +121,7 @@ mismo lugar en las dos. No llevan su firma: dicen "GFS 0,5°
 | `850_thetae` | altura de 850 hPa (cada 3 dam), θe (K, cada 6), viento (nudos) |
 | `ivt` | altura de 700 hPa (cada 3 dam), IVT 1000-300 hPa (kg m⁻¹ s⁻¹) con sus vectores |
 | `500_vort` | altura (cada 6 dam) y temperatura (cada 4 °C) en 500 hPa, ascenso (omega cada −0,5 Pa/s), vorticidad ciclónica, viento |
+| `pcpn_850t` | presión a nivel del mar (cada 4 hPa), lluvia de las últimas 6 h (mm, colores de la carta "Precip, 850-hPa Temp, MSLP" de Bentley), temperatura en 850 hPa (cada 5 °C: rojo > 0, azul ≤ 0, así se ve la línea de 0 °C), viento en 10 m (nudos). Solo pronóstico: en el +0 h no hay lluvia acumulada y sale sin sombreado (30/11/2026) |
 
 Por qué: el 28/10/2026 la página de Bentley copió la misma imagen vieja (del
 20/10, +192 h) en todos los cuadros, y se guardó como si fuera el pronóstico.
@@ -162,7 +163,7 @@ Dibujándolo acá no dependemos de que su página ande.
   de análisis de esa hora (`gfs_ana_*` en el YAML, ~1 GB por año): se ve en
   las cartas de cada hora, al lado de las de Bentley.
 - Cada plazo que falla se reintenta a los 5 y 15 segundos.
-- Para apagarlo: `activo: false` en las cuatro `gfs_pro_*` del YAML.
+- Para apagarlo: `activo: false` en todas las `gfs_pro_*` del YAML (son cinco desde el 30/11/2026).
 - Está también en la copia pública (`/api/cartas/pronostico`).
 
 ### El pronóstico de la página de Bentley (apagado)
