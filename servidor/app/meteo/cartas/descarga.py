@@ -12,6 +12,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from . import archivo, bentley, ogimet, star
+from ..latido import latir
 
 log = logging.getLogger(__name__)
 PAUSA_SEG = 1.0
@@ -422,6 +423,7 @@ def _correr_pronostico_gfs(productos, raiz, sesion, ahora=None, analisis=(), fij
                 nom = pronostico.nombre(p["id"], inicio, plazo)
                 (tmps[p["id"]] / nom).write_bytes(imagenes[p["carta"]])
                 cuadros[p["id"]].append((plazo, inicio + timedelta(hours=plazo), nom))
+            latir()          # un plazo listo: el guardián de la ingesta sabe que esto avanza (no está colgado)
     except Exception:
         for t in tmps.values():
             pronostico.descartar(t)        # queda la corrida anterior; se reintenta en la próxima vuelta
@@ -504,6 +506,7 @@ def dibujar_pedida(cfg, raiz, sesion, inicio, plazo_pref=0, max_plazos=PLAZOS_PO
                                                     len(eb.PLAZOS), extra=extra)
                 puntos.guardar_pronostico(raiz, inicio, valores)
                 log.info("cartas: corrida pedida %s, +%d h dibujado", inicio, plazo)
+                latir()
     return min(len(h) for h in hechos.values()), len(eb.PLAZOS)
 
 

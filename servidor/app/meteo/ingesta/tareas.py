@@ -311,12 +311,15 @@ class Ingesta:
 
 def iniciar_guardian(ingesta, limite_seg):
     """Perro guardián: un hilo aparte que mira si el loop sigue avanzando. Si
-    pasa `limite_seg` sin que termine ninguna tarea (algo quedó colgado), cierra
-    el proceso; Docker lo vuelve a levantar (restart: unless-stopped)."""
+    pasa `limite_seg` sin que termine ninguna tarea ni lata una tarea larga
+    (algo quedó colgado; ver meteo/latido.py), cierra el proceso; Docker lo vuelve a levantar (restart: unless-stopped)."""
     def vigilar():
         while True:
             time.sleep(60)
-            quieto = time.time() - ingesta.ultimo_progreso
+            # El último progreso: una tarea que terminó, o un paso de una tarea
+            # larga (latido.latir, ej. cada plazo de las cartas del GFS).
+            from ..latido import ultimo
+            quieto = time.time() - max(ingesta.ultimo_progreso, ultimo())
             if quieto > limite_seg:
                 log.critical("Sin progreso hace %.0f min: reiniciando el proceso", quieto / 60)
                 logging.shutdown()

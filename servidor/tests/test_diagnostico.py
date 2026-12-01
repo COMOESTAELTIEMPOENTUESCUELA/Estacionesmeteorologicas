@@ -145,6 +145,10 @@ def test_pronostico_gfs_todos_los_plazos_de_la_ultima_corrida(tmp_path, monkeypa
     productos = [{"id": f"pro_{k}", "fuente": "gfs_pronostico", "carta": k} for k in eb.CARTAS]
     analisis = [{"id": "ana_ivt", "fuente": "gfs_analisis", "carta": "ivt"}]
     ahora = datetime(2026, 10, 29, 16, 30, tzinfo=UTC)
+    # Late después de cada plazo: el guardián de la ingesta (30 min sin
+    # progreso = reinicio) no corta una corrida larga que sigue avanzando.
+    latidos = []
+    monkeypatch.setattr(descarga, "latir", lambda: latidos.append(1))
     assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora, analisis=analisis) == 33 * len(eb.CARTAS)
     # El +0 h queda archivado para siempre como carta de análisis de esa hora.
     assert descarga.archivo.existe(tmp_path, "ana_ivt", datetime(2026, 10, 29, 6, tzinfo=UTC))
@@ -156,6 +160,7 @@ def test_pronostico_gfs_todos_los_plazos_de_la_ultima_corrida(tmp_path, monkeypa
     assert d["inicio"] == "2026-10-29T06:00:00+00:00" and len(d["cuadros"]) == 33
     assert d["cuadros"][-1]["plazo_h"] == 192 and d["cuadros"][-1]["valida"] == "2026-11-06T06:00:00+00:00"
     assert len(bajadas) == 33                                    # un archivo por plazo para las cuatro
+    assert len(latidos) == 33
     bajadas.clear()
     assert descarga._correr_pronostico_gfs(productos, tmp_path, Sesion(), ahora) == 0 and not bajadas
     # Sale la de las 12, pero un plazo falla siempre: queda la de las 06 entera.
@@ -480,3 +485,12 @@ def test_viento_para_animar(tmp_path):
     assert viento.limpiar(tmp_path, datetime(2026, 10, 20, tzinfo=UTC), fijas={viejo}) == 0      # fijada: queda
     assert viento.limpiar(tmp_path, datetime(2026, 10, 20, tzinfo=UTC)) == 1
     assert not viento.carpeta(tmp_path, viejo).exists() and d.exists()
+
+
+def test_latido_frena_al_guardian(monkeypatch):
+    """El guardián mira el último progreso: una tarea que terminó o un latido."""
+    import time
+    from meteo import latido
+    t0 = time.time()
+    latido.latir()
+    assert latido.ultimo() >= t0
