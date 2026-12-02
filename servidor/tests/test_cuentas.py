@@ -765,6 +765,49 @@ def test_placa_del_pronostico(cliente, cuentas, monkeypatch):
     assert "/api/yo/pronostico/placa" in html
 
 
+def test_pronostico_de_la_provincia_para_la_reunion(cliente, cuentas, monkeypatch):
+    """El mapa de la reunión: la ÚLTIMA publicación de cada ciudad (la última
+    versión del día más nuevo), resumida a hoy y mañana, con su ubicación.
+    Las ciudades que no son del grupo y lo de hace más de 10 días no salen."""
+    m = cuentas
+    hoy = datetime.now(timezone(timedelta(hours=-3))).date()
+    tramo = {"period": "mañana", "sky_condition": "despejado", "temperature": 20, "wind_gusts": "50", "team_password": "x"}
+    def pub(ciudad, fecha, quien, cuando, tmax, huella):
+        cont = {"city": ciudad, "forecast_date": str(fecha), "emission_time": "07:45:00", "team_password": "no-sale",
+                "daily_forecasts": [{"date": str(fecha + timedelta(days=i)), "temp_max": tmax + i, "temp_min": 10,
+                                     "period_forecasts": [tramo]} for i in range(4)]}
+        return (ciudad, fecha, quien, json.dumps(cont), huella, cuando)
+    filas = [pub("La Plata", hoy - timedelta(days=1), "Vieja", f"{hoy - timedelta(days=1)} 10:00Z", 20, "prov-1"),
+             pub("La Plata", hoy, "Primera", f"{hoy} 10:00Z", 25, "prov-2"),
+             pub("La Plata", hoy, "Corregida", f"{hoy} 11:00Z", 26, "prov-3"),
+             pub("Ciudad Inventada", hoy, "X", f"{hoy} 10:00Z", 30, "prov-4"),
+             pub("Junín", hoy - timedelta(days=20), "Muy vieja", f"{hoy - timedelta(days=20)} 10:00Z", 30, "prov-5")]
+    with m._pools["e"].connection() as conn:
+        for f in filas:
+            conn.execute("""INSERT INTO pronostico_emision (ciudad, fecha_pronostico, publicado_por, contenido, huella, capturado)
+                            VALUES (%s, %s, %s, %s, %s, %s)""", f)
+        conn.commit()
+    try:
+        cliente.cookies.clear()
+        assert cliente.get("/api/yo/pronostico/provincia").status_code == 401
+        ingresar(cliente, cuentas, monkeypatch, "ana@gmail.com")
+        d = cliente.get("/api/yo/pronostico/provincia").json()
+        por = {c["ciudad"]: c for c in d["ciudades"]}
+        assert "Ciudad Inventada" not in por and "Junín" not in por
+        lp = por["La Plata"]
+        assert lp["firma"] == "Corregida" and lp["fecha"] == str(hoy) and (lp["lat"], lp["lon"]) == (-34.92, -57.95)
+        assert len(lp["dias"]) == 2 and lp["dias"][0]["temp_max"] == 26 and lp["dias"][1]["fecha"] == str(hoy + timedelta(days=1))
+        assert lp["dias"][0]["tramos"][0]["wind_gusts"] == "50" and "team_password" not in str(d)
+        # La página: el botón en la reunión y el mapa (servido también en la copia pública, en /placa/).
+        assert 'id="rs-provincia"' in cliente.get("/").text
+        mapa = cliente.get("/placa/mapa_provincia.json").json()
+        assert mapa["provincia"] and mapa["vecinas"]
+    finally:
+        with m._pools["e"].connection() as conn:
+            conn.execute("DELETE FROM pronostico_emision WHERE huella LIKE 'prov-%'")
+            conn.commit()
+
+
 def test_claves_iniciales_para_el_lanzamiento(cliente, cuentas, capsys):
     """Una clave temporal DISTINTA a cada uno que no tiene; los que ya tienen
     no se tocan (salvo --todos); y cada uno entra con la suya."""

@@ -119,6 +119,19 @@ La página de Cartas (también la copia pública) sigue igual para todos. Quien
   - **🖥️ Presentar** (coordinadores): lo que está en discusión (o cualquier
     nota, con 🖥️) a pantalla completa, sin menús, con ← → para pasar y los
     botones para concluir ahí mismo.
+  - **🗺️ Provincia** (todos): el **último pronóstico publicado de cada
+    ciudad**, todas a la vez sobre el mapa de la provincia, para mirarlas y
+    compararlas en la reunión. Cada ciudad tiene una tarjeta con **hoy y
+    mañana** (los dos primeros días de su publicación): máxima y mínima, el
+    ícono, la temperatura y la probabilidad de cada tramo, y el viento o las
+    ráfagas. Es la última versión (con correcciones) del día más nuevo; si una
+    ciudad no tiene un pronóstico tan nuevo como las otras, lo dice en naranja
+    («del 01/12»). La casilla **Suburbana** cambia a las temperaturas de la
+    zona suburbana. Se dibuja en 16:10 (como un proyector) y se escala a la
+    pantalla; ⛶ la pone a pantalla completa y se vuelve a leer sola cada 5
+    minutos. API: `GET /api/yo/pronostico/provincia`. El contorno de la
+    provincia (Natural Earth, dominio público) está en
+    `static/placa/mapa_provincia.json` y lo arma `scripts/mapa_provincia.py`.
   - **Métricas del grupo** (coordinadores): la tabla de todas las firmas.
   - **🌆 Isla de calor (La Plata)**: el ΔT = temperatura del Observatorio
     (Campbell y Davis) − La Plata Aero, hora por hora, con pistas (cielo

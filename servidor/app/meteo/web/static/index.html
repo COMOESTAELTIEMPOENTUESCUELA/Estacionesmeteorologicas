@@ -262,6 +262,41 @@ td.nw { white-space: nowrap; }
 .zen-barra { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
 .zen-barra b { flex: 1; font-size: 15px; }
 .zen-cont [data-acc="presentar"] { display: none; }
+/* Mapa de la provincia para la reunión: el último pronóstico publicado de cada ciudad, todas a la vez.
+   Se dibuja en un "escenario" fijo de 1600 x 1000 (16:10, como un proyector) y se escala a la ventana. */
+.prov { position: fixed; inset: 0; z-index: 1500; background: #0b1e30; display: flex; flex-direction: column; }
+.prov-barra { display: flex; gap: 10px; align-items: center; padding: 8px 14px; color: #dbe7f2; flex-wrap: wrap; }
+.prov-barra b { font-size: 15px; } .prov-barra .tenue { color: #9fb3c6; flex: 1; font-size: 13px; }
+.prov-barra label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.prov-escena { flex: 1; position: relative; overflow: hidden; }
+.prov-lienzo { position: absolute; left: 50%; top: 50%; width: 1600px; height: 1000px; transform-origin: center; border-radius: 26px; overflow: hidden;
+  background: linear-gradient(160deg, #a9cfe9, #8dbde0); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.prov-lienzo svg { position: absolute; inset: 0; }
+.prov-lienzo .vec { fill: #dfe4e7; stroke: #b9c3ca; stroke-width: 1.2; }
+.prov-lienzo .pba { fill: #fff; stroke: #003f6b; stroke-width: 3.5; }
+.prov-lienzo .lin { stroke: #003f6b; stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; }
+.prov-lienzo .pto { fill: #6ba4d6; stroke: #003f6b; stroke-width: 4; }
+.prov-lienzo .mar { position: absolute; color: #2f6a9b; font: italic 700 17px system-ui, sans-serif; letter-spacing: 5px; }
+.pc { position: absolute; width: 450px; height: 300px; background: #003c60; color: #fff; border-radius: 26px; box-shadow: 0 8px 22px rgba(0, 30, 60, .35);
+  display: flex; flex-direction: column; overflow: hidden; }
+.pc-cab { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px 4px; }
+.pc-cab h3 { margin: 0; font-size: 25px; font-weight: 900; letter-spacing: -.5px; text-transform: uppercase; }
+.pc-cab span { font-size: 13px; opacity: .8; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.prov-abierta #tour-invita { display: none !important; }      /* que la invitación al recorrido no tape el mapa */
+.pc-cab .pc-vieja { flex: none; text-align: center; background: #f59e0b; color: #1f1300; font-size: 12.5px; font-weight: 800; border-radius: 8px; padding: 1px 7px; }
+.pc-dia { display: grid; grid-template-columns: 104px 1fr; flex: 1; border-top: 1px solid rgba(255,255,255,.14); min-height: 0; }
+.pc-dia:nth-of-type(odd) { background: rgba(255,255,255,.05); }
+.pc-izq { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; border-right: 1px solid rgba(255,255,255,.14); }
+.pc-izq small { font-size: 12px; font-weight: 800; letter-spacing: .5px; opacity: .85; text-transform: uppercase; }
+.pc-mx { font-size: 30px; font-weight: 800; color: #ffd18a; line-height: 1; } .pc-mn { font-size: 22px; font-weight: 700; color: #a9d3f5; line-height: 1; }
+.pc-tramos { display: grid; align-items: center; }
+.pc-t { display: flex; flex-direction: column; align-items: center; font-size: 12px; line-height: 1.15; min-width: 0; }
+.pc-t img { width: 46px; height: 46px; object-fit: contain; }
+.pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
+.pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
+.pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+.prov-ley { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; background: rgba(255,255,255,.88); color: #003f6b; border-radius: 14px; padding: 6px 14px; font-size: 14px; font-weight: 700; }
+.prov-ley b { color: #c77d14; } .prov-ley i { color: #3b82c4; font-style: normal; font-weight: 800; }
 .zen-cont .postit .boton, .zen-cont .reac button, .zen-cont .coment input { font-size: 15px; padding: 5px 12px; }
 .zen-cont .postit .cab { font-size: 15px; }
 .zen-cont .postit { font-size: 1.45em; max-width: 1100px; margin: 0 auto; border-top-width: 6px; }
@@ -3160,6 +3195,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
           <div class="filtros"><p class="ayuda" style="flex:1;margin:0">El tablero de la reunión: cualquiera propone; en la reunión se pasa a
             <b>En discusión</b> lo que se está mirando y, al terminar, a <b>Conclusión</b> con el consenso (queda en el historial). Las mueve quien la
             escribió o un coordinador (botones, o arrastrando en la compu).</p>
+            <button class="boton" id="rs-provincia" title="El último pronóstico publicado de cada ciudad, todas a la vez sobre el mapa de la provincia (para proyectar)">🗺️ Provincia</button>
             <button class="boton" id="rs-presentar" hidden title="Pantalla completa con lo que está en discusión (← → para pasar)">🖥️ Presentar</button>
             <button class="boton primario" id="rs-nueva" title="Proponer una pregunta para tratar en la próxima reunión sinóptica">❓ Nueva pregunta</button></div>
           <div id="rs-lista" class="kanban"></div>
@@ -3202,6 +3238,16 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
             <button class="boton" id="zen-ant" title="Anterior (←)">←</button><button class="boton" id="zen-sig" title="Siguiente (→)">→</button>
             <button class="boton" id="zen-salir" title="Salir (Esc)">✕ Salir</button></div>
           <div id="zen-cont" class="zen-cont"></div>
+        </div>
+
+        <!-- Reunión sinóptica: el último pronóstico publicado de cada ciudad, sobre el mapa de la provincia -->
+        <div class="prov" id="prov" hidden role="dialog" aria-label="Pronóstico publicado de la provincia">
+          <div class="prov-barra"><b>🗺️ Pronóstico publicado · Provincia de Buenos Aires</b><span class="tenue" id="prov-sub"></span>
+            <label title="Mostrar la máxima y la mínima de la zona suburbana (si se pronosticó)"><input type="checkbox" id="prov-suburbana"> Suburbana</label>
+            <button class="boton" id="prov-recargar" title="Volver a leer los pronósticos">↻</button>
+            <button class="boton" id="prov-pantalla" title="Pantalla completa">⛶</button>
+            <button class="boton" id="prov-salir" title="Cerrar (Esc)">✕ Cerrar</button></div>
+          <div class="prov-escena" id="prov-escena"><div class="prov-lienzo" id="prov-lienzo"></div></div>
         </div>
 
         <!-- Métricas de todo el grupo (coordinadores) -->
@@ -9788,6 +9834,115 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") salirZen();
 });
 $("#rs-presentar").addEventListener("click", () => presentar(red.reunion.filter((n) => n.estado === "discusion"), 0));
+
+// ----- Reunión: el pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----
+// Datos: /api/yo/pronostico/provincia (la última publicación de cada ciudad, hoy y mañana).
+// Mapa: /placa/mapa_provincia.json (Natural Earth; lo arma scripts/mapa_provincia.py).
+const PROV = { W: 1600, H: 1000, mapa: null, datos: null, reloj: null };
+// Dónde va la tarjeta de cada ciudad (esquina de arriba a la izquierda, en el escenario de 1600 x 1000).
+const PROV_LUGAR = { "Junín": [30, 28], "Bolívar": [30, 350], "Bahía Blanca": [30, 672],
+                     "La Plata": [1120, 28], "Tandil": [1120, 350], "Mar del Plata": [1120, 672] };
+const PROV_LUGARES_LIBRES = [[575, 28], [575, 672]];
+// Proyección: la provincia (33 a 41,2° S) ocupa la altura; x con cos(37°) para que no se deforme.
+const provXY = (lon, lat) => [800 + (lon + 60.05) * Math.cos(37 * Math.PI / 180) * 114, 500 + (-37.1 - lat) * 114];
+const ICONO_PROV = { "despejado": "Despejado", "ligeramente nublado": "Ligeramente_nublado", "algo nublado": "Algo_nublado",
+  "parcialmente nublado": "Parcialmente_nublado", "cubierto": "Cubierto", "lluvias": "Lluvia", "lluvias aisladas": "Lluvia",
+  "lloviznas": "Lloviznas", "lluvias y tormentas": "Tormentas", "lluvias y tormentas aisladas": "Tormentas", "tormentas aisladas": "Tormentas",
+  "nieblas": "Nieblas", "neblinas": "Neblina" };
+function iconoProv(t) {
+  const cielo = String(t.precipitation_description || t.sky_condition || "").toLowerCase();
+  const noche = /noche|madrugada/i.test(t.period || "");
+  const base = ICONO_PROV[cielo];
+  const calculado = !base ? "default" : base === "Neblina" ? base : `${base}_${noche ? "noche" : "dia"}`;
+  const cod = t.weather_icon_code && /^[\w-]+$/.test(t.weather_icon_code) ? t.weather_icon_code : calculado;
+  return { cod, calculado, cielo };
+}
+const TRAMO_CORTO = { "madrugada": "Madrug.", "mañana": "Mañana", "tarde": "Tarde", "noche": "Noche", "día": "Día" };
+function vientoProv(tramos) {
+  const raf = tramos.map((t) => String(t.wind_gusts || "").trim()).filter(Boolean);
+  if (raf.length) return `Ráfagas ${raf[raf.length - 1].replace(/\s*km\/h/i, "")} km/h`;
+  const v = tramos.find((t) => t.wind_intensity && t.wind_direction);
+  return v ? `${may1Prov(v.wind_intensity)} del ${v.wind_direction}` : "—";
+}
+const may1Prov = (x) => (x ? String(x).charAt(0).toUpperCase() + String(x).slice(1) : "");
+const fechaCortaProv = (iso) => { const [a, m, d] = String(iso).split("-"); return `${d}/${m}`; };
+function tarjetaProv(c, [x, y], masNueva, suburbana) {
+  const vieja = c.fecha < masNueva;
+  const hoy = PROV.datos.hoy, man = new Date(hoy + "T12:00:00"); man.setDate(man.getDate() + 1);
+  const manIso = man.toISOString().slice(0, 10);
+  const dias = c.dias.map((d) => {
+    const fd = new Date(d.fecha + "T12:00:00"), dn = fd.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
+    const nombre = d.fecha === hoy ? "Hoy" : d.fecha === manIso ? "Mañana" : dn;
+    const [mx, mn] = suburbana && (d.temp_max_suburbana != null || d.temp_min_suburbana != null)
+      ? [d.temp_max_suburbana, d.temp_min_suburbana] : [d.temp_max, d.temp_min];
+    const tramos = d.tramos.length ? d.tramos : [{}];
+    const t = tramos.map((q) => {
+      const ic = iconoProv(q), pop = q.probability_of_precipitation;
+      return `<div class="pc-t"><i>${esc(TRAMO_CORTO[q.period] || q.period || "")}</i>
+        <img src="/placa/${esc(ic.cod)}.png" alt="${esc(ic.cielo || "")}" title="${esc(may1Prov(ic.cielo))}" data-alt="/placa/${esc(ic.calculado)}.png">
+        <b>${q.temperature != null && q.temperature !== "" ? esc(q.temperature) + "°" : ""}</b>${pop ? `<em>💧 ${esc(pop)}</em>` : ""}</div>`;
+    }).join("");
+    return `<div class="pc-dia"><div class="pc-izq"><small>${esc(nombre)} ${esc(fechaCortaProv(d.fecha))}</small>
+        <span class="pc-mx">${mx != null && mx !== "" ? esc(mx) + "°" : "—"}</span><span class="pc-mn">${mn != null && mn !== "" ? esc(mn) + "°" : "—"}</span></div>
+      <div class="pc-tramos" style="grid-template-columns:repeat(${tramos.length},1fr)">${t}</div></div>`;
+  }).join("");
+  const viento = c.dias.map((d) => `<span>💨 ${esc(vientoProv(d.tramos))}</span>`).join("");
+  const em = c.emision ? String(c.emision).slice(0, 5) : "";
+  return `<div class="pc" style="left:${x}px;top:${y}px"><div class="pc-cab"><h3>${esc(c.ciudad)}</h3>
+      ${vieja ? `<span class="pc-vieja" title="Esta ciudad no tiene un pronóstico tan nuevo como las otras">del ${esc(fechaCortaProv(c.fecha))}</span>` : ""}
+      <span>${esc(c.firma || "sin firma")}${em ? ` · ${esc(em)} hs` : ""}</span></div>${dias}<div class="pc-viento">${viento}</div></div>`;
+}
+function dibujarProv() {
+  const L = $("#prov-lienzo"), m = PROV.mapa, d = PROV.datos;
+  if (!m || !d) return;
+  const camino = (an) => an.map((a) => "M" + a.map(([lo, la]) => provXY(lo, la).map((v) => v.toFixed(1)).join(",")).join("L") + "Z").join("");
+  const suburbana = $("#prov-suburbana").checked;
+  const ciudades = d.ciudades, masNueva = ciudades.reduce((a, c) => (c.fecha > a ? c.fecha : a), "");
+  const libres = [...PROV_LUGARES_LIBRES], lineas = [], puntos = [], tarjetas = [];
+  for (const c of ciudades) {
+    const lugar = PROV_LUGAR[c.ciudad] || libres.shift(); if (!lugar) continue;
+    const [px, py] = provXY(c.lon, c.lat), [x, y] = lugar;
+    const ax = Math.min(Math.max(px, x), x + 450), ay = Math.min(Math.max(py, y), y + 300);
+    lineas.push(`<line class="lin" x1="${ax}" y1="${ay}" x2="${px.toFixed(0)}" y2="${py.toFixed(0)}"/>`);
+    puntos.push(`<circle class="pto" cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="10"/>`);
+    tarjetas.push(tarjetaProv(c, lugar, masNueva, suburbana));
+  }
+  const [mx, my] = provXY(-55.2, -39.6);
+  L.innerHTML = `<svg width="1600" height="1000"><path class="vec" d="${camino(m.vecinas)}"/><path class="pba" d="${camino(m.provincia)}"/>${lineas.join("")}${puntos.join("")}</svg>
+    <div class="mar" style="left:${mx}px;top:${my}px">MAR ARGENTINO</div>${tarjetas.join("")}
+    <div class="prov-ley"><b>Máx.</b> / <i>Mín.</i> en °C · ${suburbana ? "zona suburbana (donde se pronosticó)" : "zona urbana"}</div>`;
+  L.querySelectorAll(".pc-t img").forEach((im) => { im.onerror = () => { im.onerror = () => { im.onerror = null; im.src = "/placa/default.png"; }; im.src = im.dataset.alt; }; });
+  $("#prov-sub").textContent = ciudades.length
+    ? `${ciudades.length} ciudad${ciudades.length > 1 ? "es" : ""} · el último pronóstico publicado de cada una (con sus correcciones)`
+    : "Ninguna ciudad tiene un pronóstico publicado en los últimos 10 días.";
+  escalarProv();
+}
+function escalarProv() {
+  const r = $("#prov-escena").getBoundingClientRect(); if (!r.width) return;
+  const k = Math.min((r.width - 16) / PROV.W, (r.height - 16) / PROV.H);
+  $("#prov-lienzo").style.transform = `translate(-50%, -50%) scale(${k})`;
+}
+async function cargarProv() {
+  try {
+    const [m, d] = await Promise.all([PROV.mapa || fetch("/placa/mapa_provincia.json").then((r) => r.json()), api("/api/yo/pronostico/provincia")]);
+    PROV.mapa = m; PROV.datos = d; dibujarProv();
+  } catch (e) { $("#prov-sub").textContent = "No se pudo leer: " + e.message; }
+}
+function abrirProv() {
+  $("#prov").hidden = false; document.body.classList.add("prov-abierta"); cargarProv();
+  clearInterval(PROV.reloj); PROV.reloj = setInterval(cargarProv, 5 * 60e3);      // por si alguien publica durante la reunión
+}
+function cerrarProv() {
+  $("#prov").hidden = true; document.body.classList.remove("prov-abierta"); clearInterval(PROV.reloj);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$("#rs-provincia").addEventListener("click", abrirProv);
+$("#prov-salir").addEventListener("click", cerrarProv);
+$("#prov-recargar").addEventListener("click", cargarProv);
+$("#prov-suburbana").addEventListener("change", dibujarProv);
+$("#prov-pantalla").addEventListener("click", () => { try { $("#prov").requestFullscreen?.().catch(() => {}); } catch (_) {} });
+new ResizeObserver(escalarProv).observe($("#prov-escena"));
+document.addEventListener("keydown", (e) => { if (!$("#prov").hidden && e.key === "Escape") cerrarProv(); });
 
 // ----- El grupo -----
 async function cargarPersonas(forzar = false) {

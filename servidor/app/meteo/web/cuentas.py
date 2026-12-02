@@ -1012,6 +1012,41 @@ def placa_pronostico(request: Request, objeto: str):
     return c
 
 
+PROVINCIA_DIAS_ATRAS = 10        # una ciudad sin pronóstico en estos días no aparece en el mapa
+CLAVES_TRAMO = ("period", "sky_condition", "precipitation_description", "probability_of_precipitation", "temperature",
+                "wind_intensity", "wind_direction", "wind_gusts", "weather_icon_code")
+
+
+@router.get("/api/yo/pronostico/provincia")
+def pronostico_provincia(request: Request):
+    """Para la reunión sinóptica: el ÚLTIMO pronóstico publicado de cada ciudad
+    (la última versión, con correcciones), resumido a hoy y mañana (los dos
+    primeros días de la publicación), con la ubicación de la ciudad para el mapa.
+    El que lo mira ve todas las ciudades a la vez y puede comparar."""
+    from ..ciudades import CIUDADES_COORD
+    requiere_usuario(request)
+    hoy = datetime.now(timezone(timedelta(hours=-3))).date()
+    filas = _leer("""
+        SELECT DISTINCT ON (ciudad) ciudad, fecha_pronostico, publicado_por, capturado, contenido
+        FROM pronostico_emision WHERE fecha_pronostico BETWEEN %s AND %s
+        ORDER BY ciudad, fecha_pronostico DESC, capturado DESC""", (hoy - timedelta(days=PROVINCIA_DIAS_ATRAS), hoy + timedelta(days=2)))
+    salida = []
+    for f in filas:
+        if f["ciudad"] not in CIUDADES_COORD:
+            continue
+        c = f["contenido"] or {}
+        dias = [{"fecha": d.get("date"), "temp_max": d.get("temp_max"), "temp_min": d.get("temp_min"),
+                 "temp_max_suburbana": d.get("temp_max_suburban"), "temp_min_suburbana": d.get("temp_min_suburban"),
+                 "descripcion": d.get("custom_description"),
+                 "tramos": [{k: p.get(k) for k in CLAVES_TRAMO} for p in (d.get("period_forecasts") or [])]}
+                for d in (c.get("daily_forecasts") or [])[:2]]
+        lat, lon = CIUDADES_COORD[f["ciudad"]]
+        salida.append({"ciudad": f["ciudad"], "lat": lat, "lon": lon, "fecha": f["fecha_pronostico"],
+                       "firma": f["publicado_por"], "emision": c.get("emission_time"), "capturado": f["capturado"],
+                       "objeto": f"pron|{f['ciudad']}|{f['fecha_pronostico']}|{f['publicado_por']}", "dias": dias})
+    return {"hoy": hoy, "ciudades": salida}
+
+
 @router.get("/api/yo/pronostico")
 def un_pronostico(request: Request, objeto: str):
     """Una publicación de pronóstico ("pron|ciudad|fecha|firma"), como en el
