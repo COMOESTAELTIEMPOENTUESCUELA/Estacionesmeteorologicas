@@ -115,3 +115,29 @@ selector del elemento real, un título, un texto y, si hace falta, a dónde ir
 antes (`antes: () => irGrupo(...)`). Si el elemento no existe o no se ve (copia
 pública, sin sesión, celular), el paso se saltea solo: agregar un paso es
 sumar una línea. Los recorridos hechos quedan marcados con ✓ en ese navegador.
+
+
+## Portada de Pronóstico (el pronóstico del grupo en toda la provincia)
+
+Al entrar a **Pronóstico**, la primera parte es la **Portada**: el último
+pronóstico publicado de cada ciudad, todas a la vez sobre el mapa de la
+provincia de Buenos Aires (cada tarjeta unida a su ciudad). Es pública, como
+«Lo que pronosticamos» (`GET /api/pronostico/provincia`, también en la copia de
+Funnel).
+
+- **Resumen**: «Hoy y mañana» o «Días 3 y 4». Cada día con la máxima (naranja)
+  y la mínima (celeste), y cada tramo con su ícono, temperatura y probabilidad;
+  en los días 3 y 4, la descripción. Abajo, el viento o las ráfagas del día.
+- **Todo de un día**: un día con todo lo que se pronostica: máxima y mínima
+  urbana y suburbana («sub.»), y por tramo el cielo, la temperatura, la
+  probabilidad, el viento (intensidad y dirección) y las ráfagas, más la
+  descripción.
+- Las fechas salen del pronóstico más nuevo; cada ciudad muestra lo suyo para
+  esa fecha. Si una ciudad está atrasada, lo dice en naranja («del 01/12») y
+  donde no llega, «Sin pronóstico para ese día».
+- **Suburbana**: en el resumen, las temperaturas de la zona suburbana.
+- **⛶ Pantalla completa**: el mismo mapa que la reunión sinóptica (Grupo →
+  Reunión → 🗺️ Provincia), con ← → para cambiar de modo.
+- En el celular (pantallas angostas) las tarjetas van una debajo de la otra,
+  sin el mapa, empezando por La Plata.
+- El modo y la casilla se recuerdan en el navegador.

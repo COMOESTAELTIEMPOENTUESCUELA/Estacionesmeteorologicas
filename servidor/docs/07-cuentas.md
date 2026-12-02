@@ -119,7 +119,9 @@ La página de Cartas (también la copia pública) sigue igual para todos. Quien
   - **🖥️ Presentar** (coordinadores): lo que está en discusión (o cualquier
     nota, con 🖥️) a pantalla completa, sin menús, con ← → para pasar y los
     botones para concluir ahí mismo.
-  - **🗺️ Provincia** (todos): el **último pronóstico publicado de cada
+  - **🗺️ Provincia** (todos): el mismo mapa que la **portada de Pronóstico**
+    (ver docs/04-visualizador.md), a pantalla completa para proyectar; ← →
+    cambian el modo. Es el **último pronóstico publicado de cada
     ciudad**, todas a la vez sobre el mapa de la provincia, para mirarlas y
     compararlas en la reunión. Cada ciudad tiene una tarjeta con **hoy y
     mañana** (los dos primeros días de su publicación): máxima y mínima, el

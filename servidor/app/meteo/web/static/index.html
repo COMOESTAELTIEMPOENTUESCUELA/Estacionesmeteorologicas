@@ -295,6 +295,35 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
 .pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
 .pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+.prov-modos { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.prov-barra.prov-modos { padding-top: 0; }
+.prov-et { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; margin-left: 6px; }
+.prov-modos .boton[aria-pressed="true"] { background: var(--acento, #2563eb); color: #fff; border-color: transparent; }
+.portada-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#portada { color: var(--ins-tinta); }                  /* como las otras tarjetas de la sección: fondo de "instrumento" */
+#portada .tenue, #portada .prov-et { color: var(--ins-tenue); }
+.portada-cab h3 { margin: 0; } .portada-cab .tenue { flex: 1; font-size: 13px; }
+.portada-cab label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.portada-modos { margin: 8px 0 10px; }
+.portada-escena { position: relative; overflow: hidden; border-radius: 16px; }
+.portada-escena .prov-lienzo { left: 0; top: 0; transform-origin: 0 0; border-radius: 0; }
+.prov-lienzo.lista { position: static; width: auto; height: auto; transform: none !important; background: none; display: grid; gap: 12px; overflow: visible; }
+.prov-lienzo.lista .pc { position: static; width: auto; height: auto; min-height: 0; }
+.prov-lienzo.lista .pc-dia { min-height: 96px; }
+.prov-lienzo.lista .pc-t em { font-size: 10px; white-space: normal; text-align: center; line-height: 1.1; }
+.prov-vacio { padding: 30px; text-align: center; font-size: 22px; color: #003f6b; }
+.prov-lienzo.lista .prov-vacio { font-size: 15px; color: inherit; }
+.pc-falta { display: flex !important; align-items: center; justify-content: center; font-size: 15px; opacity: .7; font-style: italic; }
+.pc-desc { font-size: 13px; line-height: 1.3; padding: 4px 8px; opacity: .92; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; text-align: left; }
+.pc-desc.larga { -webkit-line-clamp: 3; padding: 2px 14px 8px; font-size: 13.5px; }
+.pc.det .pc-dt { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 14px 6px; border-top: 1px solid rgba(255,255,255,.14); font-size: 15px; }
+.pc.det .pc-dt > span:first-child { font-weight: 800; text-transform: uppercase; font-size: 13px; letter-spacing: .5px; }
+.pc.det .pc-dt .pc-mx, .pc.det .pc-dt .pc-mn { font-size: 26px; } .pc.det .pc-dt small { font-size: 12.5px; opacity: .8; }
+.pc-tramos-det { display: grid; flex: 1; min-height: 0; border-top: 1px solid rgba(255,255,255,.14); }
+.pc-td { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 12.5px; line-height: 1.2; padding: 4px 3px; gap: 1px; min-width: 0; }
+.pc-td + .pc-td { border-left: 1px solid rgba(255,255,255,.12); }
+.pc-td i { font-style: normal; font-weight: 700; opacity: .85; } .pc-td b { font-size: 17px; }
+.pc-td em { font-style: normal; color: #9fd0ff; } .pc-td .vto { color: #d9e9f2; } .pc-td u { text-decoration: none; color: #ffd18a; font-weight: 700; }
 .prov-ley { position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; background: rgba(255,255,255,.88); color: #003f6b; border-radius: 14px; padding: 6px 14px; font-size: 14px; font-weight: 700; }
 .prov-ley b { color: #c77d14; } .prov-ley i { color: #3b82c4; font-style: normal; font-weight: 800; }
 .zen-cont .postit .boton, .zen-cont .reac button, .zen-cont .coment input { font-size: 15px; padding: 5px 12px; }
@@ -2698,6 +2727,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
   <!-- ============================ CARTAS ============================ -->
   <section id="tab-cartas" hidden>
     <div class="cartas-nav" id="cartas-nav" role="tablist" aria-label="Qué mirar">
+      <button role="tab" data-cvista="portada" class="pron" title="El último pronóstico publicado de cada ciudad, sobre el mapa de la provincia"><b>Portada</b><span>el pronóstico de todas las ciudades</span></button>
       <button role="tab" data-cvista="pron" class="pron" title="El pronóstico del modelo GFS: cartas de +0 a +192 h y meteograma por ciudad"><b>Pronóstico</b><span>cartas del GFS y meteograma</span></button>
       <button role="tab" data-cvista="diag" class="diag" title="Lo que pasó a una hora: cartas de análisis, satélite, rayos y observaciones"><b>Diagnóstico</b><span>lo que pasó: análisis, satélite, observaciones</span></button>
       <button role="tab" data-cvista="grupo" class="grupo" title="Los pronósticos del grupo para esa fecha, comparados con lo observado"><b>Lo que pronosticamos</b><span>contra lo observado</span></button>
@@ -2721,6 +2751,15 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
           Fuentes: NOAA (CPC, PSL, NCEI) y BoM (MJO).</p>
         <div class="ci-grilla" id="ci-grilla"></div>
       </div>
+    </div>
+    <!-- Portada de Pronóstico: el último pronóstico publicado de cada ciudad sobre el mapa de la provincia -->
+    <div class="tarjeta portada" id="portada" data-cvista="portada">
+      <div class="portada-cab"><h3>Lo que pronosticamos · Provincia de Buenos Aires</h3><span class="tenue prov-sub"></span>
+        <label title="Mostrar la máxima y la mínima de la zona suburbana (si se pronosticó)"><input type="checkbox" class="prov-suburbana"> Suburbana</label>
+        <button class="boton chico prov-recargar" title="Volver a leer los pronósticos">↻</button>
+        <button class="boton chico" id="portada-grande" title="Verlo a pantalla completa (para proyectar en la reunión; ← → cambian el modo)">⛶ Pantalla completa</button></div>
+      <div class="portada-modos prov-modos"></div>
+      <div class="portada-escena" id="portada-escena"><div class="prov-lienzo" id="portada-lienzo"></div></div>
     </div>
     <div class="cartas-seccion pron" id="sec-pron" data-cvista="pron" hidden>
       <span class="etq">Pronóstico</span>
@@ -3242,11 +3281,12 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
 
         <!-- Reunión sinóptica: el último pronóstico publicado de cada ciudad, sobre el mapa de la provincia -->
         <div class="prov" id="prov" hidden role="dialog" aria-label="Pronóstico publicado de la provincia">
-          <div class="prov-barra"><b>🗺️ Pronóstico publicado · Provincia de Buenos Aires</b><span class="tenue" id="prov-sub"></span>
-            <label title="Mostrar la máxima y la mínima de la zona suburbana (si se pronosticó)"><input type="checkbox" id="prov-suburbana"> Suburbana</label>
-            <button class="boton" id="prov-recargar" title="Volver a leer los pronósticos">↻</button>
+          <div class="prov-barra"><b>🗺️ Pronóstico publicado · Provincia de Buenos Aires</b><span class="tenue prov-sub"></span>
+            <label title="Mostrar la máxima y la mínima de la zona suburbana (si se pronosticó)"><input type="checkbox" class="prov-suburbana"> Suburbana</label>
+            <button class="boton prov-recargar" title="Volver a leer los pronósticos">↻</button>
             <button class="boton" id="prov-pantalla" title="Pantalla completa">⛶</button>
             <button class="boton" id="prov-salir" title="Cerrar (Esc)">✕ Cerrar</button></div>
+          <div class="prov-barra prov-modos" title="← → para pasar de un modo a otro"></div>
           <div class="prov-escena" id="prov-escena"><div class="prov-lienzo" id="prov-lienzo"></div></div>
         </div>
 
@@ -3796,7 +3836,7 @@ let pestanaActual = "mapa";
 const GRUPOS = {
   ahora: { partes: [["mapa", "Mapa"], ["emas", "EMAs"], ["smn", "Estaciones SMN"], ["lluvia", "Lluvia diaria"], ["series", "Comparar"], ["estado", "Estado y fallas"]] },
   analisis: { tab: "cartas", vista: "diag" },
-  pronostico: { tab: "cartas", partes: [["pron", "Modelo (GFS)"], ["grupo", "Lo que pronosticamos"]] },
+  pronostico: { tab: "cartas", partes: [["portada", "Portada"], ["pron", "Modelo (GFS)"], ["grupo", "Lo que pronosticamos"]] },
   verif: { tab: "verif" },
   grupo: { tab: "perfil" },
 };
@@ -3807,13 +3847,14 @@ const AYUDA_PARTES = {
   lluvia: "Lluvia de cada día en todas las estaciones, en una tabla",
   series: "Comparar una variable entre varias estaciones en el mismo gráfico",
   estado: "Si cada estación está mandando datos, sus cortes y el historial de fallas y mantenimiento",
+  portada: "El último pronóstico publicado de cada ciudad, todas a la vez sobre el mapa de la provincia (resumen o todo de un día)",
   pron: "Las cartas del modelo GFS de +0 a +192 h y su meteograma en cada ciudad",
   grupo: "Lo que pronosticó el grupo para cada ciudad, contra lo observado",
 };
 const VIEJOS = { perfil: "grupo", red: "grupo", cartas: "analisis", diagnostico: "analisis", verificacion: "verif",
                  mapa: "ahora", emas: "ahora", smn: "ahora", lluvia: "ahora", series: "ahora", estado: "ahora" };
-let ultimaAhora = "mapa", ultimaPron = "pron";
-try { ultimaAhora = localStorage.getItem("ultima-ahora") || "mapa"; ultimaPron = localStorage.getItem("ultima-pron") || "pron"; } catch (_) {}
+let ultimaAhora = "mapa", ultimaPron = "portada";
+try { ultimaAhora = localStorage.getItem("ultima-ahora") || "mapa"; ultimaPron = localStorage.getItem("ultima-pron") || "portada"; } catch (_) {}
 function vistaCartas() { return document.querySelector('#cartas-nav [aria-selected="true"]')?.dataset.cvista || "pron"; }
 function grupoActual() {
   if (pestanaActual === "cartas") return vistaCartas() === "diag" ? "analisis" : "pronostico";
@@ -5982,6 +6023,7 @@ function verSeccionCartas(v) {
   if (typeof marcarNav === "function") setTimeout(marcarNav, 0);
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
+  if (v === "portada" && typeof cargarProv === "function") cargarProv();
 }
 // La última hora que tiene carta de análisis del GFS (las propias, gfs_ana_*,
 // o las de antes, gfs_*; no las de pronóstico gfs_pro_*). Diagnóstico abre ahí:
@@ -9835,10 +9877,15 @@ document.addEventListener("keydown", (e) => {
 });
 $("#rs-presentar").addEventListener("click", () => presentar(red.reunion.filter((n) => n.estado === "discusion"), 0));
 
-// ----- Reunión: el pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----
-// Datos: /api/yo/pronostico/provincia (la última publicación de cada ciudad, hoy y mañana).
+// ----- El pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----
+// Se ve en dos lugares con el mismo dibujo: la PORTADA de Pronóstico (en la página) y el
+// mapa de la REUNIÓN sinóptica (pantalla completa, para proyectar).
+// Datos: /api/pronostico/provincia (la última publicación de cada ciudad, sus 4 días).
 // Mapa: /placa/mapa_provincia.json (Natural Earth; lo arma scripts/mapa_provincia.py).
-const PROV = { W: 1600, H: 1000, mapa: null, datos: null, reloj: null };
+// Modos: "12" = hoy y mañana, "34" = días 3 y 4 (resumen); "d0".."d3" = un día con todo lo pronosticado.
+const PROV = { W: 1600, H: 1000, mapa: null, datos: null, reloj: null, modo: "12", suburbana: false };
+try { Object.assign(PROV, JSON.parse(localStorage.getItem("prov-modo") || "{}")); } catch (_) {}
+const guardarModoProv = () => { try { localStorage.setItem("prov-modo", JSON.stringify({ modo: PROV.modo, suburbana: PROV.suburbana })); } catch (_) {} };
 // Dónde va la tarjeta de cada ciudad (esquina de arriba a la izquierda, en el escenario de 1600 x 1000).
 const PROV_LUGAR = { "Junín": [30, 28], "Bolívar": [30, 350], "Bahía Blanca": [30, 672],
                      "La Plata": [1120, 28], "Tandil": [1120, 350], "Mar del Plata": [1120, 672] };
@@ -9858,77 +9905,145 @@ function iconoProv(t) {
   return { cod, calculado, cielo };
 }
 const TRAMO_CORTO = { "madrugada": "Madrug.", "mañana": "Mañana", "tarde": "Tarde", "noche": "Noche", "día": "Día" };
+const RUMBO_CORTO = { norte: "N", noreste: "NE", este: "E", sudeste: "SE", sur: "S", sudoeste: "SO", oeste: "O", noroeste: "NO" };
+const may1Prov = (x) => (x ? String(x).charAt(0).toUpperCase() + String(x).slice(1) : "");
+const conKmhProv = (r) => (r ? `${String(r).replace(/\s*km\/h/i, "")} km/h` : "");
+const hayProv = (v) => v != null && v !== "";
 function vientoProv(tramos) {
   const raf = tramos.map((t) => String(t.wind_gusts || "").trim()).filter(Boolean);
-  if (raf.length) return `Ráfagas ${raf[raf.length - 1].replace(/\s*km\/h/i, "")} km/h`;
+  if (raf.length) return `Ráfagas ${conKmhProv(raf[raf.length - 1])}`;
   const v = tramos.find((t) => t.wind_intensity && t.wind_direction);
   return v ? `${may1Prov(v.wind_intensity)} del ${v.wind_direction}` : "—";
 }
-const may1Prov = (x) => (x ? String(x).charAt(0).toUpperCase() + String(x).slice(1) : "");
-const fechaCortaProv = (iso) => { const [a, m, d] = String(iso).split("-"); return `${d}/${m}`; };
-function tarjetaProv(c, [x, y], masNueva, suburbana) {
-  const vieja = c.fecha < masNueva;
-  const hoy = PROV.datos.hoy, man = new Date(hoy + "T12:00:00"); man.setDate(man.getDate() + 1);
-  const manIso = man.toISOString().slice(0, 10);
-  const dias = c.dias.map((d) => {
-    const fd = new Date(d.fecha + "T12:00:00"), dn = fd.toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
-    const nombre = d.fecha === hoy ? "Hoy" : d.fecha === manIso ? "Mañana" : dn;
-    const [mx, mn] = suburbana && (d.temp_max_suburbana != null || d.temp_min_suburbana != null)
-      ? [d.temp_max_suburbana, d.temp_min_suburbana] : [d.temp_max, d.temp_min];
-    const tramos = d.tramos.length ? d.tramos : [{}];
-    const t = tramos.map((q) => {
-      const ic = iconoProv(q), pop = q.probability_of_precipitation;
-      return `<div class="pc-t"><i>${esc(TRAMO_CORTO[q.period] || q.period || "")}</i>
-        <img src="/placa/${esc(ic.cod)}.png" alt="${esc(ic.cielo || "")}" title="${esc(may1Prov(ic.cielo))}" data-alt="/placa/${esc(ic.calculado)}.png">
-        <b>${q.temperature != null && q.temperature !== "" ? esc(q.temperature) + "°" : ""}</b>${pop ? `<em>💧 ${esc(pop)}</em>` : ""}</div>`;
-    }).join("");
-    return `<div class="pc-dia"><div class="pc-izq"><small>${esc(nombre)} ${esc(fechaCortaProv(d.fecha))}</small>
-        <span class="pc-mx">${mx != null && mx !== "" ? esc(mx) + "°" : "—"}</span><span class="pc-mn">${mn != null && mn !== "" ? esc(mn) + "°" : "—"}</span></div>
-      <div class="pc-tramos" style="grid-template-columns:repeat(${tramos.length},1fr)">${t}</div></div>`;
+const sumarDiaProv = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const fechaCortaProv = (iso) => { const [, m, d] = String(iso).split("-"); return `${d}/${m}`; };
+function nombreDiaProv(iso) {
+  const hoy = PROV.datos?.hoy;
+  if (iso === hoy) return "Hoy";
+  if (hoy && iso === sumarDiaProv(hoy, 1)) return "Mañana";
+  return new Date(iso + "T12:00:00").toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
+}
+// Las 4 fechas que se muestran: desde el pronóstico más nuevo de todas las ciudades. Cada ciudad
+// muestra SU pronóstico para esa fecha (una ciudad atrasada puede no tener el día 4).
+function fechasProv() {
+  const nueva = (PROV.datos?.ciudades || []).reduce((a, c) => (c.fecha > a ? c.fecha : a), "");
+  return nueva ? [0, 1, 2, 3].map((k) => sumarDiaProv(nueva, k)) : [];
+}
+const tempsProv = (d) => PROV.suburbana && (hayProv(d.temp_max_suburbana) || hayProv(d.temp_min_suburbana))
+  ? [d.temp_max_suburbana, d.temp_min_suburbana] : [d.temp_max, d.temp_min];
+const gradoProv = (v) => (hayProv(v) ? esc(v) + "°" : "—");
+function imgProv(q, tam) {
+  const ic = iconoProv(q);
+  return `<img src="/placa/${esc(ic.cod)}.png" alt="${esc(ic.cielo || "")}" title="${esc(may1Prov(ic.cielo))}" data-alt="/placa/${esc(ic.calculado)}.png" style="width:${tam}px;height:${tam}px">`;
+}
+// Resumen: una fila por día (máx/mín y cada tramo con ícono, temperatura y probabilidad).
+function filaResumenProv(d, fecha) {
+  if (!d) return `<div class="pc-dia pc-falta">Sin pronóstico para el ${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</div>`;
+  const [mx, mn] = tempsProv(d), tramos = d.tramos.length ? d.tramos : [{}];
+  const t = tramos.map((q) => `<div class="pc-t"><i>${esc(TRAMO_CORTO[q.period] || q.period || "")}</i>${imgProv(q, 46)}
+      <b>${hayProv(q.temperature) ? esc(q.temperature) + "°" : ""}</b>${q.probability_of_precipitation ? `<em>💧 ${esc(q.probability_of_precipitation)}</em>` : ""}</div>`).join("");
+  const desc = tramos.length <= 2 && d.descripcion ? `<div class="pc-desc">${esc(d.descripcion)}</div>` : "";
+  return `<div class="pc-dia"><div class="pc-izq"><small>${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</small>
+      <span class="pc-mx">${gradoProv(mx)}</span><span class="pc-mn">${gradoProv(mn)}</span></div>
+    <div class="pc-tramos" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))${desc ? " minmax(0,1.6fr)" : ""}">${t}${desc}</div></div>`;
+}
+// Detalle: un solo día con TODO lo que se pronostica (urbana y suburbana, cielo, probabilidad,
+// viento y ráfagas de cada tramo, y la descripción).
+function detalleProv(d, fecha) {
+  if (!d) return `<div class="pc-dia pc-falta">Sin pronóstico para el ${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</div>`;
+  const sub = hayProv(d.temp_max_suburbana) || hayProv(d.temp_min_suburbana);
+  const temps = `<div class="pc-dt"><span>${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</span>
+      <span>Máx <b class="pc-mx">${gradoProv(d.temp_max)}</b>${sub ? ` <small>sub. ${gradoProv(d.temp_max_suburbana)}</small>` : ""}</span>
+      <span>Mín <b class="pc-mn">${gradoProv(d.temp_min)}</b>${sub ? ` <small>sub. ${gradoProv(d.temp_min_suburbana)}</small>` : ""}</span></div>`;
+  const tramos = d.tramos.length ? d.tramos : [{}];
+  const t = tramos.map((q) => {
+    const cielo = iconoProv(q).cielo, vto = q.wind_intensity && q.wind_direction ? `${may1Prov(q.wind_intensity)} ${RUMBO_CORTO[q.wind_direction] || q.wind_direction}` : "";
+    return `<div class="pc-td"><i>${esc(TRAMO_CORTO[q.period] || q.period || "")}</i>${imgProv(q, 44)}
+      ${hayProv(q.temperature) ? `<b>${esc(q.temperature)}°</b>` : ""}<span>${esc(may1Prov(cielo)) || "—"}</span>
+      ${q.probability_of_precipitation ? `<em>💧 ${esc(q.probability_of_precipitation)}</em>` : ""}
+      ${vto ? `<span class="vto">💨 ${esc(vto)}</span>` : ""}${q.wind_gusts ? `<u>Ráf. ${esc(conKmhProv(q.wind_gusts))}</u>` : ""}</div>`;
   }).join("");
-  const viento = c.dias.map((d) => `<span>💨 ${esc(vientoProv(d.tramos))}</span>`).join("");
-  const em = c.emision ? String(c.emision).slice(0, 5) : "";
-  return `<div class="pc" style="left:${x}px;top:${y}px"><div class="pc-cab"><h3>${esc(c.ciudad)}</h3>
-      ${vieja ? `<span class="pc-vieja" title="Esta ciudad no tiene un pronóstico tan nuevo como las otras">del ${esc(fechaCortaProv(c.fecha))}</span>` : ""}
-      <span>${esc(c.firma || "sin firma")}${em ? ` · ${esc(em)} hs` : ""}</span></div>${dias}<div class="pc-viento">${viento}</div></div>`;
+  return `${temps}<div class="pc-tramos-det" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))">${t}</div>
+    ${d.descripcion ? `<div class="pc-desc larga">${esc(d.descripcion)}</div>` : ""}`;
+}
+function tarjetaProv(c, lugar, masNueva) {
+  const fechas = fechasProv(), dia = (f) => c.dias.find((d) => d.fecha === f);
+  let cuerpo, pie = "";
+  if (PROV.modo.startsWith("d")) cuerpo = detalleProv(dia(fechas[+PROV.modo[1]]), fechas[+PROV.modo[1]]);
+  else {
+    const par = PROV.modo === "34" ? [fechas[2], fechas[3]] : [fechas[0], fechas[1]];
+    cuerpo = par.map((f) => filaResumenProv(dia(f), f)).join("");
+    pie = `<div class="pc-viento">${par.map((f) => `<span>💨 ${dia(f) ? esc(vientoProv(dia(f).tramos)) : "—"}</span>`).join("")}</div>`;
+  }
+  const em = c.emision ? String(c.emision).slice(0, 5) : "", pos = lugar ? ` style="left:${lugar[0]}px;top:${lugar[1]}px"` : "";
+  return `<div class="pc${PROV.modo.startsWith("d") ? " det" : ""}"${pos}><div class="pc-cab"><h3>${esc(c.ciudad)}</h3>
+      ${c.fecha < masNueva ? `<span class="pc-vieja" title="Esta ciudad no tiene un pronóstico tan nuevo como las otras">del ${esc(fechaCortaProv(c.fecha))}</span>` : ""}
+      <span>${esc(c.firma || "sin firma")}${em ? ` · ${esc(em)} hs` : ""}</span></div>${cuerpo}${pie}</div>`;
+}
+// Los botones de modo (en la portada y en la reunión: el mismo estado).
+function modosProv() {
+  const f = fechasProv(), b = (k, txt, t) => `<button type="button" class="boton chico" data-prov-modo="${k}" aria-pressed="${PROV.modo === k}" title="${t}">${txt}</button>`;
+  return `<span class="prov-et">Resumen</span>${b("12", f[0] ? `${nombreDiaProv(f[0])} y ${nombreDiaProv(f[1]).toLowerCase()}` : "Días 1 y 2", "Los dos primeros días")}${b("34", "Días 3 y 4", "Los días 3 y 4 (con la descripción)")}
+    <span class="prov-et">Todo de un día</span>${f.map((x, k) => b(`d${k}`, `${nombreDiaProv(x)} ${fechaCortaProv(x)}`, "Todo lo pronosticado ese día: cielo, temperatura, probabilidad, viento y ráfagas por tramo, urbana y suburbana")).join("")}`;
+}
+function dibujarProvEn(L, lista) {
+  const m = PROV.mapa, d = PROV.datos;
+  if (!L || !m || !d) return;
+  const ciudades = d.ciudades, masNueva = ciudades.reduce((a, c) => (c.fecha > a ? c.fecha : a), "");
+  L.classList.toggle("lista", lista);
+  if (!ciudades.length) { L.innerHTML = '<p class="prov-vacio">Ninguna ciudad tiene un pronóstico publicado en los últimos 10 días.</p>'; return; }
+  if (lista) {                      // celular: las tarjetas una debajo de la otra (el mapa no se leería)
+    const orden = ["La Plata", "Junín", "Bolívar", "Tandil", "Mar del Plata", "Bahía Blanca"];
+    L.innerHTML = [...ciudades].sort((a, b) => (orden.indexOf(a.ciudad) + 99) % 99 - (orden.indexOf(b.ciudad) + 99) % 99)
+      .map((c) => tarjetaProv(c, null, masNueva)).join("");
+  } else {
+    const camino = (an) => an.map((a) => "M" + a.map(([lo, la]) => provXY(lo, la).map((v) => v.toFixed(1)).join(",")).join("L") + "Z").join("");
+    const libres = [...PROV_LUGARES_LIBRES], lineas = [], puntos = [], tarjetas = [];
+    for (const c of ciudades) {
+      const lugar = PROV_LUGAR[c.ciudad] || libres.shift(); if (!lugar) continue;
+      const [px, py] = provXY(c.lon, c.lat), [x, y] = lugar;
+      const ax = Math.min(Math.max(px, x), x + 450), ay = Math.min(Math.max(py, y), y + 300);
+      lineas.push(`<line class="lin" x1="${ax}" y1="${ay}" x2="${px.toFixed(0)}" y2="${py.toFixed(0)}"/>`);
+      puntos.push(`<circle class="pto" cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="10"/>`);
+      tarjetas.push(tarjetaProv(c, lugar, masNueva));
+    }
+    const [mx, my] = provXY(-55.2, -39.6);
+    L.innerHTML = `<svg width="1600" height="1000"><path class="vec" d="${camino(m.vecinas)}"/><path class="pba" d="${camino(m.provincia)}"/>${lineas.join("")}${puntos.join("")}</svg>
+      <div class="mar" style="left:${mx}px;top:${my}px">MAR ARGENTINO</div>${tarjetas.join("")}
+      <div class="prov-ley"><b>Máx.</b> / <i>Mín.</i> en °C · ${PROV.modo.startsWith("d") ? "urbana (y suburbana, «sub.»)" : PROV.suburbana ? "zona suburbana (donde se pronosticó)" : "zona urbana"}</div>`;
+  }
+  L.querySelectorAll(".pc img").forEach((im) => { im.onerror = () => { im.onerror = () => { im.onerror = null; im.src = "/placa/default.png"; }; im.src = im.dataset.alt; }; });
 }
 function dibujarProv() {
-  const L = $("#prov-lienzo"), m = PROV.mapa, d = PROV.datos;
-  if (!m || !d) return;
-  const camino = (an) => an.map((a) => "M" + a.map(([lo, la]) => provXY(lo, la).map((v) => v.toFixed(1)).join(",")).join("L") + "Z").join("");
-  const suburbana = $("#prov-suburbana").checked;
-  const ciudades = d.ciudades, masNueva = ciudades.reduce((a, c) => (c.fecha > a ? c.fecha : a), "");
-  const libres = [...PROV_LUGARES_LIBRES], lineas = [], puntos = [], tarjetas = [];
-  for (const c of ciudades) {
-    const lugar = PROV_LUGAR[c.ciudad] || libres.shift(); if (!lugar) continue;
-    const [px, py] = provXY(c.lon, c.lat), [x, y] = lugar;
-    const ax = Math.min(Math.max(px, x), x + 450), ay = Math.min(Math.max(py, y), y + 300);
-    lineas.push(`<line class="lin" x1="${ax}" y1="${ay}" x2="${px.toFixed(0)}" y2="${py.toFixed(0)}"/>`);
-    puntos.push(`<circle class="pto" cx="${px.toFixed(0)}" cy="${py.toFixed(0)}" r="10"/>`);
-    tarjetas.push(tarjetaProv(c, lugar, masNueva, suburbana));
-  }
-  const [mx, my] = provXY(-55.2, -39.6);
-  L.innerHTML = `<svg width="1600" height="1000"><path class="vec" d="${camino(m.vecinas)}"/><path class="pba" d="${camino(m.provincia)}"/>${lineas.join("")}${puntos.join("")}</svg>
-    <div class="mar" style="left:${mx}px;top:${my}px">MAR ARGENTINO</div>${tarjetas.join("")}
-    <div class="prov-ley"><b>Máx.</b> / <i>Mín.</i> en °C · ${suburbana ? "zona suburbana (donde se pronosticó)" : "zona urbana"}</div>`;
-  L.querySelectorAll(".pc-t img").forEach((im) => { im.onerror = () => { im.onerror = () => { im.onerror = null; im.src = "/placa/default.png"; }; im.src = im.dataset.alt; }; });
-  $("#prov-sub").textContent = ciudades.length
-    ? `${ciudades.length} ciudad${ciudades.length > 1 ? "es" : ""} · el último pronóstico publicado de cada una (con sus correcciones)`
-    : "Ninguna ciudad tiene un pronóstico publicado en los últimos 10 días.";
+  if (!PROV.datos) return;
+  document.querySelectorAll(".prov-modos").forEach((x) => { x.innerHTML = modosProv(); });
+  document.querySelectorAll(".prov-suburbana").forEach((x) => { x.checked = PROV.suburbana; x.disabled = PROV.modo.startsWith("d"); });
+  const n = PROV.datos.ciudades.length, txt = n ? `${n} ciudad${n > 1 ? "es" : ""} · el último pronóstico publicado de cada una (con sus correcciones)` : "";
+  document.querySelectorAll(".prov-sub").forEach((x) => { x.textContent = txt; });
+  if (!$("#prov").hidden) dibujarProvEn($("#prov-lienzo"), false);
+  const pl = $("#portada-lienzo");
+  if (pl && pl.getClientRects().length) dibujarProvEn(pl, $("#portada-escena").getBoundingClientRect().width < 760);
   escalarProv();
 }
 function escalarProv() {
-  const r = $("#prov-escena").getBoundingClientRect(); if (!r.width) return;
-  const k = Math.min((r.width - 16) / PROV.W, (r.height - 16) / PROV.H);
-  $("#prov-lienzo").style.transform = `translate(-50%, -50%) scale(${k})`;
+  const r = $("#prov-escena").getBoundingClientRect();
+  if (r.width) $("#prov-lienzo").style.transform = `translate(-50%, -50%) scale(${Math.min((r.width - 16) / PROV.W, (r.height - 16) / PROV.H)})`;
+  const e = $("#portada-escena"), L = $("#portada-lienzo"), w = e?.getBoundingClientRect().width;
+  if (!w) return;
+  const lista = w < 760;
+  if (lista !== L.classList.contains("lista") && PROV.datos) dibujarProvEn(L, lista);      // cambió de compu a celular (o al revés)
+  if (lista) { L.style.transform = ""; e.style.height = ""; return; }
+  const k = w / PROV.W;
+  L.style.transform = `scale(${k})`; e.style.height = `${PROV.H * k}px`;
 }
 async function cargarProv() {
   try {
-    const [m, d] = await Promise.all([PROV.mapa || fetch("/placa/mapa_provincia.json").then((r) => r.json()), api("/api/yo/pronostico/provincia")]);
+    const [m, d] = await Promise.all([PROV.mapa || fetch("/placa/mapa_provincia.json").then((r) => r.json()), api("/api/pronostico/provincia")]);
     PROV.mapa = m; PROV.datos = d; dibujarProv();
-  } catch (e) { $("#prov-sub").textContent = "No se pudo leer: " + e.message; }
+  } catch (e) { document.querySelectorAll(".prov-sub").forEach((x) => { x.textContent = "No se pudo leer: " + e.message; }); }
 }
 function abrirProv() {
+  if ($("#prov").parentElement !== document.body) document.body.append($("#prov"));     // fijo sobre todo, venga de la sección que venga
   $("#prov").hidden = false; document.body.classList.add("prov-abierta"); cargarProv();
   clearInterval(PROV.reloj); PROV.reloj = setInterval(cargarProv, 5 * 60e3);      // por si alguien publica durante la reunión
 }
@@ -9937,12 +10052,25 @@ function cerrarProv() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 $("#rs-provincia").addEventListener("click", abrirProv);
+$("#portada-grande").addEventListener("click", abrirProv);
 $("#prov-salir").addEventListener("click", cerrarProv);
-$("#prov-recargar").addEventListener("click", cargarProv);
-$("#prov-suburbana").addEventListener("change", dibujarProv);
+document.querySelectorAll(".prov-recargar").forEach((b) => b.addEventListener("click", cargarProv));
+document.addEventListener("change", (e) => { if (e.target.matches(".prov-suburbana")) { PROV.suburbana = e.target.checked; guardarModoProv(); dibujarProv(); } });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-prov-modo]"); if (!b) return;
+  PROV.modo = b.dataset.provModo; guardarModoProv(); dibujarProv();
+});
 $("#prov-pantalla").addEventListener("click", () => { try { $("#prov").requestFullscreen?.().catch(() => {}); } catch (_) {} });
 new ResizeObserver(escalarProv).observe($("#prov-escena"));
-document.addEventListener("keydown", (e) => { if (!$("#prov").hidden && e.key === "Escape") cerrarProv(); });
+new ResizeObserver(escalarProv).observe($("#portada-escena"));
+document.addEventListener("keydown", (e) => {
+  if ($("#prov").hidden || e.target.closest("input, textarea, select")) return;
+  if (e.key === "Escape") cerrarProv();
+  // ← → recorren los modos (para la reunión: sin mouse)
+  const modos = ["12", "34", "d0", "d1", "d2", "d3"], i = modos.indexOf(PROV.modo);
+  if (e.key === "ArrowRight" && i < modos.length - 1) { PROV.modo = modos[i + 1]; guardarModoProv(); dibujarProv(); }
+  if (e.key === "ArrowLeft" && i > 0) { PROV.modo = modos[i - 1]; guardarModoProv(); dibujarProv(); }
+});
 
 // ----- El grupo -----
 async function cargarPersonas(forzar = false) {

@@ -793,12 +793,17 @@ def test_pronostico_de_la_provincia_para_la_reunion(cliente, cuentas, monkeypatc
         ingresar(cliente, cuentas, monkeypatch, "ana@gmail.com")
         d = cliente.get("/api/yo/pronostico/provincia").json()
         por = {c["ciudad"]: c for c in d["ciudades"]}
-        assert "Ciudad Inventada" not in por and "Junín" not in por
+        assert "Ciudad Inventada" not in por and por.get("Junín", {}).get("firma") != "Muy vieja"      # la de hace 20 días no
         lp = por["La Plata"]
         assert lp["firma"] == "Corregida" and lp["fecha"] == str(hoy) and (lp["lat"], lp["lon"]) == (-34.92, -57.95)
-        assert len(lp["dias"]) == 2 and lp["dias"][0]["temp_max"] == 26 and lp["dias"][1]["fecha"] == str(hoy + timedelta(days=1))
+        assert len(lp["dias"]) == 4 and lp["dias"][0]["temp_max"] == 26 and lp["dias"][3]["fecha"] == str(hoy + timedelta(days=3))
         assert lp["dias"][0]["tramos"][0]["wind_gusts"] == "50" and "team_password" not in str(d)
-        # La página: el botón en la reunión y el mapa (servido también en la copia pública, en /placa/).
+        # La portada de Pronóstico usa la versión pública (lo mismo, sin entrar).
+        cliente.cookies.clear()
+        pub = cliente.get("/api/pronostico/provincia").json()
+        assert {c["ciudad"]: c["firma"] for c in pub["ciudades"]}["La Plata"] == "Corregida"
+        # La página: el botón en la reunión, la portada y el mapa (servido también en la copia pública, en /placa/).
+        assert 'id="portada-lienzo"' in cliente.get("/").text
         assert 'id="rs-provincia"' in cliente.get("/").text
         mapa = cliente.get("/placa/mapa_provincia.json").json()
         assert mapa["provincia"] and mapa["vecinas"]

@@ -143,7 +143,7 @@ def credenciales_validas(cabecera):
 # resto. El límite lo pone el SERVIDOR (lista de lo permitido), no la
 # página: aunque alguien escriba a mano otra dirección, no la obtiene.
 WEB_MODO = os.environ.get("WEB_MODO", "completo")
-PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/cartas-img/", "/vendor/",
+PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/api/pronostico/provincia", "/cartas-img/", "/vendor/",
                        # para instalarla en el celular y compartirle links (menú Compartir)
                        "/manifest.webmanifest", "/sw.js", "/iconos/",
                        # la placa del pronóstico: la página y sus imágenes son fijas; los
@@ -893,6 +893,15 @@ def verificacion_dia(fecha: date, plazo: int = 0, version: str = "final"):
         synop = [e for e in dict.fromkeys([CIUDADES_SYNOP.get(c), *usadas]) if e and e.startswith("omm_")]
         salida.append({"ciudad": c, "coord": CIUDADES_COORD.get(c), "synop": synop, "pronostico": f})
     return {"fecha": fecha, "plazo": plazo, "ciudades": salida}
+
+
+@app.get("/api/pronostico/provincia")
+def pronostico_provincia_publico():
+    """La portada de Pronóstico: el último pronóstico publicado de cada ciudad,
+    sus cuatro días, sobre el mapa de la provincia. Pública como "Lo que
+    pronosticamos" (los pronósticos publicados ya lo son). Ver cuentas.datos_provincia."""
+    from .cuentas import datos_provincia
+    return datos_provincia()
 
 
 # ---------------------------------------------------------------------------
