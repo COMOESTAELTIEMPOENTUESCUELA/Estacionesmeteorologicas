@@ -184,6 +184,14 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
         except Exception as ex:
             errores.append(f"ensamble GEFS: {str(ex)[:150]}")
             log.warning("cartas: %s", errores[-1])
+    # Las plumas del ensamble del ECMWF (los 50 miembros, solo la corrida de 00 UTC).
+    if (cfg.get("ecmwf_plumas") or {}).get("activo"):
+        from . import ecmwf_plumas
+        try:
+            ecmwf_plumas.correr(cfg["ecmwf_plumas"], raiz, sesion, latir=latir)
+        except Exception as ex:
+            errores.append(f"plumas del ECMWF: {str(ex)[:150]}")
+            log.warning("cartas: %s", errores[-1])
     if errores:
         # Lo demás ya se bajó; esto deja la falla a la vista en "Estado de la red".
         raise RuntimeError(f"{nuevas} cartas nuevas, pero: " + "; ".join(errores))

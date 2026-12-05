@@ -908,9 +908,11 @@ def pronostico_provincia_publico():
 def cartas_gefs():
     """Las plumas del ensamble GEFS: las corridas guardadas (la más nueva primero)
     con la dirección de su JSON (31 miembros x ciudades x ventanas de 6 h)."""
-    from ..cartas import gefs
-    return {"corridas": [{"clave": k, "inicio": datetime.strptime(k, "%Y%m%d%H").replace(tzinfo=timezone.utc).isoformat(),
-                          "url": f"/cartas-img/{gefs.CARPETA}/{k}.json"} for k, _ in gefs.corridas(ARCHIVO_DIR)[:8]]}
+    from ..cartas import ecmwf_plumas, gefs
+    lista = lambda mod: [{"clave": k, "inicio": datetime.strptime(k, "%Y%m%d%H").replace(tzinfo=timezone.utc).isoformat(),
+                          "url": f"/cartas-img/{mod.CARPETA}/{k}.json"} for k, _ in mod.corridas(ARCHIVO_DIR)[:8]]
+    # "ecmwf": las plumas del ensamble del ECMWF (50 miembros), para compararlas en la misma tarjeta.
+    return {"corridas": lista(gefs), "ecmwf": lista(ecmwf_plumas)}
 
 
 @app.get("/api/cartas/ecmwf")

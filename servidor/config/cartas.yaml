@@ -339,3 +339,10 @@ gefs:
   activo: true
   corridas_utc: [0, 12]
   conservar_dias: 60
+
+# --- Plumas del ensamble del ECMWF (50 miembros, 0,25°) en cada ciudad -----
+# Máxima, mínima y lluvia (de 9 a 9 hs) de cada miembro, 7 días, solo la corrida de 00 UTC
+# (~550 MB). Se comparan con las del GEFS en la misma tarjeta. Ver app/meteo/cartas/ecmwf_plumas.py.
+ecmwf_plumas:
+  activo: true
+  conservar_dias: 60
