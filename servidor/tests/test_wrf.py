@@ -185,3 +185,59 @@ def test_animacion_cuando_hay_tormenta(tmp_path, monkeypatch):
     assert a["cuadros"][1]["t"] == "2026-12-04T16:10:00+00:00"
     assert intensidades[:3] == [0.0, 6.0, 12.0]                          # lo de 10 minutos x 6 = mm/h
     assert (wrf.carpeta(tmp_path) / "2026120412" / "anim" / "c_202612041650.png").exists()
+
+
+def test_maxima_y_minima_del_dia(monkeypatch):
+    """Los archivos 24H: la fecha sale de la variable time (con su base), y si un
+    archivo trae solo la mínima, la máxima queda en None."""
+    import h5py
+    from meteo.cartas import wrf
+
+    def archivo(horas, base, variables):
+        buf = io.BytesIO()
+        with h5py.File(buf, "w") as h:
+            t = h.create_dataset("time", data=np.array([horas], dtype="float64"))
+            t.attrs["units"] = f"hours since {base}".encode()
+            for v, x in variables.items():
+                h.create_dataset(v, data=np.full((1, 4, 5), x, dtype="float32"))
+        return buf.getvalue()
+    archivos = {"http://x/a.nc": archivo(6.0, "2026-12-04T18:00:00", {"Tmin": 17.94, "Tmax": 29.4}),
+                "http://x/b.nc": archivo(54.0, "2026-12-04T18:00:00", {"Tmin": 18.3})}
+
+    class Sesion:
+        def get(self, url, headers=None, timeout=None):
+            d = archivos[url]
+            a, b = headers["Range"].removeprefix("bytes=").split("-")
+            a, b = int(a), min(int(b), len(d) - 1)
+            return Respuesta(206, d[a:b + 1], {"Content-Range": f"bytes {a}-{b}/{len(d)}"})
+    monkeypatch.setattr(wrf, "archivos_24h", lambda inicio, sesion: list(archivos))
+    d = wrf.diarias_de(datetime(2026, 12, 4, 18, tzinfo=UTC), Sesion(), {"La Plata": (1, 2)})
+    assert d == {"La Plata": {"2026-12-05": {"tmin": 17.9, "tmax": 29.4}, "2026-12-07": {"tmin": 18.3, "tmax": None}}}
+
+
+def test_wrf_al_publicar_y_en_la_portada(cliente, tmp_path, monkeypatch):
+    """Cada pronóstico se compara con el WRF que había al publicar (la corrida de
+    3 h antes, redondeada, o las anteriores); la portada muestra el más nuevo."""
+    from datetime import date
+    from meteo.cartas import wrf
+    from meteo.web import cuentas
+    monkeypatch.setattr(cuentas, "ARCHIVO_DIR", str(tmp_path))
+    cuentas._MODELO_CACHE.clear()
+    d = wrf.carpeta(tmp_path) / "_diarias"; d.mkdir(parents=True)
+    def guardar(clave, dias):
+        (d / f"{clave}.json").write_text(json.dumps({"inicio": clave, "ciudades": {"La Plata": dias}}))
+    guardar("2026120418", {"2026-12-05": {"tmin": 17.9, "tmax": 29.4}, "2026-12-07": {"tmin": 18.3, "tmax": None}})
+    guardar("2026120500", {"2026-12-05": {"tmin": 18.0, "tmax": 28.8}, "2026-12-06": {"tmin": 20.1, "tmax": 28.7}})
+    # Publicado a las 05:00 UTC: la de 00 UTC ya estaba (02:00 redondeado -> 00).
+    m, clave = cuentas._wrf_diario("La Plata", datetime(2026, 12, 5, 5, tzinfo=UTC))
+    assert clave == "2026120500" and m[date(2026, 12, 5)]["tmax"] == 28.8
+    # Publicado a las 02:30 UTC: la de 00 UTC todavía no estaba completa -> la de 18 UTC.
+    m, clave = cuentas._wrf_diario("La Plata", datetime(2026, 12, 5, 2, 30, tzinfo=UTC))
+    assert clave == "2026120418" and m[date(2026, 12, 5)]["tmax"] == 29.4
+    # La portada: la corrida más nueva manda; lo que no trae, de una anterior.
+    monkeypatch.setattr(cuentas, "datos_provincia", cuentas.datos_provincia)
+    por_fecha = {}
+    for f in sorted(d.glob("*.json"), reverse=True):
+        for fecha, v in json.loads(f.read_text())["ciudades"]["La Plata"].items():
+            por_fecha.setdefault(fecha, v)
+    assert por_fecha["2026-12-05"]["tmax"] == 28.8

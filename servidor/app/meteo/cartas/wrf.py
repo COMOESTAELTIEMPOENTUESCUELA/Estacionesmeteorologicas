@@ -44,6 +44,14 @@ cuadro como intensidad (mm/h = lo de 10 minutos x 6):
     anim/c_AAAAMMDDHHMM.png    (en corrida.json, "animacion": los cuadros)
 El cuadro de las HH:MM es la lluvia de los 10 minutos que terminan a esa hora
 (el archivo 10M de la hora H trae H:00 ... H:50; comprobado sumando contra el 01H).
+
+MÁXIMA Y MÍNIMA DEL DÍA (archivos 24H, "calibradas a partir de la interpolación de
+los coeficientes de la metodología RAFK", según el propio archivo): uno por día, con
+su fecha en la variable time (00 UTC de ese día). La de 00 UTC trae hoy, mañana y
+pasado; las de 12 y 18 UTC, también los días siguientes. Se guardan los valores en
+cada ciudad en _wrf/_diarias/<corrida>.json (chico; no se borra a los 2 días como
+los mapas): con eso se compara cada pronóstico del grupo con el WRF que había
+cuando se publicó, y la portada muestra el del WRF más nuevo.
 """
 import io
 import json
@@ -431,6 +439,50 @@ def horas_a_animar(maximos, cfg):
     return sorted({k for h in con for k in (h - 1, h, h + 1) if 1 <= k <= a["horas"]})
 
 
+def archivos_24h(inicio, sesion):
+    """Las direcciones de los archivos 24H de la corrida (listando la carpeta)."""
+    import re
+    r = sesion.get(f"{BASE}/?list-type=2&prefix=DATA/WRF/DET/{inicio:%Y/%m/%d/%H}/WRFDETAR_24H_", timeout=60)
+    r.raise_for_status()
+    return [f"{BASE}/{k}" for k in sorted(re.findall(r"<Key>([^<]+_24H_[^<]+\.nc)</Key>", r.text))]
+
+
+def diarias_de(inicio, sesion, indice):
+    """{ciudad: {"AAAA-MM-DD": {"tmin", "tmax"}}} de los archivos 24H de la corrida.
+    indice: {ciudad: (fila, columna)} del punto de grilla de cada ciudad."""
+    import h5py
+    salida = {k: {} for k in indice}
+    for direccion in archivos_24h(inicio, sesion):
+        with h5py.File(ArchivoRemoto(direccion, sesion), "r") as h:
+            t = h["time"]
+            unidades = t.attrs.get("units", b"")
+            unidades = unidades.decode() if isinstance(unidades, bytes) else str(unidades)
+            # "hours since 2026-12-04" o "hours since 2026-12-04T12:00:00"
+            base = datetime.fromisoformat(unidades.split("since", 1)[1].strip().replace(" ", "T")).replace(tzinfo=timezone.utc)
+            fecha = (base + timedelta(hours=float(t[0]))).date().isoformat()
+            # Algunos archivos traen solo una (ej. el último día de la corrida de 18 UTC: la
+            # corrida no llega a cubrir ese día entero): la que falta queda en None.
+            campos = {}
+            for v in ("Tmin", "Tmax"):
+                if v in h:
+                    x = h[v][...]
+                    campos[v] = x[0] if x.ndim == 3 else x
+        valor = lambda v, ij: (round(float(campos[v][ij]), 1) if v in campos and math.isfinite(float(campos[v][ij])) else None)
+        for k, ij in indice.items():
+            previo = salida[k].get(fecha, {})
+            salida[k][fecha] = {"tmin": valor("Tmin", ij) if "Tmin" in campos else previo.get("tmin"),
+                                "tmax": valor("Tmax", ij) if "Tmax" in campos else previo.get("tmax")}
+    return salida
+
+
+def leer_diarias(raiz, clave):
+    """El contenido de _wrf/_diarias/<clave>.json, o None."""
+    try:
+        return json.loads((carpeta(raiz) / "_diarias" / f"{clave}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def valor_en(a, lat, lon, la, lo):
     """El valor del punto de grilla más cercano (a 4 km, alcanza)."""
     if a is None:
@@ -548,7 +600,18 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
                 latir()
             animacion = {"zona": zona_anim["id"], "maximo_mm_h": round(max(maximos[h] for h in horas), 1),
                          "horas": anim_cfg["horas"], "umbral_mm_h": anim_cfg["umbral_mm_h"], "cuadros": cuadros}
-        (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos},
+        # Máxima y mínima del día (24H). Si falla, la corrida sigue igual (es un agregado).
+        diarias = {}
+        try:
+            diarias = diarias_de(inicio, sesion, indice)
+            d = carpeta(raiz) / "_diarias"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{clave}.json.tmp").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": diarias},
+                                                           ensure_ascii=False), encoding="utf-8")
+            (d / f"{clave}.json.tmp").replace(d / f"{clave}.json")
+        except Exception as ex:
+            log.warning("WRF: no se pudo leer la máxima y la mínima del día (%s)", str(ex)[:150])
+        (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos, "diarias": diarias},
                                                     ensure_ascii=False), encoding="utf-8")
         (tmp / "corrida.json").write_text(json.dumps({
             "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS,
@@ -566,8 +629,18 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     return len(PLAZOS) * 2 * len(zonas)
 
 
+DIARIAS_CONSERVAR = timedelta(days=400)        # como los valores del GFS en cada ciudad (puntos.py)
+
+
 def limpiar(raiz, limite):
-    """Borra las corridas que empezaron antes de `limite` (siempre queda la más nueva)."""
+    """Borra las corridas que empezaron antes de `limite` (siempre queda la más nueva).
+    Las máximas y mínimas (_diarias) se guardan 400 días: con ellas se verifica."""
+    for f in (carpeta(raiz) / "_diarias").glob("*.json"):
+        try:
+            if datetime.strptime(f.stem, "%Y%m%d%H").replace(tzinfo=timezone.utc) < limite - DIARIAS_CONSERVAR:
+                f.unlink()
+        except ValueError:
+            continue
     dirs = sorted(carpeta(raiz).glob("[0-9]" * 10), reverse=True)
     for d in dirs[1:]:
         try:

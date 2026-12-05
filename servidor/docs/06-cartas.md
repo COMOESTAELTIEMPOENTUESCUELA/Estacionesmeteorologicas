@@ -807,4 +807,14 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
   `maximos_zona` (la lluvia máxima de cada hora, para decir por qué no se armó).
   En la página, debajo del meteograma: ▶ a 4 cuadros por segundo; si la
   corrida no da tormenta, lo dice.
-- Pendiente (fase 3): la máxima y la mínima del WRF contra las del grupo.
+- **Máxima y mínima del día** (archivos `24H`, "calibradas... metodología
+  RAFK"): uno por día, con la fecha en la variable `time` (00 UTC de ese día).
+  Algunos traen solo una (el último día de la corrida de 18 UTC: no lo cubre
+  entero). Los valores en cada ciudad se guardan en
+  `_wrf/_diarias/<corrida>.json` (400 días, como los del GFS). Con eso:
+  - la **portada** muestra en cada día de cada ciudad «WRF 29°/16°» (la corrida
+    más nueva que tenga esa fecha; lo que no trae, de una anterior);
+  - cada **pronóstico publicado** (muro) se compara con el WRF que había al
+    publicar (la corrida de 3 h antes, redondeada, o las anteriores):
+    🎯 en cada temperatura en la que quien pronosticó estuvo más cerca que el
+    WRF (como 🏆 con el GFS) y «le ganó al WRF en X de Y».

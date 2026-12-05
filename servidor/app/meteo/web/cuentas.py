@@ -838,6 +838,28 @@ def _gfs_diario(ciudad, capturado):
     return {}, None
 
 
+def _wrf_diario(ciudad, capturado):
+    """La mínima y la máxima calibradas del WRF del SMN para cada día en la
+    ciudad, de la corrida que estaba disponible al publicar (cada corrida está
+    completa ~2,5 h después de su hora de inicio: la de 3 h antes, redondeada; si no
+    se guardó, las anteriores). -> ({fecha: {"tmin", "tmax"}}, "AAAAMMDDHH") o ({}, None)"""
+    from ..cartas import wrf
+    t = capturado.astimezone(timezone.utc) - timedelta(hours=3)
+    inicio = t.replace(hour=t.hour - t.hour % 6, minute=0, second=0, microsecond=0)
+    for _ in range(4):
+        clave = inicio.strftime("%Y%m%d%H")
+        k = "wrf" + clave
+        if k not in _MODELO_CACHE:
+            if len(_MODELO_CACHE) > 400:
+                _MODELO_CACHE.clear()
+            _MODELO_CACHE[k] = wrf.leer_diarias(ARCHIVO_DIR, clave)
+        d = _MODELO_CACHE[k]
+        if d and (d.get("ciudades") or {}).get(ciudad):
+            return {date.fromisoformat(f): v for f, v in d["ciudades"][ciudad].items()}, clave
+        inicio -= timedelta(hours=6)
+    return {}, None
+
+
 @router.get("/api/yo/personas")
 def personas(request: Request):
     """Quiénes están en el grupo: cada usuario (y las firmas sin usuario), con
@@ -975,14 +997,15 @@ def _armar_pronosticos(u, emisiones, desde, hasta):
             continue        # todos sus días los corrigió otro: aparece la corrección
         us = usuarios.get(e["publicado_por"])
         modelo, corrida = _gfs_diario(e["ciudad"], e["capturado"])
-        items.append({"tipo": "pronostico", "corrida_gfs": corrida, "ts": e["capturado"], "objeto": obj, "ciudad": e["ciudad"],
+        modelo_wrf, corrida_wrf = _wrf_diario(e["ciudad"], e["capturado"])
+        items.append({"tipo": "pronostico", "corrida_gfs": corrida, "corrida_wrf": corrida_wrf, "ts": e["capturado"], "objeto": obj, "ciudad": e["ciudad"],
                       "fecha_emision": e["fecha_pronostico"], "firma": e["publicado_por"], "correccion": e["correccion"],
                       "usuario": {"id": us["id"], "nombre": us["nombre"]} if us else None,
                       "anticipado": any(f["anticipado"] for f in filas),
                       "dias": [{"fecha": f["fecha"], "plazo": f["plazo"], "tmin": f["tmin_urbana"], "tmax": f["tmax_urbana"],
                                 "tmin_sub": f["tmin_suburbana"], "tmax_sub": f["tmax_suburbana"],
                                 "pp": {k: f["pp"].get(k) for k in ("pron", "obs", "tipo", "desde", "obs_dia")},
-                                "gfs": modelo.get(f["fecha"])} for f in filas],
+                                "gfs": modelo.get(f["fecha"]), "wrf": modelo_wrf.get(f["fecha"])} for f in filas],
                       "reacciones": reac.get(obj, {"conteo": {}, "mias": [], "quienes": {}}),
                       "comentarios": coment.get(obj, [])})
         items[-1]["insignias"] = _insignias_pron(items[-1]["dias"])
@@ -1042,6 +1065,20 @@ def datos_provincia():
         salida.append({"ciudad": f["ciudad"], "lat": lat, "lon": lon, "fecha": f["fecha_pronostico"],
                        "firma": f["publicado_por"], "emision": c.get("emission_time"), "capturado": f["capturado"],
                        "objeto": f"pron|{f['ciudad']}|{f['fecha_pronostico']}|{f['publicado_por']}", "dias": dias})
+    # El WRF del SMN para cada fecha: el de la corrida más nueva que la tenga (máxima y mínima calibradas).
+    from ..cartas import wrf
+    archivos = sorted((wrf.carpeta(ARCHIVO_DIR) / "_diarias").glob("[0-9]" * 10 + ".json"), reverse=True)[:8]
+    por_ciudad = {}
+    for f in archivos:
+        d = wrf.leer_diarias(ARCHIVO_DIR, f.stem) or {}
+        for ciudad, dias in (d.get("ciudades") or {}).items():
+            for fecha, v in dias.items():
+                x = por_ciudad.setdefault(ciudad, {}).setdefault(fecha, {"corrida": f.stem})
+                for k in ("tmin", "tmax"):                  # el más nuevo manda; si no la trae, la de una anterior
+                    if x.get(k) is None and v.get(k) is not None:
+                        x[k] = v[k]
+    for c in salida:
+        c["wrf"] = por_ciudad.get(c["ciudad"], {})
     return {"hoy": hoy, "ciudades": salida}
 
 

@@ -283,6 +283,9 @@ td.nw { white-space: nowrap; }
 .pc-cab h3 { margin: 0; font-size: 25px; font-weight: 900; letter-spacing: -.5px; text-transform: uppercase; }
 .pc-cab span { font-size: 13px; opacity: .8; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.prov-abierta #tour-invita { display: none !important; }      /* que la invitación al recorrido no tape el mapa */
+.pc-wrf { font-size: 11.5px; font-weight: 700; color: #c4b5fd; white-space: nowrap; margin-top: 2px; }
+.pc.det .pc-dt .pc-wrf { font-size: 13px; margin: 0; }
+.pc.det .pc-dt > span { white-space: nowrap; }
 .pc-cab .pc-vieja { flex: none; text-align: center; background: #f59e0b; color: #1f1300; font-size: 12.5px; font-weight: 800; border-radius: 8px; padding: 1px 7px; }
 .pc-dia { display: grid; grid-template-columns: 104px 1fr; flex: 1; border-top: 1px solid rgba(255,255,255,.14); min-height: 0; }
 .pc-dia:nth-of-type(odd) { background: rgba(255,255,255,.05); }
@@ -9550,22 +9553,30 @@ function resumenPron(it) {
 // temperatura se marca 🏆 si quien pronosticó estuvo más cerca que el modelo.
 const ok = (v) => v !== null && v !== undefined;
 function gano(t, g) { return t && ok(t.pron) && ok(t.obs) && ok(g) ? Math.abs(t.obs - t.pron) < Math.abs(t.obs - g) : null; }
+// (Igual con el WRF del SMN de ese momento: 🎯 si quien pronosticó estuvo más cerca.)
 function filasDobleFilo(it, celda) {
   const haySub = it.dias.some((d) => [d.tmin_sub, d.tmax_sub].some((t) => t && (ok(t.pron) || ok(t.obs))));
-  const celdaG = (t, g) => { const r = gano(t, g); return r === null ? celda(t) : celda(t).replace("</td>", `${r ? ' <span title="Más cerca que el GFS">🏆</span>' : ""}</td>`); };
-  const fila = (nombre, k, kg) => `<tr><td>${nombre}</td>${it.dias.map((d) => celdaG(d[k], d.gfs?.[kg])).join("")}</tr>`;
+  const celdaG = (t, g, w) => {
+    const r = gano(t, g), rw = gano(t, w);
+    const marcas = (r ? ' <span title="Más cerca que el GFS">🏆</span>' : "") + (rw ? ' <span title="Más cerca que el WRF del SMN">🎯</span>' : "");
+    return marcas ? celda(t).replace("</td>", `${marcas}</td>`) : celda(t);
+  };
+  const fila = (nombre, k, kg) => `<tr><td>${nombre}</td>${it.dias.map((d) => celdaG(d[k], d.gfs?.[kg], d.wrf?.[kg])).join("")}</tr>`;
   return haySub
     ? fila("Mín <small>urbana</small>", "tmin", "tmin") + fila("Mín <small>suburbana</small>", "tmin_sub", "tmin")
       + fila("Máx <small>urbana</small>", "tmax", "tmax") + fila("Máx <small>suburbana</small>", "tmax_sub", "tmax")
     : fila("Mín", "tmin", "tmin") + fila("Máx", "tmax", "tmax");
 }
 function contraGFS(it) {
-  let g = 0, n = 0;
+  let g = 0, n = 0, gw = 0, nw = 0;
   for (const d of it.dias) for (const [k, kg] of [["tmin", "tmin"], ["tmax", "tmax"], ["tmin_sub", "tmin"], ["tmax_sub", "tmax"]]) {
     const r = gano(d[k], d.gfs?.[kg]);
     if (r !== null) { n++; if (r) g++; }
+    const rw = gano(d[k], d.wrf?.[kg]);
+    if (rw !== null) { nw++; if (rw) gw++; }
   }
-  return n ? `<span title="Temperaturas (urbana y suburbana) en las que quien pronosticó estuvo más cerca que el GFS de ese momento">${g > n / 2 ? "🏆 " : ""}le ganó al GFS en ${g} de ${n}</span>` : "";
+  const wrf = nw ? ` · <span title="Temperaturas en las que quien pronosticó estuvo más cerca que el WRF del SMN de ese momento (máxima y mínima calibradas)">${gw > nw / 2 ? "🎯 " : ""}le ganó al WRF en ${gw} de ${nw}</span>` : "";
+  return n ? `<span title="Temperaturas (urbana y suburbana) en las que quien pronosticó estuvo más cerca que el GFS de ese momento">${g > n / 2 ? "🏆 " : ""}le ganó al GFS en ${g} de ${n}</span>${wrf}` : wrf.replace(/^ · /, "");
 }
 // Mini-gráfico: máxima (rojo) y mínima (azul) de los días del pronóstico:
 // pronosticado (línea punteada), observado (línea llena con puntos) y el GFS
@@ -10110,24 +10121,30 @@ function imgProv(q, tam) {
   return `<img src="/placa/${esc(ic.cod)}.png" alt="${esc(ic.cielo || "")}" title="${esc(may1Prov(ic.cielo))}" data-alt="/placa/${esc(ic.calculado)}.png" style="width:${tam}px;height:${tam}px">`;
 }
 // Resumen: una fila por día (máx/mín y cada tramo con ícono, temperatura y probabilidad).
-function filaResumenProv(d, fecha) {
+// El WRF del SMN (máxima y mínima calibradas) para esa fecha, en una línea chiquita.
+function wrfProv(c, fecha, largo = false) {
+  const w = c?.wrf?.[fecha]; if (!w || (w.tmax == null && w.tmin == null)) return "";
+  const g = (v) => (v == null ? "—" : Math.round(v) + "°");
+  return `<span class="pc-wrf" title="WRF del SMN (4 km), máxima y mínima calibradas, corrida ${esc(w.corrida || "")}">WRF ${largo ? "máx " : ""}${g(w.tmax)}${largo ? " mín " : "/"}${g(w.tmin)}</span>`;
+}
+function filaResumenProv(d, fecha, c) {
   if (!d) return `<div class="pc-dia pc-falta">Sin pronóstico para el ${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</div>`;
   const [mx, mn] = tempsProv(d), tramos = d.tramos.length ? d.tramos : [{}];
   const t = tramos.map((q) => `<div class="pc-t"><i>${esc(TRAMO_CORTO[q.period] || q.period || "")}</i>${imgProv(q, 46)}
       <b>${hayProv(q.temperature) ? esc(q.temperature) + "°" : ""}</b>${q.probability_of_precipitation ? `<em>💧 ${esc(q.probability_of_precipitation)}</em>` : ""}</div>`).join("");
   const desc = tramos.length <= 2 && d.descripcion ? `<div class="pc-desc">${esc(d.descripcion)}</div>` : "";
   return `<div class="pc-dia"><div class="pc-izq"><small>${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</small>
-      <span class="pc-mx">${gradoProv(mx)}</span><span class="pc-mn">${gradoProv(mn)}</span></div>
+      <span class="pc-mx">${gradoProv(mx)}</span><span class="pc-mn">${gradoProv(mn)}</span>${wrfProv(c, fecha)}</div>
     <div class="pc-tramos" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))${desc ? " minmax(0,1.6fr)" : ""}">${t}${desc}</div></div>`;
 }
 // Detalle: un solo día con TODO lo que se pronostica (urbana y suburbana, cielo, probabilidad,
 // viento y ráfagas de cada tramo, y la descripción).
-function detalleProv(d, fecha) {
+function detalleProv(d, fecha, c) {
   if (!d) return `<div class="pc-dia pc-falta">Sin pronóstico para el ${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</div>`;
   const sub = hayProv(d.temp_max_suburbana) || hayProv(d.temp_min_suburbana);
   const temps = `<div class="pc-dt"><span>${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</span>
       <span>Máx <b class="pc-mx">${gradoProv(d.temp_max)}</b>${sub ? ` <small>sub. ${gradoProv(d.temp_max_suburbana)}</small>` : ""}</span>
-      <span>Mín <b class="pc-mn">${gradoProv(d.temp_min)}</b>${sub ? ` <small>sub. ${gradoProv(d.temp_min_suburbana)}</small>` : ""}</span></div>`;
+      <span>Mín <b class="pc-mn">${gradoProv(d.temp_min)}</b>${sub ? ` <small>sub. ${gradoProv(d.temp_min_suburbana)}</small>` : ""}</span>${wrfProv(c, fecha)}</div>`;
   const tramos = d.tramos.length ? d.tramos : [{}];
   const t = tramos.map((q) => {
     const cielo = iconoProv(q).cielo, vto = q.wind_intensity && q.wind_direction ? `${may1Prov(q.wind_intensity)} ${RUMBO_CORTO[q.wind_direction] || q.wind_direction}` : "";
@@ -10142,10 +10159,10 @@ function detalleProv(d, fecha) {
 function tarjetaProv(c, lugar, masNueva) {
   const fechas = fechasProv(), dia = (f) => c.dias.find((d) => d.fecha === f);
   let cuerpo, pie = "";
-  if (PROV.modo.startsWith("d")) cuerpo = detalleProv(dia(fechas[+PROV.modo[1]]), fechas[+PROV.modo[1]]);
+  if (PROV.modo.startsWith("d")) cuerpo = detalleProv(dia(fechas[+PROV.modo[1]]), fechas[+PROV.modo[1]], c);
   else {
     const par = PROV.modo === "34" ? [fechas[2], fechas[3]] : [fechas[0], fechas[1]];
-    cuerpo = par.map((f) => filaResumenProv(dia(f), f)).join("");
+    cuerpo = par.map((f) => filaResumenProv(dia(f), f, c)).join("");
     pie = `<div class="pc-viento">${par.map((f) => `<span>💨 ${dia(f) ? esc(vientoProv(dia(f).tramos)) : "—"}</span>`).join("")}</div>`;
   }
   const em = c.emision ? String(c.emision).slice(0, 5) : "", pos = lugar ? ` style="left:${lugar[0]}px;top:${lugar[1]}px"` : "";
