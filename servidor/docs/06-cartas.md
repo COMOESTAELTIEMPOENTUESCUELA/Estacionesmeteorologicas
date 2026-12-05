@@ -795,5 +795,16 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
   dos mapas (clic: más grande) y el meteograma de la ciudad (temperatura,
   viento y lluvia de 3 h; clic en el gráfico: ese plazo en los mapas).
   API: `GET /api/cartas/wrf` (pública, como las cartas del GFS).
-- Pendiente (fases 2 y 3): la lluvia cada 10 minutos animada cuando el WRF da
-  tormenta, y la máxima y la mínima del WRF contra las del grupo.
+- **Lluvia cada 10 minutos** ("radar del modelo", `wrf.animacion`): con la
+  lluvia de cada hora ya bajada se sabe si el WRF da tormenta en la zona
+  (Buenos Aires). Solo si en las primeras 24 h llueve al menos 10 mm en una
+  hora en algún punto, se bajan los archivos `10M` (~10 MB cada uno: los 6
+  cuadros de 10 minutos de esa hora) de las horas con 2 mm o más (y una antes
+  y una después) y se dibuja cada cuadro como intensidad (mm/h = lo de 10
+  minutos x 6), con colores de radar: `anim/c_AAAAMMDDHHMM.png` (~35 kB). El
+  cuadro de las HH:MM es la lluvia de los 10 minutos que terminan a esa hora.
+  En `corrida.json`: `animacion` (los cuadros y la lluvia máxima) y
+  `maximos_zona` (la lluvia máxima de cada hora, para decir por qué no se armó).
+  En la página, debajo del meteograma: ▶ a 4 cuadros por segundo; si la
+  corrida no da tormenta, lo dice.
+- Pendiente (fase 3): la máxima y la mínima del WRF contra las del grupo.

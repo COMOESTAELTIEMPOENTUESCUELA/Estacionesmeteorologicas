@@ -306,6 +306,9 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .wrf-mapas img { width: 100%; display: block; cursor: zoom-in; }
 .wrf-mapas figure.grande { grid-column: 1 / -1; }
 .wrf-meteo { height: 240px; margin-top: 12px; position: relative; }
+.wrf-anim { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; }
+.wrf-anim h3 { margin: 0 0 4px; font-size: 16px; }
+#wrf-anim-img { width: min(100%, 640px); display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
 @media (max-width: 760px) { .wrf-mapas { grid-template-columns: 1fr; } .wrf-plazo span { min-width: 0; font-size: 12.5px; } }
 .prov-modos { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .prov-barra.prov-modos { padding-top: 0; }
@@ -2866,6 +2869,15 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <input type="range" id="wrf-rango" min="0" max="24" value="0" aria-label="Plazo del WRF"><span id="wrf-plazo-txt"></span></div>
       <div class="wrf-mapas" id="wrf-mapas"><p class="tenue">Cargando…</p></div>
       <div class="wrf-meteo"><canvas id="wrf-grafico" aria-label="Meteograma del WRF en la ciudad elegida"></canvas></div>
+      <div class="wrf-anim" id="wrf-anim">
+        <h3>🌧️ Lluvia cada 10 minutos <span class="tenue" id="wrf-anim-sub"></span></h3>
+        <div id="wrf-anim-cuerpo" hidden>
+          <div class="wrf-plazo"><button class="boton" id="wrf-anim-play" title="Animar (como un radar)">▶</button>
+            <input type="range" id="wrf-anim-rango" min="0" max="0" value="0" aria-label="Cuadro de la animación"><span id="wrf-anim-txt"></span></div>
+          <img id="wrf-anim-img" alt="Lluvia cada 10 minutos según el WRF">
+        </div>
+        <p class="ayuda" id="wrf-anim-nota"></p>
+      </div>
       <p class="ayuda" id="wrf-nota">El WRF que corre el Servicio Meteorológico Nacional (4 km), de sus datos abiertos:
         lluvia de las 3 horas anteriores, temperatura a 2 m y viento a 10 m (calibrados por el SMN), cada 3 h hasta +72 h.
         Comparalo con el GFS (arriba): el WRF ve el detalle (brisa del río, frentes de tormenta), el GFS la escala grande.</p>
@@ -9974,8 +9986,45 @@ async function elegirCorridaWrf(clave) {
   // Abre en el plazo más cercano a ahora (lo que está por pasar)
   const ahora = Date.now(); WRF.i = 0;
   WRF.c.plazos.forEach((p, k) => { if (+new Date(WRF.c.inicio) + p * HORA <= ahora) WRF.i = k; });
-  mostrarPlazoWrf(); dibujarGraficoWrf();
+  mostrarPlazoWrf(); dibujarGraficoWrf(); prepararAnimWrf();
 }
+// La lluvia cada 10 minutos (solo en las corridas en las que el WRF da tormenta).
+const ANIM = { i: 0, reloj: null };
+function prepararAnimWrf() {
+  const c = WRF.c, a = c?.animacion;
+  clearInterval(ANIM.reloj); ANIM.reloj = null; $("#wrf-anim-play").textContent = "▶";
+  $("#wrf-anim-cuerpo").hidden = !a;
+  if (!a) {
+    const umbral = (c?.maximos_zona ? 10 : null);
+    $("#wrf-anim-sub").textContent = "";
+    $("#wrf-anim-nota").textContent = c?.maximos_zona
+      ? `Esta corrida no da tormentas fuertes en la provincia en las primeras 24 h (como mucho ${Math.max(0, ...Object.values(c.maximos_zona)).toLocaleString("es-AR", { maximumFractionDigits: 1 })} mm en una hora): no se armó la animación. Se arma sola cuando el WRF da ${umbral} mm/h o más.`
+      : "Esta corrida es de antes de que existiera la animación.";
+    return;
+  }
+  $("#wrf-anim-sub").textContent = `· el WRF da hasta ${a.maximo_mm_h.toLocaleString("es-AR")} mm en una hora en la provincia`;
+  $("#wrf-anim-nota").textContent = "Cada cuadro es la lluvia de los 10 minutos anteriores, pasada a intensidad (mm/h), como se ve en un radar. " +
+    "Solo las horas con lluvia (y una antes y una después). Es el modelo, no el radar: sirve para ver por dónde y cuándo pasarían las tormentas.";
+  $("#wrf-anim-rango").max = a.cuadros.length - 1;
+  // Abre en el cuadro de lluvia más cercano a ahora (o en el primero).
+  ANIM.i = 0; a.cuadros.forEach((q, k) => { if (+new Date(q.t) <= Date.now()) ANIM.i = k; });
+  a.cuadros.forEach((q) => { new Image().src = urlAnimWrf(q); });          // precargar: la animación va fluida
+  mostrarCuadroWrf();
+}
+const urlAnimWrf = (q) => WRF.c.puntos.replace(/puntos\.json$/, q.archivo);
+function mostrarCuadroWrf() {
+  const a = WRF.c?.animacion; if (!a) return;
+  const q = a.cuadros[ANIM.i], v = new Date(q.t);
+  $("#wrf-anim-img").src = urlAnimWrf(q);
+  $("#wrf-anim-rango").value = ANIM.i;
+  $("#wrf-anim-txt").textContent = `${fmtSemanaAR.format(v).slice(0, 3)} ${fmtDia.format(v)} ${fmtHH_AR.format(v)}:${String(v.getUTCMinutes()).padStart(2, "0")} hs · cuadro ${ANIM.i + 1} de ${a.cuadros.length}`;
+}
+$("#wrf-anim-rango").addEventListener("input", (e) => { ANIM.i = +e.target.value; mostrarCuadroWrf(); });
+$("#wrf-anim-play").addEventListener("click", () => {
+  if (ANIM.reloj) { clearInterval(ANIM.reloj); ANIM.reloj = null; $("#wrf-anim-play").textContent = "▶"; return; }
+  $("#wrf-anim-play").textContent = "⏸";
+  ANIM.reloj = setInterval(() => { const a = WRF.c?.animacion; if (!a) return; ANIM.i = (ANIM.i + 1) % a.cuadros.length; mostrarCuadroWrf(); }, 250);
+});
 async function cargarWrf() {
   try { WRF.corridas = (await api("/api/cartas/wrf")).corridas; } catch (_) { WRF.corridas = []; }
   if (!WRF.corridas.length) {

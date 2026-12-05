@@ -318,3 +318,7 @@ wrf:
   zonas:
     - {id: bsas, nombre: "Provincia de Buenos Aires", region: [-64.6, -55.2, -41.6, -32.6]}   # lon mín, lon máx, lat mín, lat máx
     - {id: dominio, nombre: "Todo el dominio (sur de Sudamérica)", region: dominio}
+  # Lluvia cada 10 minutos ("radar del modelo"), SOLO si el WRF da tormenta en la zona:
+  # se arma si en las primeras `horas` llueve al menos `umbral_mm_h` en algún punto, con
+  # las horas que llegan a `minimo_mm_h` (y una antes y una después). ~10 MB por hora animada.
+  animacion: {zona: bsas, horas: 24, umbral_mm_h: 10, minimo_mm_h: 2}

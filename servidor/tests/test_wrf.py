@@ -83,10 +83,13 @@ def test_corrida_entera(tmp_path, monkeypatch):
     lat, lon = np.meshgrid(np.linspace(-41, -33, 20), np.linspace(-64, -56, 18), indexing="ij")
     monkeypatch.setattr(wrf, "grilla", lambda raiz, sesion, inicio: (lat, lon))
     monkeypatch.setattr(wrf, "ultima_corrida", lambda sesion, corridas, ahora=None: datetime(2026, 12, 4, 12, tzinfo=UTC))
-    pedidos = []
+    pedidos, pedidos10 = [], []
 
-    def leer(url, variables, sesion, recorte=None):
+    def leer(url, variables, sesion, recorte=None, todos=False):
         h = int(url[-6:-3])
+        if "_10M_" in url:                                   # la lluvia cada 10 minutos: 6 cuadros
+            pedidos10.append(h)
+            return {"PP": np.full((6,) + lat.shape, 0.2, dtype="float32")}
         pedidos.append((h, tuple(variables)))
         campos = {v: np.full(lat.shape, 20.0 + h / 10, dtype="float32") for v in variables}
         if "PP" in campos:
@@ -115,6 +118,8 @@ def test_corrida_entera(tmp_path, monkeypatch):
     lp = p["ciudades"]["La Plata"]
     assert lp["3"]["lluvia3"] == 2.5 and lp["6"]["lluvia3"] == 2.0 and lp["0"]["lluvia3"] is None    # 1+0,5+1 y 0,5+1+0,5
     assert lp["12"]["t"] == 21.2 and lp["12"]["lluvia_h"] == [0.5, 1.0, 0.5]
+    # Sin tormenta (como mucho 1 mm en una hora): no hay animación ni se bajó ningún 10M.
+    assert not pedidos10 and json.loads((d / "corrida.json").read_text())["animacion"] is None
     meta = wrf.corridas(tmp_path)[0]
     assert meta["clave"] == "2026120412" and meta["plazos"][-1] == 72 and [z["id"] for z in meta["zonas"]] == ["bsas", "dominio"]
     pedidos.clear()
@@ -139,3 +144,44 @@ def test_api_del_wrf(cliente, tmp_path, monkeypatch):
     (d / "corrida.json").write_text(json.dumps({"inicio": "2026-12-04T12:00:00+00:00", "clave": "2026120412", "plazos": [0],
                                                 "zonas": [{"id": "bsas", "nombre": "B"}], "productos": {"lluvia": "L"}}))
     assert cliente.get("/api/cartas/wrf").json()["corridas"][0]["plantilla"] == "/cartas-img/_wrf/2026120412/{zona}/{producto}_f{plazo}.png"
+
+
+def test_horas_a_animar():
+    """Solo si en las primeras 24 h se llega al umbral; las horas con lluvia, más una antes y una después."""
+    from meteo.cartas import wrf
+    seco = {h: 0.5 for h in range(1, 73)}
+    assert wrf.horas_a_animar(seco, {}) == []
+    tormenta = {**seco, 7: 3.0, 8: 25.0, 9: 4.0, 40: 50.0}           # la de +40 h está fuera de las 24 h
+    assert wrf.horas_a_animar(tormenta, {}) == [6, 7, 8, 9, 10]
+    assert wrf.horas_a_animar({**seco, 40: 50.0}, {}) == []            # tormenta, pero después de las 24 h
+    assert wrf.horas_a_animar({**seco, 40: 50.0}, {"horas": 48}) == [39, 40, 41]
+
+
+def test_animacion_cuando_hay_tormenta(tmp_path, monkeypatch):
+    from meteo.cartas import wrf
+    lat, lon = np.meshgrid(np.linspace(-41, -33, 20), np.linspace(-64, -56, 18), indexing="ij")
+    monkeypatch.setattr(wrf, "grilla", lambda raiz, sesion, inicio: (lat, lon))
+    monkeypatch.setattr(wrf, "ultima_corrida", lambda sesion, corridas, ahora=None: datetime(2026, 12, 4, 12, tzinfo=UTC))
+    pedidos10 = []
+
+    def leer(url, variables, sesion, recorte=None, todos=False):
+        h = int(url[-6:-3])
+        if "_10M_" in url:
+            pedidos10.append(h)
+            return {"PP": np.stack([np.full(lat.shape, k, dtype="float32") for k in range(6)])}
+        campos = {v: np.full(lat.shape, 1.0, dtype="float32") for v in variables}
+        if "PP" in campos:
+            campos["PP"][:] = 30.0 if h in (5, 6) else 0.0             # tormenta a las +5 y +6 h
+        return campos
+    monkeypatch.setattr(wrf, "leer", leer)
+    monkeypatch.setattr(wrf, "dibujar", lambda *a, **k: {"lluvia": b"L", "temp": b"T"})
+    intensidades = []
+    monkeypatch.setattr(wrf, "dibujar_cuadro", lambda inten, *a, **k: intensidades.append(float(inten.max())) or b"C")
+    wrf.correr({"activo": True}, tmp_path, None, ahora=datetime(2026, 12, 4, 16, tzinfo=UTC))
+    meta = json.loads((wrf.carpeta(tmp_path) / "2026120412" / "corrida.json").read_text())
+    a = meta["animacion"]
+    assert pedidos10 == [4, 5, 6, 7] and len(a["cuadros"]) == 24 and a["maximo_mm_h"] == 30.0
+    assert a["cuadros"][0] == {"t": "2026-12-04T16:00:00+00:00", "archivo": "anim/c_202612041600.png"}
+    assert a["cuadros"][1]["t"] == "2026-12-04T16:10:00+00:00"
+    assert intensidades[:3] == [0.0, 6.0, 12.0]                          # lo de 10 minutos x 6 = mm/h
+    assert (wrf.carpeta(tmp_path) / "2026120412" / "anim" / "c_202612041650.png").exists()

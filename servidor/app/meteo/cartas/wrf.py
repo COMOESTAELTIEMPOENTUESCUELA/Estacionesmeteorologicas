@@ -34,6 +34,16 @@ más no suma descarga, solo ~1 s de dibujo por mapa):
     puntos.json       los valores en cada ciudad (para el meteograma)
     corrida.json      qué corrida es y qué plazos hay
 La lluvia de 3 h es la suma de las 3 horas (se baja la lluvia de cada hora).
+
+LLUVIA CADA 10 MINUTOS ("radar del modelo", cartas.yaml wrf.animacion): con la
+lluvia de cada hora ya se sabe si el WRF da tormenta en la zona. Solo si en las
+primeras `horas` llueve al menos `umbral_mm_h` en algún punto, se bajan los
+archivos 10M (~10 MB: los 6 cuadros de 10 minutos de esa hora) de las horas
+con lluvia (`minimo_mm_h`, más una antes y una después) y se dibuja cada
+cuadro como intensidad (mm/h = lo de 10 minutos x 6):
+    anim/c_AAAAMMDDHHMM.png    (en corrida.json, "animacion": los cuadros)
+El cuadro de las HH:MM es la lluvia de los 10 minutos que terminan a esa hora
+(el archivo 10M de la hora H trae H:00 ... H:50; comprobado sumando contra el 01H).
 """
 import io
 import json
@@ -135,19 +145,21 @@ class ArchivoRemoto(io.RawIOBase):
         return n
 
 
-def leer(direccion, variables, sesion, recorte=None):
+def leer(direccion, variables, sesion, recorte=None, todos=False):
     """{variable: matriz 2D} de un archivo del WRF (solo esas variables).
-    recorte: (fila0, fila1, col0, col1) para quedarse con la región."""
+    recorte: (fila0, fila1, col0, col1) para quedarse con la región.
+    todos: devolver todos los tiempos (los 6 cuadros de un 10M) y no solo el primero."""
     import h5py
     archivo = ArchivoRemoto(direccion, sesion)
     salida = {}
     with h5py.File(archivo, "r") as h:
         for v in variables:
             a = np.asarray(h[v][...], dtype="float32")
-            a = a[0] if a.ndim == 3 else a                 # (tiempo, y, x) -> (y, x)
+            if a.ndim == 3 and not todos:
+                a = a[0]                                   # (tiempo, y, x) -> (y, x)
             if recorte:
                 f0, f1, c0, c1 = recorte
-                a = a[f0:f1, c0:c1]
+                a = a[..., f0:f1, c0:c1]
             salida[v] = a
     return salida
 
@@ -354,6 +366,71 @@ def dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region=REGION):
     return salida
 
 
+# Intensidad de lluvia (mm/h) con colores de radar.
+INTENSIDAD = ([0.5, 1, 2, 5, 10, 20, 30, 50, 75, 100],
+              ["#a7d8f5", "#5cb3ec", "#2a8be0", "#1fbf4f", "#9ad61b", "#ffe11a", "#ffa412", "#f2511b", "#c8132b", "#9b2ad0",
+               "#ff9bf0"])
+ANIMACION = {"zona": "bsas", "horas": 24, "umbral_mm_h": 10.0, "minimo_mm_h": 2.0}
+
+
+def dibujar_cuadro(intensidad, lat, lon, cuando, inicio, ciudades, region):
+    """Un cuadro de la animación: la intensidad de la lluvia (mm/h) de los 10
+    minutos que terminan en `cuando`, sobre la zona (más chico y liviano que las cartas)."""
+    import cartopy.crs as ccrs
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.patheffects as pe
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+    from matplotlib.patches import Polygon
+    o, e, s, n = region
+    alto = 7.0
+    fig = plt.figure(figsize=(alto * (e - o) * math.cos(math.radians((s + n) / 2)) / (n - s) + 0.4, alto + 1.0), dpi=90)
+    ax = fig.add_axes([0.03, 0.11, 0.94, 0.80], projection=ccrs.PlateCarree())
+    ax.set_extent(region, crs=ccrs.PlateCarree())
+    ax.set_aspect(1 / math.cos(math.radians((s + n) / 2)))
+    ax.set_facecolor("#24364a")                                   # oscuro, como una pantalla de radar
+    try:
+        mapa = json.loads(MAPA_PROVINCIA.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mapa = {"provincia": [], "vecinas": []}
+    for anillo in mapa["vecinas"]:
+        ax.add_patch(Polygon(anillo, closed=True, facecolor="#3a4a5c", edgecolor="#6b7d90", lw=0.5, transform=ccrs.PlateCarree(), zorder=0.5))
+    for anillo in mapa["provincia"]:
+        ax.add_patch(Polygon(anillo, closed=True, facecolor="#46576a", edgecolor="#e6ecf1", lw=1.4, transform=ccrs.PlateCarree(), zorder=0.6))
+    limites, colores = INTENSIDAD
+    cmap = ListedColormap(colores[1:-1]); cmap.set_under((0, 0, 0, 0)); cmap.set_over(colores[-1])
+    datos = np.ma.masked_less(intensidad, limites[0])
+    m = ax.pcolormesh(lon, lat, datos, cmap=cmap, norm=BoundaryNorm(limites, cmap.N), shading="auto",
+                      transform=ccrs.PlateCarree(), zorder=2)
+    borde = [pe.withStroke(linewidth=2.5, foreground="#0b1117")]
+    for nombre, (la, lo) in ciudades.items():
+        ax.plot(lo, la, "o", ms=4, mfc="white", mec="#0b1117", transform=ccrs.PlateCarree(), zorder=6)
+        ax.text(lo + 0.1, la + 0.06, nombre, fontsize=9, color="white", transform=ccrs.PlateCarree(), zorder=7, path_effects=borde)
+    local = cuando - timedelta(hours=3)
+    dia = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][local.weekday()]
+    fig.text(0.03, 0.955, f"{dia} {local:%d/%m %H:%M} hs", fontsize=17, fontweight="bold", va="center")
+    fig.text(0.97, 0.955, f"{cuando:%H:%M} UTC · +{(cuando - inicio).total_seconds() / 3600:.1f} h".replace(".", ","),
+             fontsize=11, va="center", ha="right", color="#444")
+    fig.text(0.03, 0.925, "Lluvia de los 10 minutos anteriores, como intensidad (mm/h) · WRF-SMN 4 km",
+             fontsize=9.5, va="center", color="#444")
+    cax = fig.add_axes([0.06, 0.055, 0.88, 0.02])
+    cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=limites, extend="max")
+    cb.ax.set_xticklabels([f"{x:g}" for x in limites]); cb.ax.tick_params(labelsize=8.5)
+    return _png(fig)
+
+
+def horas_a_animar(maximos, cfg):
+    """maximos: {hora: lluvia máxima de esa hora en la zona (mm)}. -> las horas
+    que se animan (vacío si en ninguna se llega al umbral: no hay tormenta)."""
+    a = {**ANIMACION, **(cfg or {})}
+    dentro = {h: x for h, x in maximos.items() if 1 <= h <= a["horas"]}
+    if not dentro or max(dentro.values()) < a["umbral_mm_h"]:
+        return []
+    con = {h for h, x in dentro.items() if x >= a["minimo_mm_h"]}
+    return sorted({k for h in con for k in (h - 1, h, h + 1) if 1 <= k <= a["horas"]})
+
+
 def valor_en(a, lat, lon, la, lo):
     """El valor del punto de grilla más cercano (a 4 km, alcanza)."""
     if a is None:
@@ -419,13 +496,22 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     log.info("WRF: corrida %s, dibujando %d plazos en %d zonas", inicio, len(PLAZOS), len(zonas))
     lluvia_h = {}                                    # plazo -> lluvia de esa hora (toda la grilla)
     puntos = {k: {} for k in CIUDADES_COORD}
+    anim_cfg = {**ANIMACION, **(cfg.get("animacion") or {})}
+    zona_anim = next((z for z in zonas if z["id"] == anim_cfg["zona"] and z["region"] != "dominio"), None)
+    maximos = {}                                     # hora -> lluvia máxima de esa hora en la zona de la animación
+    def anotar_maximo(h, pp):
+        if zona_anim:
+            x = pp[zona_anim["sel"]]
+            maximos[h] = float(np.nanmax(x)) if x.size else 0.0
     try:
         for plazo in PLAZOS:
             campos = leer(url(inicio, plazo), VARIABLES, sesion)
             lluvia_h[plazo] = campos["PP"]
+            anotar_maximo(plazo, campos["PP"])
             for h in range(max(1, plazo - 2), plazo):          # las 2 horas de antes: solo la lluvia
                 if h not in lluvia_h:
                     lluvia_h[h] = leer(url(inicio, h), ("PP",), sesion)["PP"]
+                    anotar_maximo(h, lluvia_h[h])
             lluvia3 = sum(lluvia_h[h] for h in range(plazo - 2, plazo + 1)) if plazo >= 3 else None
             for z in zonas:
                 sel = z["sel"]
@@ -443,11 +529,31 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
             for h in [h for h in lluvia_h if h < plazo - 2]:
                 del lluvia_h[h]                                   # ya no se usa: memoria
             latir()
+        # La lluvia cada 10 minutos, solo si el WRF da tormenta en la zona.
+        animacion = None
+        horas = horas_a_animar(maximos, anim_cfg) if zona_anim else []
+        if horas:
+            log.info("WRF: lluvia de hasta %.0f mm/h: animación de %d horas", max(maximos.values()), len(horas))
+            (tmp / "anim").mkdir()
+            cuadros, sel = [], zona_anim["sel"]
+            for h in horas:
+                diez = leer(url(inicio, h, "10M"), ("PP",), sesion, todos=True)["PP"]
+                diez = diez if diez.ndim == 3 else diez[None]
+                for k in range(diez.shape[0]):
+                    cuando = inicio + timedelta(hours=h, minutes=10 * k)
+                    nombre = f"anim/c_{cuando:%Y%m%d%H%M}.png"
+                    (tmp / nombre).write_bytes(dibujar_cuadro(diez[k][sel] * 6, lat[sel], lon[sel], cuando, inicio,
+                                                              zona_anim["ciudades"], zona_anim["region"]))
+                    cuadros.append({"t": cuando.isoformat(), "archivo": nombre})
+                latir()
+            animacion = {"zona": zona_anim["id"], "maximo_mm_h": round(max(maximos[h] for h in horas), 1),
+                         "horas": anim_cfg["horas"], "umbral_mm_h": anim_cfg["umbral_mm_h"], "cuadros": cuadros}
         (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos},
                                                     ensure_ascii=False), encoding="utf-8")
         (tmp / "corrida.json").write_text(json.dumps({
             "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS,
-            "zonas": [{"id": z["id"], "nombre": z["nombre"]} for z in zonas],
+            "zonas": [{"id": z["id"], "nombre": z["nombre"]} for z in zonas], "animacion": animacion,
+            "maximos_zona": {str(h): round(x, 1) for h, x in sorted(maximos.items()) if h <= anim_cfg["horas"]},
             "productos": {"lluvia": "Lluvia en 3 h y viento a 10 m", "temp": "Temperatura a 2 m y viento a 10 m"},
             "fuente": "WRF-SMN 4 km, Servicio Meteorológico Nacional (datos abiertos en AWS)",
         }, ensure_ascii=False), encoding="utf-8")
