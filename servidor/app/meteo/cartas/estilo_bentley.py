@@ -148,11 +148,27 @@ def _barra(fig, mapeo, limites, tam=19.5):
     cb.dividers.set_linewidth(0.8)
 
 
-def _sombreado(ax, lon, lat, campo, escala, **kw):
+def _sombreado(ax, lon, lat, campo, escala, proyectado=False, **kw):
+    """Colores rellenos. proyectado: dibujar en las coordenadas de la proyección del mapa
+    (Mercator) en vez de pedirle a cartopy que reproyecte cada contorno. Con campos muy
+    recortados (la lluvia), cartopy 0.24 + shapely 2 a veces arma un polígono inválido y falla
+    ("Sequences of multi-polygons are not valid arguments": pasó el 05/12/2026 con la lluvia
+    del GFS a +132 h y frenó toda la corrida). Si falla así, se reintenta proyectado."""
     limites, colores = escala
     cmap, norm = _escala(limites, colores)
-    return ax.contourf(lon, lat, campo, levels=limites, cmap=cmap, norm=norm, extend="both",
-                       transform=PC, zorder=1, **kw)
+    if not proyectado:
+        antes = len(ax.collections)
+        try:
+            return ax.contourf(lon, lat, campo, levels=limites, cmap=cmap, norm=norm, extend="both",
+                               transform=PC, zorder=1, **kw)
+        except ValueError as ex:
+            if "multi-polygons" not in str(ex):
+                raise
+            for c in list(ax.collections)[antes:]:  # lo que haya quedado a medio dibujar
+                c.remove()
+    xy = ax.projection.transform_points(PC, np.asarray(lon), np.asarray(lat))
+    return ax.contourf(xy[..., 0], xy[..., 1], campo, levels=limites, cmap=cmap, norm=norm, extend="both",
+                       transform=ax.projection, zorder=1, **kw)
 
 
 def _contornos(ax, lon, lat, campo, niveles, color="black", ancho=1.3, estilo="solid", etiquetas=True,
@@ -302,10 +318,10 @@ def dibujar(campos, inicio, plazo):
                      "10-m wind (barbs, kt)", inicio, plazo)
     lluvia = campos.get(("APCP", "surface"))
     if lluvia is not None:
-        m = _sombreado(ax, lon, lat, lluvia.valores, PRECIP_6H)
+        m = _sombreado(ax, lon, lat, lluvia.valores, PRECIP_6H, proyectado=True)
     else:
         # Sin lluvia: un sombreado vacío (todo "menos de 0,25": sin color) para que la barra salga igual.
-        m = _sombreado(ax, lon, lat, np.zeros_like(lon), PRECIP_6H)
+        m = _sombreado(ax, lon, lat, np.zeros_like(lon), PRECIP_6H, proyectado=True)
         ax.text(0.5, 0.97, "Análisis (+0 h): sin precipitación (el modelo todavía no acumuló)",
                 transform=ax.transAxes, ha="center", va="top", fontsize=11, zorder=7,
                 bbox={"facecolor": "white", "alpha": 0.8, "pad": 2, "linewidth": 0})

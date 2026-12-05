@@ -494,3 +494,24 @@ def test_latido_frena_al_guardian(monkeypatch):
     t0 = time.time()
     latido.latir()
     assert latido.ultimo() >= t0
+
+
+def test_sombreado_reintenta_si_cartopy_falla(monkeypatch):
+    """Si cartopy falla al reproyectar un contorno ("Sequences of multi-polygons…",
+    pasó con la lluvia del GFS a +132 h el 05/12/2026), se dibuja en las coordenadas
+    de la proyección y la corrida sigue."""
+    import matplotlib.pyplot as plt
+    from meteo.cartas import estilo_bentley as eb
+    fig, ax = eb._marco("", datetime(2026, 1, 1, tzinfo=UTC), 0)
+    lon, lat = np.meshgrid(np.arange(-80, -40, 1.0), np.arange(-50, -20, 1.0))
+    original, llamadas = type(ax).contourf, []
+
+    def contourf(self, *a, **k):
+        llamadas.append(k.get("transform"))
+        if len(llamadas) == 1:
+            raise ValueError("Sequences of multi-polygons are not valid arguments")
+        return original(self, *a, **k)
+    monkeypatch.setattr(type(ax), "contourf", contourf)
+    m = eb._sombreado(ax, lon, lat, np.abs(np.sin(lon / 5)) * 30, eb.PRECIP_6H)
+    assert m is not None and len(llamadas) == 2 and llamadas[1] is ax.projection
+    plt.close(fig)
