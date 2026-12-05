@@ -306,6 +306,10 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 #cgefs .tenue, #cgefs .ayuda { color: var(--ins-tenue); }
 .gefs-graficos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .gefs-graficos > div { height: 260px; position: relative; }
+.gefs-graficos > div.grande { grid-column: 1 / -1; height: 520px; }
+.gefs-bar { position: absolute; top: 0; right: 0; display: flex; gap: 4px; z-index: 2; }
+.gefs-bar .boton { padding: 1px 7px; background: var(--ins-panel-2, #1a242e); color: #e6ecf1; border-color: transparent; }
+.gefs-zoom { margin: 6px 0 0; }
 @media (max-width: 1000px) { .gefs-graficos { grid-template-columns: 1fr; } }
 .gefs-tabla { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .gefs-tabla th, .gefs-tabla td { padding: 4px 6px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
@@ -2931,10 +2935,12 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <label class="en-linea">Corrida <select id="gefs-corrida"></select></label>
       </div>
       <div class="gefs-graficos">
-        <div><canvas id="gefs-tmax" aria-label="Máxima diaria de cada miembro"></canvas></div>
-        <div><canvas id="gefs-tmin" aria-label="Mínima diaria de cada miembro"></canvas></div>
-        <div><canvas id="gefs-lluvia" aria-label="Lluvia acumulada de cada miembro"></canvas></div>
+        <div class="gefs-g"><div class="gefs-bar"><button type="button" class="boton chico" data-gefs-reset="0" title="Ver todo (también: doble clic)">↺</button><button type="button" class="boton chico" data-gefs-grande="0" title="Agrandar / achicar">⤢</button></div><canvas id="gefs-tmax" aria-label="Máxima diaria de cada miembro"></canvas></div>
+        <div class="gefs-g"><div class="gefs-bar"><button type="button" class="boton chico" data-gefs-reset="1" title="Ver todo (también: doble clic)">↺</button><button type="button" class="boton chico" data-gefs-grande="1" title="Agrandar / achicar">⤢</button></div><canvas id="gefs-tmin" aria-label="Mínima diaria de cada miembro"></canvas></div>
+        <div class="gefs-g"><div class="gefs-bar"><button type="button" class="boton chico" data-gefs-reset="2" title="Ver todo (también: doble clic)">↺</button><button type="button" class="boton chico" data-gefs-grande="2" title="Agrandar / achicar">⤢</button></div><canvas id="gefs-lluvia" aria-label="Lluvia acumulada de cada miembro"></canvas></div>
       </div>
+      <p class="ayuda gefs-zoom" id="gefs-zoom-ayuda">🔍 <b>Zoom:</b> arrastrá sobre un gráfico para acercarte a esa zona (en el celular, pellizcá) · Ctrl + rueda: acercar o alejar ·
+        Shift + arrastrar: moverte · doble clic o ↺: ver todo · ⤢: agrandar el gráfico.</p>
       <div id="gefs-tabla"></div>
       <p class="ayuda">Cada línea fina es uno de los 31 miembros del ensamble GEFS de NOAA (0,5°); la gruesa, la mediana; la franja, del 10 % al 90 % de los
         miembros. Si las líneas van juntas, el modelo «está seguro»; si se abren, duda. Los ◆ rojos son el pronóstico publicado del grupo:
@@ -3808,6 +3814,9 @@ noches radiativas.</li>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/chart-4.4.1.umd.js"></script>
+<!-- Zoom en los gráficos que lo activan (hoy, las plumas del GEFS). Hammer: pellizcar en el celular. MIT, ver vendor/*-LICENSE.md -->
+<script src="vendor/hammer-2.0.8.min.js"></script>
+<script src="vendor/chartjs-plugin-zoom-2.0.1.js"></script>
 <script>
 "use strict";
 // ======================================================================
@@ -10030,13 +10039,20 @@ function graficoPluma(canvas, titulo, etiquetas, porDia, color, unidad, grupo) {
               { type: "line", data: med, borderColor: color, borderWidth: 3, pointRadius: 3, backgroundColor: color, tension: 0.25, label: "mediana" }];
   if (grupo && grupo.some((x) => x != null))
     ds.push({ type: "line", data: grupo, showLine: false, pointStyle: "rectRot", pointRadius: 7, backgroundColor: "#ef4444", borderColor: "#fff", label: "grupo" });
-  return new Chart(canvas, { data: { labels: etiquetas, datasets: ds },
+  const g = new Chart(canvas, { data: { labels: etiquetas, datasets: ds },
     options: { responsive: true, maintainAspectRatio: false, animation: false,
       plugins: { legend: { labels: { color: "#c9d4de", boxWidth: 10, filter: (it) => !!it.text } }, title: { display: true, text: titulo, color: "#e6ecf1" },
+        // Zoom (chartjs-plugin-zoom): arrastrar = acercarse a esa zona; pellizcar en el celular;
+        // Ctrl + rueda (sin Ctrl, la rueda sigue moviendo la página); Shift + arrastrar = moverse.
+        zoom: { zoom: { drag: { enabled: true, backgroundColor: "rgba(245,179,1,.15)", borderColor: "#f5b301", borderWidth: 1 },
+                        pinch: { enabled: true }, wheel: { enabled: true, modifierKey: "ctrl" }, mode: "xy" },
+                pan: { enabled: true, modifierKey: "shift", mode: "xy" } },
         tooltip: { filter: (it) => it.dataset.label === "mediana" || it.dataset.label === "grupo",
           callbacks: { label: (it) => `${it.dataset.label}: ${it.parsed.y?.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${unidad}` } } },
       scales: { x: { ticks: { color: "#93a0ad" }, grid: { color: "rgba(255,255,255,.06)" } },
                 y: { ticks: { color: "#93a0ad" }, grid: { color: "rgba(255,255,255,.08)" }, ...(unidad === "mm" ? { min: 0 } : {}) } } } });
+  canvas.ondblclick = () => g.resetZoom();
+  return g;
 }
 async function pintarGefs() {
   GEFS.graficos.forEach((g) => g.destroy()); GEFS.graficos = [];
@@ -10078,6 +10094,16 @@ async function cargarGefs() {
   await elegirCorridaGefs(GEFS.corridas[0].clave);
 }
 $("#gefs-corrida").addEventListener("change", (e) => elegirCorridaGefs(e.target.value));
+document.querySelector(".gefs-graficos").addEventListener("click", (e) => {
+  const r = e.target.closest("[data-gefs-reset]"), gr = e.target.closest("[data-gefs-grande]");
+  if (r) GEFS.graficos[+r.dataset.gefsReset]?.resetZoom();
+  if (gr) {
+    const caja = gr.closest(".gefs-g"), k = +gr.dataset.gefsGrande;
+    caja.classList.toggle("grande");
+    setTimeout(() => GEFS.graficos[k]?.resize(), 50);
+    if (caja.classList.contains("grande")) caja.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+});
 $("#gefs-ciudad").addEventListener("change", (e) => { GEFS.ciudad = e.target.value; try { localStorage.setItem("gefs-ciudad", GEFS.ciudad); } catch (_) {} pintarGefs(); });
 
 // ----- Ensamble del ECMWF: probabilidades de lluvia y ráfagas (mapas y tabla por ciudad) -----

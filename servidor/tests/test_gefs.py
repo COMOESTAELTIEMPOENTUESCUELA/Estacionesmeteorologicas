@@ -42,3 +42,12 @@ def test_corrida_entera(tmp_path, monkeypatch, cliente):
     monkeypatch.setattr(web, "ARCHIVO_DIR", str(tmp_path))
     c = cliente.get("/api/cartas/gefs").json()["corridas"][0]
     assert c == {"clave": "2026120500", "inicio": "2026-12-05T00:00:00+00:00", "url": "/cartas-img/_gefs/2026120500.json"}
+
+
+def test_zoom_en_las_plumas(cliente):
+    """Las plumas tienen zoom: la página carga el agregado (guardado en vendor/, sin depender de afuera)."""
+    html = cliente.get("/").text
+    assert 'src="vendor/chartjs-plugin-zoom-2.0.1.js"' in html and 'src="vendor/hammer-2.0.8.min.js"' in html
+    assert "zoom: { zoom: { drag:" in html and 'id="gefs-zoom-ayuda"' in html
+    js = cliente.get("/vendor/chartjs-plugin-zoom-2.0.1.js")
+    assert js.status_code == 200 and "chart_js.Chart.register(Zoom)" in js.text
