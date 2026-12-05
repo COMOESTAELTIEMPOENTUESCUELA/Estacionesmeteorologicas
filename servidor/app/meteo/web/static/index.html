@@ -309,6 +309,11 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .wrf-mapas img { width: 100%; display: block; cursor: zoom-in; }
 .wrf-mapas figure.grande { grid-column: 1 / -1; }
 .wrf-meteo { height: 240px; margin-top: 12px; position: relative; }
+.wrf-acum { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; }
+.wrf-acum h3 { margin: 0 0 6px; font-size: 16px; }
+.wrf-acum .mini-botones { display: flex; gap: 6px; margin-bottom: 8px; }
+.wrf-acum .boton[aria-pressed="true"] { background: var(--ins-amarillo, #f5b301); color: #111; }
+#wrf-acum-img { width: min(100%, 720px); display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
 .wrf-anim { margin-top: 14px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; }
 .wrf-anim h3 { margin: 0 0 4px; font-size: 16px; }
 #wrf-anim-img { width: min(100%, 640px); display: block; margin: 0 auto; border-radius: 10px; background: #fff; }
@@ -2871,6 +2876,11 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <div class="wrf-plazo"><button class="boton" id="wrf-play" title="Animar los plazos">▶</button>
         <input type="range" id="wrf-rango" min="0" max="24" value="0" aria-label="Plazo del WRF"><span id="wrf-plazo-txt"></span></div>
       <div class="wrf-mapas" id="wrf-mapas"><p class="tenue">Cargando…</p></div>
+      <div class="wrf-acum" id="wrf-acum" hidden>
+        <h3>💧 Lluvia acumulada <span class="tenue">desde el inicio de la corrida</span></h3>
+        <div class="mini-botones" id="wrf-acum-botones"></div>
+        <img id="wrf-acum-img" alt="Lluvia acumulada según el WRF">
+      </div>
       <div class="wrf-meteo"><canvas id="wrf-grafico" aria-label="Meteograma del WRF en la ciudad elegida"></canvas></div>
       <div class="wrf-anim" id="wrf-anim">
         <h3>🌧️ Lluvia cada 10 minutos <span class="tenue" id="wrf-anim-sub"></span></h3>
@@ -9969,7 +9979,9 @@ function dibujarGraficoWrf() {
     data: { labels: etiquetas, datasets: [
       { type: "line", label: "Temperatura (°C)", data: serie("t"), borderColor: "#f97316", backgroundColor: "#f97316", yAxisID: "t", tension: 0.3, pointRadius: 2 },
       { type: "line", label: "Viento (km/h)", data: serie("viento"), borderColor: "#94a3b8", backgroundColor: "#94a3b8", yAxisID: "v", borderDash: [5, 4], tension: 0.3, pointRadius: 0 },
-      { type: "bar", label: "Lluvia en 3 h (mm)", data: serie("lluvia3"), backgroundColor: "#38bdf8", yAxisID: "ll" } ] },
+      { type: "bar", label: "Lluvia en 3 h (mm)", data: serie("lluvia3"), backgroundColor: "#38bdf8", yAxisID: "ll" },
+      { type: "line", label: "Lluvia acumulada (mm)", data: (() => { let s = 0; return serie("lluvia3").map((x) => (s += x || 0)); })(),
+        borderColor: "#7dd3fc", backgroundColor: "#7dd3fc", yAxisID: "ll", stepped: true, pointRadius: 0, borderWidth: 1.5 } ] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
       plugins: { legend: { labels: { color: "#c9d4de", boxWidth: 12 } }, title: { display: true, text: `WRF en ${ciudad}`, color: "#e6ecf1" } },
       scales: { x: { ticks: { color: "#93a0ad", maxRotation: 0, autoSkip: true, maxTicksLimit: 13 }, grid: { color: "rgba(255,255,255,.06)" } },
@@ -9997,8 +10009,28 @@ async function elegirCorridaWrf(clave) {
   // Abre en el plazo más cercano a ahora (lo que está por pasar)
   const ahora = Date.now(); WRF.i = 0;
   WRF.c.plazos.forEach((p, k) => { if (+new Date(WRF.c.inicio) + p * HORA <= ahora) WRF.i = k; });
-  mostrarPlazoWrf(); dibujarGraficoWrf(); prepararAnimWrf();
+  mostrarPlazoWrf(); dibujarGraficoWrf(); prepararAnimWrf(); mostrarAcumWrf();
 }
+// Lluvia acumulada desde el inicio de la corrida (+24, +48 y +72 h), de la zona elegida.
+WRF.acum = 72;
+try { WRF.acum = +localStorage.getItem("wrf-acum") || 72; } catch (_) {}
+function mostrarAcumWrf() {
+  const c = WRF.c, hs = c?.acumulada || [];
+  $("#wrf-acum").hidden = !hs.length;
+  if (!hs.length) return;
+  if (!hs.includes(WRF.acum)) WRF.acum = hs[hs.length - 1];
+  $("#wrf-acum-botones").innerHTML = hs.map((h) => {
+    const fin = new Date(+new Date(c.inicio) + h * HORA);
+    return `<button type="button" class="boton chico" data-acum="${h}" aria-pressed="${h === WRF.acum}"
+      title="Desde el inicio de la corrida hasta ${esc(fmtSemanaAR.format(fin))} ${esc(fmtDia.format(fin))} ${esc(fmtHH_AR.format(fin))} hs">${h} h</button>`;
+  }).join("");
+  $("#wrf-acum-img").src = urlWrf(c, "acum", WRF.acum);
+}
+$("#wrf-acum-botones").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-acum]"); if (!b) return;
+  WRF.acum = +b.dataset.acum; try { localStorage.setItem("wrf-acum", WRF.acum); } catch (_) {}
+  mostrarAcumWrf();
+});
 // La lluvia cada 10 minutos (solo en las corridas en las que el WRF da tormenta).
 const ANIM = { i: 0, reloj: null };
 function prepararAnimWrf() {
@@ -10049,7 +10081,7 @@ async function cargarWrf() {
 $("#wrf-corrida").addEventListener("change", (e) => elegirCorridaWrf(e.target.value));
 $("#wrf-zona").addEventListener("change", (e) => {
   WRF.zona = e.target.value; try { localStorage.setItem("wrf-zona", WRF.zona); } catch (_) {}
-  $("#wrf-mapas").innerHTML = ""; mostrarPlazoWrf();
+  $("#wrf-mapas").innerHTML = ""; mostrarPlazoWrf(); mostrarAcumWrf();
 });
 $("#wrf-ciudad").addEventListener("change", dibujarGraficoWrf);
 $("#wrf-rango").addEventListener("input", (e) => { WRF.i = +e.target.value; mostrarPlazoWrf(); });

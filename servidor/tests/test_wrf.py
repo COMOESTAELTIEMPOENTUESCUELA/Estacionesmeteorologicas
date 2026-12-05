@@ -102,12 +102,17 @@ def test_corrida_entera(tmp_path, monkeypatch):
         zonas_dibujadas.append((region, lat_.shape, tuple(ciudades)[:2]))
         return {"lluvia": b"PNG-L", "temp": b"PNG-T"}
     monkeypatch.setattr(wrf, "dibujar", dibujar)
+    acumuladas = []
+    monkeypatch.setattr(wrf, "dibujar_acumulada", lambda acum, la, lo, ini, horas, *a, **k: acumuladas.append((horas, float(acum.max()))) or b"A")
     latidos = []
     assert wrf.correr({"activo": True}, tmp_path, None, ahora=datetime(2026, 12, 4, 16, tzinfo=UTC), latir=lambda: latidos.append(1)) == 100
     d = wrf.carpeta(tmp_path) / "2026120412"
     # Dos zonas (Buenos Aires y todo el dominio), cada una en su carpeta, de los MISMOS datos.
-    assert sorted(p.name for p in (d / "bsas").glob("*.png"))[:2] == ["lluvia_f000.png", "lluvia_f003.png"]
-    assert len(list((d / "bsas").glob("*.png"))) == 50 and len(list((d / "dominio").glob("*.png"))) == 50
+    assert sorted(p.name for p in (d / "bsas").glob("lluvia_*.png"))[:2] == ["lluvia_f000.png", "lluvia_f003.png"]
+    assert len(list((d / "bsas").glob("*.png"))) == 53 and len(list((d / "dominio").glob("*.png"))) == 53
+    # Lluvia acumulada desde el inicio: hasta +24 h = 12 horas de 1 mm + 12 de 0,5 (cada hora una sola vez).
+    assert acumuladas[0] == (24, 18.0) and [h for h, _ in acumuladas[::2]] == [24, 48, 72] and acumuladas[-1] == (72, 54.0)
+    assert (d / "bsas" / "acum_f048.png").exists() and json.loads((d / "corrida.json").read_text())["acumulada"] == [24, 48, 72]
     assert zonas_dibujadas[1][0] == "dominio" and zonas_dibujadas[1][1] == (10, 9)      # todo, de a 2 puntos
     assert "La Plata" in zonas_dibujadas[0][2] or "Junín" in zonas_dibujadas[0][2]
     assert len(latidos) == 25

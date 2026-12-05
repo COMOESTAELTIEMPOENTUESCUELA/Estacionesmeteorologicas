@@ -31,6 +31,8 @@ dominio; como cada variable viene en un bloque para todo el dominio, una zona
 más no suma descarga, solo ~1 s de dibujo por mapa):
     <zona>/lluvia_fPPP.png   lluvia de las 3 horas anteriores y viento a 10 m
     <zona>/temp_fPPP.png     temperatura a 2 m y viento a 10 m
+    <zona>/acum_f024.png     lluvia ACUMULADA desde el inicio hasta +24, +48 y +72 h
+                             (la suma de la lluvia de cada hora, que ya se baja: nada nuevo)
     puntos.json       los valores en cada ciudad (para el meteograma)
     corrida.json      qué corrida es y qué plazos hay
 La lluvia de 3 h es la suma de las 3 horas (se baja la lluvia de cada hora).
@@ -218,6 +220,7 @@ def viento_uv(intensidad, direccion):
 # ---------------------------------------------------------------------------
 MAPA_PROVINCIA = Path(__file__).resolve().parents[1] / "web" / "static" / "placa" / "mapa_provincia.json"
 TEMP = (list(range(-10, 45, 2)),)
+ACUMULADA_HASTA = (24, 48, 72)               # plazos en los que se dibuja la lluvia acumulada desde el inicio
 
 
 def proyeccion_wrf():
@@ -483,6 +486,36 @@ def leer_diarias(raiz, clave):
         return None
 
 
+def dibujar_acumulada(acum, lat, lon, inicio, horas, ciudades, region=REGION):
+    """La lluvia acumulada desde el inicio de la corrida hasta +`horas` (mm). -> PNG"""
+    import cartopy.crs as ccrs
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+    from .estilo_bentley import PRECIP_6H
+    fig, ax, mapa = _base(f"Lluvia acumulada en las primeras {horas} h de la corrida (mm)", inicio, horas, region)
+    limites, colores = PRECIP_6H
+    cmap = ListedColormap(colores[1:-1]); cmap.set_under(colores[0]); cmap.set_over(colores[-1])
+    if region == "dominio":
+        proy = proyeccion_wrf()
+        xy = proy.transform_points(ccrs.PlateCarree(), lon, lat)
+        X, Y, tr = xy[..., 0], xy[..., 1], proy
+    else:
+        X, Y, tr = lon, lat, ccrs.PlateCarree()
+    m = ax.contourf(X, Y, acum, levels=limites, cmap=cmap, norm=BoundaryNorm(limites, cmap.N), extend="both",
+                    transform=tr, zorder=2)
+    _bordes(ax, mapa)
+    punto = {n: valor_en(acum, lat, lon, la, lo) for n, (la, lo) in ciudades.items()}
+    _ciudades(ax, ciudades, punto, "{:.0f} mm", minimo=0.5, tam=9 if region == "dominio" else 11)
+    fin = inicio + timedelta(hours=horas)
+    dia = lambda t: ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][(t - timedelta(hours=3)).weekday()]
+    ini_l, fin_l = inicio - timedelta(hours=3), fin - timedelta(hours=3)
+    fig.text(0.97, 0.935, f"desde {dia(inicio)} {ini_l:%d/%m %H} hs hasta {dia(fin)} {fin_l:%d/%m %H} hs",
+             fontsize=11, va="center", ha="right", color="#444")
+    cax = fig.add_axes([0.05, 0.065, 0.90, 0.022])
+    cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=limites, extend="both", extendrect=True)
+    cb.ax.set_xticklabels([f"{x:g}" for x in limites]); cb.ax.tick_params(labelsize=9.5)
+    return _png(fig)
+
+
 def valor_en(a, lat, lon, la, lo):
     """El valor del punto de grilla más cercano (a 4 km, alcanza)."""
     if a is None:
@@ -551,6 +584,12 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     anim_cfg = {**ANIMACION, **(cfg.get("animacion") or {})}
     zona_anim = next((z for z in zonas if z["id"] == anim_cfg["zona"] and z["region"] != "dominio"), None)
     maximos = {}                                     # hora -> lluvia máxima de esa hora en la zona de la animación
+    acumulada = np.zeros(lat.shape, dtype="float64")  # la lluvia desde el inicio (cada hora se suma una vez)
+    sumadas = set()
+    def sumar(h, pp):
+        if h >= 1 and h not in sumadas:              # (la del +0 h es la hora ANTERIOR al inicio: no va)
+            acumulada[...] += np.nan_to_num(pp)
+            sumadas.add(h)
     def anotar_maximo(h, pp):
         if zona_anim:
             x = pp[zona_anim["sel"]]
@@ -559,11 +598,11 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
         for plazo in PLAZOS:
             campos = leer(url(inicio, plazo), VARIABLES, sesion)
             lluvia_h[plazo] = campos["PP"]
-            anotar_maximo(plazo, campos["PP"])
+            anotar_maximo(plazo, campos["PP"]); sumar(plazo, campos["PP"])
             for h in range(max(1, plazo - 2), plazo):          # las 2 horas de antes: solo la lluvia
                 if h not in lluvia_h:
                     lluvia_h[h] = leer(url(inicio, h), ("PP",), sesion)["PP"]
-                    anotar_maximo(h, lluvia_h[h])
+                    anotar_maximo(h, lluvia_h[h]); sumar(h, lluvia_h[h])
             lluvia3 = sum(lluvia_h[h] for h in range(plazo - 2, plazo + 1)) if plazo >= 3 else None
             for z in zonas:
                 sel = z["sel"]
@@ -571,6 +610,9 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
                                    lat[sel], lon[sel], inicio, plazo, z["ciudades"], z["region"])
                 for k, png in imagenes.items():
                     (tmp / z["id"] / f"{k}_f{plazo:03d}.png").write_bytes(png)
+                if plazo in ACUMULADA_HASTA and len(sumadas) == plazo:          # tiene todas las horas
+                    (tmp / z["id"] / f"acum_f{plazo:03d}.png").write_bytes(
+                        dibujar_acumulada(acumulada[sel], lat[sel], lon[sel], inicio, plazo, z["ciudades"], z["region"]))
             for k in CIUDADES_COORD:
                 ve = en(campos["magViento10"], k)
                 puntos[k][str(plazo)] = {
@@ -616,6 +658,7 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
         (tmp / "corrida.json").write_text(json.dumps({
             "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS,
             "zonas": [{"id": z["id"], "nombre": z["nombre"]} for z in zonas], "animacion": animacion,
+            "acumulada": [h for h in ACUMULADA_HASTA if (tmp / zonas[0]["id"] / f"acum_f{h:03d}.png").exists()],
             "maximos_zona": {str(h): round(x, 1) for h, x in sorted(maximos.items()) if h <= anim_cfg["horas"]},
             "productos": {"lluvia": "Lluvia en 3 h y viento a 10 m", "temp": "Temperatura a 2 m y viento a 10 m"},
             "fuente": "WRF-SMN 4 km, Servicio Meteorológico Nacional (datos abiertos en AWS)",

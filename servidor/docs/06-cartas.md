@@ -795,6 +795,11 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
   dos mapas (clic: más grande) y el meteograma de la ciudad (temperatura,
   viento y lluvia de 3 h; clic en el gráfico: ese plazo en los mapas).
   API: `GET /api/cartas/wrf` (pública, como las cartas del GFS).
+- **Lluvia acumulada** desde el inicio de la corrida hasta +24, +48 y +72 h
+  (`<zona>/acum_fPPP.png`): la suma de la lluvia de cada hora, que ya se baja
+  (cada hora una sola vez; la del +0 h es de la hora anterior al inicio y no
+  va). En la página, «💧 Lluvia acumulada» con botones 24 / 48 / 72 h, y en el
+  meteograma la curva de lluvia acumulada de la ciudad.
 - **Lluvia cada 10 minutos** ("radar del modelo", `wrf.animacion`): con la
   lluvia de cada hora ya bajada se sabe si el WRF da tormenta en la zona
   (Buenos Aires). Solo si en las primeras 24 h llueve al menos 10 mm en una
