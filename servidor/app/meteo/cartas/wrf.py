@@ -25,9 +25,12 @@ Cada variable está guardada como UN bloque comprimido: con pedidos HTTP
 "Range" (como hace gfs.py con el .idx) se baja solo lo que se usa. Las 5
 variables de un plazo son ~16 MB de los 37 del archivo, y la lluvia sola ~3 MB.
 
-Qué se arma por corrida (cada 3 h, de +0 a +72 h), en ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/:
-    lluvia_fPPP.png   lluvia de las 3 horas anteriores y viento a 10 m
-    temp_fPPP.png     temperatura a 2 m y viento a 10 m
+Qué se arma por corrida (cada 3 h, de +0 a +72 h), en ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/,
+para cada ZONA (cartas.yaml, wrf.zonas: la provincia de Buenos Aires y todo el
+dominio; como cada variable viene en un bloque para todo el dominio, una zona
+más no suma descarga, solo ~1 s de dibujo por mapa):
+    <zona>/lluvia_fPPP.png   lluvia de las 3 horas anteriores y viento a 10 m
+    <zona>/temp_fPPP.png     temperatura a 2 m y viento a 10 m
     puntos.json       los valores en cada ciudad (para el meteograma)
     corrida.json      qué corrida es y qué plazos hay
 La lluvia de 3 h es la suma de las 3 horas (se baja la lluvia de cada hora).
@@ -48,6 +51,20 @@ BASE = "https://smn-ar-wrf.s3-us-west-2.amazonaws.com"
 CARPETA = "_wrf"
 PLAZOS = list(range(0, 73, 3))
 REGION = (-64.6, -55.2, -41.6, -32.6)            # lon mín, lon máx, lat mín, lat máx
+# Zonas que se dibujan. "dominio": todo el WRF en su proyección (Lambert), sin recortar.
+ZONAS = [{"id": "bsas", "nombre": "Provincia de Buenos Aires", "region": list(REGION)},
+         {"id": "dominio", "nombre": "Todo el dominio (sur de Sudamérica)", "region": "dominio"}]
+# Para la vista de todo el dominio: ciudades de referencia (sin valores en las del grupo).
+REFERENCIAS = {"Buenos Aires": (-34.60, -58.38), "Córdoba": (-31.42, -64.18), "Rosario": (-32.95, -60.65),
+               "Mendoza": (-32.89, -68.83), "Salta": (-24.79, -65.41), "Resistencia": (-27.46, -58.98),
+               "Neuquén": (-38.95, -68.06), "Bahía Blanca": (-38.72, -62.27),
+               "Mar del Plata": (-38.00, -57.56), "Comodoro Rivadavia": (-45.86, -67.48),
+               "Río Gallegos": (-51.62, -69.22), "Ushuaia": (-54.80, -68.30), "Montevideo": (-34.90, -56.16),
+               "Santiago": (-33.45, -70.67), "Asunción": (-25.28, -57.63)}
+# La proyección del WRF del SMN (atributos de Lambert_Conformal en los archivos) y su extensión
+# (la grilla va de -1996 a 1996 km en x y de -2496 a 2496 km en y, puntos cada 4 km).
+LAMBERT = {"central_longitude": -65.0, "central_latitude": -35.0, "standard_parallels": (-35.0, -35.0), "radio": 6370000.0}
+EXTENSION_XY = (-1998e3, 1998e3, -2498e3, 2498e3)
 VARIABLES = ("T2", "HR2", "magViento10", "dirViento10", "PP")
 CONSERVAR = timedelta(days=2)
 KMH = 3.6
@@ -135,24 +152,25 @@ def leer(direccion, variables, sesion, recorte=None):
     return salida
 
 
-def grilla(raiz, sesion, inicio, region=REGION):
-    """Latitud, longitud y recorte de la región. La grilla del WRF es fija: se
-    baja una vez (~3 MB) y se guarda en _wrf/grilla.npz."""
-    f = Path(raiz) / "cartas" / CARPETA / "grilla.npz"
+def grilla(raiz, sesion, inicio):
+    """Latitud y longitud de TODA la grilla (999 x 1249). Es fija: se baja una
+    vez (~3 MB) y se guarda en _wrf/grilla_completa.npz."""
+    f = Path(raiz) / "cartas" / CARPETA / "grilla_completa.npz"
     if f.exists():
         g = np.load(f)
-        if tuple(g["region"]) == tuple(region):
-            return g["lat"], g["lon"], tuple(int(x) for x in g["recorte"])
+        return g["lat"], g["lon"]
     ll = leer(url(inicio, 0), ("lat", "lon"), sesion)
-    lat, lon = ll["lat"], ll["lon"]
+    f.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(f, lat=ll["lat"], lon=ll["lon"])
+    return ll["lat"], ll["lon"]
+
+
+def recorte_de(lat, lon, region):
+    """(fila0, fila1, col0, col1) de la grilla que cubre la región (con 0,3° de margen)."""
     o, e, s, n = region
     dentro = (lon >= o - 0.3) & (lon <= e + 0.3) & (lat >= s - 0.3) & (lat <= n + 0.3)
     filas, cols = np.where(dentro.any(axis=1))[0], np.where(dentro.any(axis=0))[0]
-    recorte = (int(filas[0]), int(filas[-1]) + 1, int(cols[0]), int(cols[-1]) + 1)
-    f0, f1, c0, c1 = recorte
-    f.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(f, lat=lat[f0:f1, c0:c1], lon=lon[f0:f1, c0:c1], recorte=recorte, region=region)
-    return lat[f0:f1, c0:c1], lon[f0:f1, c0:c1], recorte
+    return (int(filas[0]), int(filas[-1]) + 1, int(cols[0]), int(cols[-1]) + 1)
 
 
 def ultima_corrida(sesion, corridas_utc=(0, 6, 12, 18), ahora=None, plazo_final=72):
@@ -182,25 +200,48 @@ MAPA_PROVINCIA = Path(__file__).resolve().parents[1] / "web" / "static" / "placa
 TEMP = (list(range(-10, 45, 2)),)
 
 
-def _base(titulo, inicio, plazo, region):
+def proyeccion_wrf():
     import cartopy.crs as ccrs
+    return ccrs.LambertConformal(central_longitude=LAMBERT["central_longitude"], central_latitude=LAMBERT["central_latitude"],
+                                 standard_parallels=LAMBERT["standard_parallels"], cutoff=20,   # (por omisión corta en 30° S)
+                                 globe=ccrs.Globe(semimajor_axis=LAMBERT["radio"], semiminor_axis=LAMBERT["radio"]))
+
+
+def _base(titulo, inicio, plazo, region):
+    """region: (lon mín, lon máx, lat mín, lat máx), o "dominio" (todo el WRF, en Lambert)."""
+    import cartopy.crs as ccrs
+    import cartopy.feature as cf
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Polygon
-    o, e, s, n = region
-    alto = 10.0
-    ancho = alto * (e - o) * math.cos(math.radians((s + n) / 2)) / (n - s) + 0.6
-    fig = plt.figure(figsize=(ancho, alto + 1.2), dpi=100)
-    ax = fig.add_axes([0.03, 0.12, 0.94, 0.80], projection=ccrs.PlateCarree())
-    ax.set_extent(region, crs=ccrs.PlateCarree())
-    # Un grado de longitud mide cos(lat) de uno de latitud: sin esto, el mapa sale ensanchado.
-    ax.set_aspect(1 / math.cos(math.radians((s + n) / 2)))
-    ax.set_facecolor("#cfe3f1")                              # el mar
-    try:
-        mapa = json.loads(MAPA_PROVINCIA.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    if region == "dominio":
+        x0, x1, y0, y1 = EXTENSION_XY
+        alto = 11.5
+        fig = plt.figure(figsize=(alto * (x1 - x0) / (y1 - y0) + 0.6, alto + 1.2), dpi=100)
+        ax = fig.add_axes([0.03, 0.12, 0.94, 0.80], projection=proyeccion_wrf())
+        ax.set_xlim(x0, x1); ax.set_ylim(y0, y1)
+        ax.add_feature(cf.OCEAN.with_scale("50m"), facecolor="#cfe3f1", zorder=0)
+        ax.add_feature(cf.LAND.with_scale("50m"), facecolor="#eceeef", zorder=0)
+        ax.add_feature(cf.NaturalEarthFeature("cultural", "admin_1_states_provinces_lines", "50m"),
+                       facecolor="none", edgecolor="#8a96a0", linewidth=0.5, zorder=4)
+        ax.add_feature(cf.BORDERS.with_scale("50m"), edgecolor="#003f6b", linewidth=1.0, zorder=4)
+        ax.add_feature(cf.COASTLINE.with_scale("50m"), edgecolor="#003f6b", linewidth=0.8, zorder=4)
         mapa = {"provincia": [], "vecinas": []}
+    else:
+        o, e, s, n = region
+        alto = 10.0
+        ancho = alto * (e - o) * math.cos(math.radians((s + n) / 2)) / (n - s) + 0.6
+        fig = plt.figure(figsize=(ancho, alto + 1.2), dpi=100)
+        ax = fig.add_axes([0.03, 0.12, 0.94, 0.80], projection=ccrs.PlateCarree())
+        ax.set_extent(region, crs=ccrs.PlateCarree())
+        # Un grado de longitud mide cos(lat) de uno de latitud: sin esto, el mapa sale ensanchado.
+        ax.set_aspect(1 / math.cos(math.radians((s + n) / 2)))
+        ax.set_facecolor("#cfe3f1")                              # el mar
+        try:
+            mapa = json.loads(MAPA_PROVINCIA.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            mapa = {"provincia": [], "vecinas": []}
     for anillo in mapa["vecinas"]:
         ax.add_patch(Polygon(anillo, closed=True, facecolor="#eceeef", edgecolor="#9aa5ad", lw=0.6,
                              transform=ccrs.PlateCarree(), zorder=0.5))
@@ -225,7 +266,7 @@ def _bordes(ax, mapa):
         ax.plot(x, y, color="#003f6b", lw=1.8, transform=ccrs.PlateCarree(), zorder=4)
 
 
-def _ciudades(ax, ciudades, valores=None, fmt="{:.0f}", minimo=None):
+def _ciudades(ax, ciudades, valores=None, fmt="{:.0f}", minimo=None, tam=11):
     import cartopy.crs as ccrs
     import matplotlib.patheffects as pe
     borde = [pe.withStroke(linewidth=3, foreground="white")]
@@ -234,8 +275,8 @@ def _ciudades(ax, ciudades, valores=None, fmt="{:.0f}", minimo=None):
         x = (valores or {}).get(nombre)
         con_valor = x is not None and (minimo is None or x >= minimo)
         txt = nombre + (f"  {fmt.format(x).replace('.', ',')}" if con_valor else "")
-        ax.text(lo + 0.12, la + 0.08, txt, fontsize=11, fontweight="bold", color="#0b2a44",
-                transform=ccrs.PlateCarree(), zorder=7, path_effects=borde)
+        ax.text(lo + 0.12, la + 0.08, txt, fontsize=tam, fontweight="bold", color="#0b2a44",
+                transform=ccrs.PlateCarree(), zorder=7, path_effects=borde, clip_on=True)
 
 
 def _barbas(ax, lat, lon, u, v, paso):
@@ -255,12 +296,21 @@ def _png(fig):
 
 def dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region=REGION):
     """-> {"lluvia": PNG, "temp": PNG}. lluvia3: la lluvia de las 3 horas
-    anteriores (None en el +0 h)."""
+    anteriores (None en el +0 h). region: la de la zona, o "dominio"."""
     import cartopy.crs as ccrs
     from matplotlib.colors import BoundaryNorm, ListedColormap
     from .estilo_bentley import PRECIP_6H
     u, v = viento_uv(campos["magViento10"], campos["dirViento10"])
     paso = max(1, round(min(lat.shape) / 22))                     # ~22 barbas por lado
+    tam = 9 if region == "dominio" else 11
+    # Dónde se pintan los colores: en todo el dominio, en las coordenadas de la proyección del WRF
+    # (su grilla ya está en esa proyección: sin reproyectar cada contorno, ~3 veces más rápido).
+    if region == "dominio":
+        proy = proyeccion_wrf()
+        xy = proy.transform_points(ccrs.PlateCarree(), lon, lat)
+        X, Y, tr = xy[..., 0], xy[..., 1], proy
+    else:
+        X, Y, tr = lon, lat, ccrs.PlateCarree()
     punto = lambda a: {n: valor_en(a, lat, lon, la, lo) for n, (la, lo) in ciudades.items()}
     salida = {}
 
@@ -270,16 +320,16 @@ def dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region=REGION):
     cmap = ListedColormap(colores[1:-1]); cmap.set_under(colores[0]); cmap.set_over(colores[-1])
     norm = BoundaryNorm(limites, cmap.N)
     if lluvia3 is not None:
-        m = ax.contourf(lon, lat, lluvia3, levels=limites, cmap=cmap, norm=norm, extend="both",
-                        transform=ccrs.PlateCarree(), zorder=2)
+        m = ax.contourf(X, Y, lluvia3, levels=limites, cmap=cmap, norm=norm, extend="both",
+                        transform=tr, zorder=2)
     else:
-        m = ax.contourf(lon, lat, np.zeros_like(lat), levels=limites, cmap=cmap, norm=norm, extend="both",
-                        transform=ccrs.PlateCarree(), zorder=2)
+        m = ax.contourf(X, Y, np.zeros_like(lat), levels=limites, cmap=cmap, norm=norm, extend="both",
+                        transform=tr, zorder=2)
         ax.text(0.5, 0.97, "Inicio de la corrida: todavía no hay lluvia acumulada", transform=ax.transAxes,
                 ha="center", va="top", fontsize=12, zorder=8, bbox={"facecolor": "white", "alpha": 0.85, "lw": 0})
     _bordes(ax, mapa)
     _barbas(ax, lat, lon, u, v, paso)
-    _ciudades(ax, ciudades, punto(lluvia3) if lluvia3 is not None else None, "{:.1f} mm", minimo=0.1)
+    _ciudades(ax, ciudades, punto(lluvia3) if lluvia3 is not None else None, "{:.1f} mm", minimo=0.1, tam=tam)
     cax = fig.add_axes([0.05, 0.065, 0.90, 0.022])
     cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=limites, extend="both", extendrect=True)
     cb.ax.set_xticklabels([f"{x:g}" for x in limites]); cb.ax.tick_params(labelsize=9.5)
@@ -288,14 +338,15 @@ def dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region=REGION):
     # 2) Temperatura y viento
     fig, ax, mapa = _base("Temperatura a 2 m (°C) y viento a 10 m", inicio, plazo, region)
     niveles = TEMP[0]
-    m = ax.contourf(lon, lat, campos["T2"], levels=niveles, cmap="turbo", extend="both",
-                    transform=ccrs.PlateCarree(), zorder=2, alpha=0.9)
-    cs = ax.contour(lon, lat, campos["T2"], levels=niveles[::2], colors="#333", linewidths=0.5,
-                    transform=ccrs.PlateCarree(), zorder=3)
-    ax.clabel(cs, fmt="%d", fontsize=8.5, inline=True)
+    m = ax.contourf(X, Y, campos["T2"], levels=niveles, cmap="turbo", extend="both",
+                    transform=tr, zorder=2, alpha=0.9)
+    if region != "dominio":           # en todo el dominio, sobre los Andes, las isotermas serían una mancha
+        cs = ax.contour(lon, lat, campos["T2"], levels=niveles[::2], colors="#333", linewidths=0.5,
+                        transform=ccrs.PlateCarree(), zorder=3)
+        ax.clabel(cs, fmt="%d", fontsize=8.5, inline=True)
     _bordes(ax, mapa)
     _barbas(ax, lat, lon, u, v, paso)
-    _ciudades(ax, ciudades, punto(campos["T2"]), "{:.0f}°")
+    _ciudades(ax, ciudades, punto(campos["T2"]), "{:.0f}°", tam=tam)
     cax = fig.add_axes([0.05, 0.065, 0.90, 0.022])
     cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=niveles[::2])
     cb.ax.tick_params(labelsize=9.5)
@@ -335,7 +386,6 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     """Baja y dibuja la última corrida completa si todavía no está. -> cuántos
     mapas dibujó (0 si ya estaba). cfg: la sección "wrf" de cartas.yaml."""
     from ..ciudades import CIUDADES_COORD
-    region = tuple(cfg.get("region", REGION))
     inicio = ultima_corrida(sesion, tuple(cfg.get("corridas_utc", (0, 6, 12, 18))), ahora)
     if inicio is None:
         return 0
@@ -343,41 +393,61 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     final = carpeta(raiz) / clave
     if (final / "corrida.json").exists():
         return 0
-    lat, lon, recorte = grilla(raiz, sesion, inicio, region)
-    ciudades = {n: c for n, c in CIUDADES_COORD.items()
-                if region[0] <= c[1] <= region[1] and region[2] <= c[0] <= region[3]}
+    lat, lon = grilla(raiz, sesion, inicio)
+    # Cada zona: qué parte de la grilla (la de todo el dominio, de a 2 puntos: 8 km alcanzan para
+    # verlo entero y dibuja 4 veces más rápido) y qué ciudades lleva.
+    zonas = []
+    for z in cfg.get("zonas") or [{**ZONAS[0], "region": cfg.get("region", REGION)}, ZONAS[1]]:
+        if z["region"] == "dominio":
+            sel, ciudades = (slice(None, None, 2), slice(None, None, 2)), REFERENCIAS
+        else:
+            f0, f1, c0, c1 = recorte_de(lat, lon, z["region"])
+            sel = (slice(f0, f1), slice(c0, c1))
+            o, e, so, n = z["region"]
+            ciudades = {k: c for k, c in CIUDADES_COORD.items() if o <= c[1] <= e and so <= c[0] <= n}
+        zonas.append({**z, "region": z["region"] if z["region"] == "dominio" else tuple(z["region"]),
+                      "sel": sel, "ciudades": ciudades})
+    # Los valores de las ciudades del grupo: el punto de grilla más cercano (una vez por corrida).
+    cos = lambda la: math.cos(math.radians(la))
+    indice = {k: np.unravel_index(np.argmin((lat - la) ** 2 + ((lon - lo) * cos(la)) ** 2), lat.shape)
+              for k, (la, lo) in CIUDADES_COORD.items()}
+    en = lambda a, k: (None if a is None else (round(float(a[indice[k]]), 2) if math.isfinite(float(a[indice[k]])) else None))
     tmp = final.with_name(clave + ".nueva")
     shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True)
-    log.info("WRF: corrida %s, dibujando %d plazos", inicio, len(PLAZOS))
-    lluvia_h = {}                                    # plazo -> lluvia de esa hora (región)
-    puntos = {n: {} for n in ciudades}
+    for z in zonas:
+        (tmp / z["id"]).mkdir(parents=True)
+    log.info("WRF: corrida %s, dibujando %d plazos en %d zonas", inicio, len(PLAZOS), len(zonas))
+    lluvia_h = {}                                    # plazo -> lluvia de esa hora (toda la grilla)
+    puntos = {k: {} for k in CIUDADES_COORD}
     try:
         for plazo in PLAZOS:
-            campos = leer(url(inicio, plazo), VARIABLES, sesion, recorte)
+            campos = leer(url(inicio, plazo), VARIABLES, sesion)
             lluvia_h[plazo] = campos["PP"]
             for h in range(max(1, plazo - 2), plazo):          # las 2 horas de antes: solo la lluvia
                 if h not in lluvia_h:
-                    lluvia_h[h] = leer(url(inicio, h), ("PP",), sesion, recorte)["PP"]
+                    lluvia_h[h] = leer(url(inicio, h), ("PP",), sesion)["PP"]
             lluvia3 = sum(lluvia_h[h] for h in range(plazo - 2, plazo + 1)) if plazo >= 3 else None
-            imagenes = dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region)
-            for k, png in imagenes.items():
-                (tmp / f"{k}_f{plazo:03d}.png").write_bytes(png)
-            for n, (la, lo) in ciudades.items():
-                ve = valor_en(campos["magViento10"], lat, lon, la, lo)
-                puntos[n][str(plazo)] = {
-                    "t": valor_en(campos["T2"], lat, lon, la, lo), "hr": valor_en(campos["HR2"], lat, lon, la, lo),
+            for z in zonas:
+                sel = z["sel"]
+                imagenes = dibujar({k: a[sel] for k, a in campos.items()}, None if lluvia3 is None else lluvia3[sel],
+                                   lat[sel], lon[sel], inicio, plazo, z["ciudades"], z["region"])
+                for k, png in imagenes.items():
+                    (tmp / z["id"] / f"{k}_f{plazo:03d}.png").write_bytes(png)
+            for k in CIUDADES_COORD:
+                ve = en(campos["magViento10"], k)
+                puntos[k][str(plazo)] = {
+                    "t": en(campos["T2"], k), "hr": en(campos["HR2"], k),
                     "viento": round(ve * KMH, 1) if ve is not None else None,
-                    "dir": valor_en(campos["dirViento10"], lat, lon, la, lo),
-                    "lluvia3": valor_en(lluvia3, lat, lon, la, lo),
-                    "lluvia_h": [valor_en(lluvia_h[h], lat, lon, la, lo) for h in range(max(1, plazo - 2), plazo + 1)] if plazo else []}
+                    "dir": en(campos["dirViento10"], k), "lluvia3": en(lluvia3, k),
+                    "lluvia_h": [en(lluvia_h[h], k) for h in range(max(1, plazo - 2), plazo + 1)] if plazo else []}
             for h in [h for h in lluvia_h if h < plazo - 2]:
                 del lluvia_h[h]                                   # ya no se usa: memoria
             latir()
         (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos},
                                                     ensure_ascii=False), encoding="utf-8")
         (tmp / "corrida.json").write_text(json.dumps({
-            "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS, "region": region,
+            "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS,
+            "zonas": [{"id": z["id"], "nombre": z["nombre"]} for z in zonas],
             "productos": {"lluvia": "Lluvia en 3 h y viento a 10 m", "temp": "Temperatura a 2 m y viento a 10 m"},
             "fuente": "WRF-SMN 4 km, Servicio Meteorológico Nacional (datos abiertos en AWS)",
         }, ensure_ascii=False), encoding="utf-8")
@@ -387,7 +457,7 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     tmp.rename(final)
     limpiar(raiz, (ahora or datetime.now(timezone.utc)) - timedelta(days=float(cfg.get("conservar_dias", 2))))
     log.info("WRF: corrida %s lista", inicio)
-    return len(PLAZOS) * 2
+    return len(PLAZOS) * 2 * len(zonas)
 
 
 def limpiar(raiz, limite):

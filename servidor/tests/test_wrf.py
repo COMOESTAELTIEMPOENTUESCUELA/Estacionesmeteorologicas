@@ -81,7 +81,7 @@ def test_corrida_entera(tmp_path, monkeypatch):
     en cada ciudad, un latido por plazo, y no se repite si ya está."""
     from meteo.cartas import wrf
     lat, lon = np.meshgrid(np.linspace(-41, -33, 20), np.linspace(-64, -56, 18), indexing="ij")
-    monkeypatch.setattr(wrf, "grilla", lambda raiz, sesion, inicio, region: (lat, lon, (0, 20, 0, 18)))
+    monkeypatch.setattr(wrf, "grilla", lambda raiz, sesion, inicio: (lat, lon))
     monkeypatch.setattr(wrf, "ultima_corrida", lambda sesion, corridas, ahora=None: datetime(2026, 12, 4, 12, tzinfo=UTC))
     pedidos = []
 
@@ -93,11 +93,20 @@ def test_corrida_entera(tmp_path, monkeypatch):
             campos["PP"][:] = 1.0 if h % 2 else 0.5          # lluvia de cada hora: 1 mm las impares, 0,5 las pares
         return campos
     monkeypatch.setattr(wrf, "leer", leer)
-    monkeypatch.setattr(wrf, "dibujar", lambda campos, lluvia3, *a, **k: {"lluvia": b"PNG-L", "temp": b"PNG-T"})
+    zonas_dibujadas = []
+
+    def dibujar(campos, lluvia3, lat_, lon_, inicio, plazo, ciudades, region):
+        zonas_dibujadas.append((region, lat_.shape, tuple(ciudades)[:2]))
+        return {"lluvia": b"PNG-L", "temp": b"PNG-T"}
+    monkeypatch.setattr(wrf, "dibujar", dibujar)
     latidos = []
-    assert wrf.correr({"activo": True}, tmp_path, None, ahora=datetime(2026, 12, 4, 16, tzinfo=UTC), latir=lambda: latidos.append(1)) == 50
+    assert wrf.correr({"activo": True}, tmp_path, None, ahora=datetime(2026, 12, 4, 16, tzinfo=UTC), latir=lambda: latidos.append(1)) == 100
     d = wrf.carpeta(tmp_path) / "2026120412"
-    assert sorted(p.name for p in d.glob("*.png"))[:2] == ["lluvia_f000.png", "lluvia_f003.png"] and len(list(d.glob("*.png"))) == 50
+    # Dos zonas (Buenos Aires y todo el dominio), cada una en su carpeta, de los MISMOS datos.
+    assert sorted(p.name for p in (d / "bsas").glob("*.png"))[:2] == ["lluvia_f000.png", "lluvia_f003.png"]
+    assert len(list((d / "bsas").glob("*.png"))) == 50 and len(list((d / "dominio").glob("*.png"))) == 50
+    assert zonas_dibujadas[1][0] == "dominio" and zonas_dibujadas[1][1] == (10, 9)      # todo, de a 2 puntos
+    assert "La Plata" in zonas_dibujadas[0][2] or "Junín" in zonas_dibujadas[0][2]
     assert len(latidos) == 25
     # Cada hora se pidió una sola vez; las intermedias, solo la lluvia.
     horas = [h for h, _ in pedidos]
@@ -107,7 +116,7 @@ def test_corrida_entera(tmp_path, monkeypatch):
     assert lp["3"]["lluvia3"] == 2.5 and lp["6"]["lluvia3"] == 2.0 and lp["0"]["lluvia3"] is None    # 1+0,5+1 y 0,5+1+0,5
     assert lp["12"]["t"] == 21.2 and lp["12"]["lluvia_h"] == [0.5, 1.0, 0.5]
     meta = wrf.corridas(tmp_path)[0]
-    assert meta["clave"] == "2026120412" and meta["plazos"][-1] == 72
+    assert meta["clave"] == "2026120412" and meta["plazos"][-1] == 72 and [z["id"] for z in meta["zonas"]] == ["bsas", "dominio"]
     pedidos.clear()
     assert wrf.correr({"activo": True}, tmp_path, None) == 0 and not pedidos             # ya estaba
     # Las de hace más de 2 días se borran (siempre queda la más nueva).
@@ -126,3 +135,7 @@ def test_api_del_wrf(cliente, tmp_path, monkeypatch):
                                                 "plazos": [0, 3], "productos": {"lluvia": "L", "temp": "T"}}))
     c = cliente.get("/api/cartas/wrf").json()["corridas"][0]
     assert c["plantilla"] == "/cartas-img/_wrf/2026120412/{producto}_f{plazo}.png" and c["puntos"].endswith("/puntos.json")
+    # Con zonas: cada una en su carpeta.
+    (d / "corrida.json").write_text(json.dumps({"inicio": "2026-12-04T12:00:00+00:00", "clave": "2026120412", "plazos": [0],
+                                                "zonas": [{"id": "bsas", "nombre": "B"}], "productos": {"lluvia": "L"}}))
+    assert cliente.get("/api/cartas/wrf").json()["corridas"][0]["plantilla"] == "/cartas-img/_wrf/2026120412/{zona}/{producto}_f{plazo}.png"

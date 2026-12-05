@@ -776,12 +776,18 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
   bloque comprimido): las 5 variables de un plazo son ~16 MB de los 37 del
   archivo, y la lluvia sola ~3 MB. Cada 3 h se bajan las 5 y en las horas del
   medio solo la lluvia (para sumar la de 3 h): ~500 MB por corrida.
-- Se guarda en `ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/`: `lluvia_fPPP.png`
-  (lluvia de las 3 h anteriores y viento a 10 m), `temp_fPPP.png`
-  (temperatura a 2 m y viento), `puntos.json` (los valores en cada ciudad) y
-  `corrida.json`. Se arma aparte y recién al terminar reemplaza; se conservan 2
-  días (`conservar_dias`). La grilla (latitud y longitud, ~3 MB) se baja una
-  vez a `_wrf/grilla.npz`.
+- **Zonas** (`wrf.zonas` en cartas.yaml): la **provincia de Buenos Aires**
+  (recorte en latitud-longitud, a 4 km) y **todo el dominio** del WRF (sur de
+  Sudamérica, en su proyección cónica de Lambert, de a 2 puntos = 8 km, con
+  ciudades de referencia). Como cada variable viene en un solo bloque para
+  todo el dominio, una zona más **no suma descarga**: solo ~1 s de dibujo por
+  mapa. En la página se elige con «Zona».
+- Se guarda en `ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/<zona>/`: `lluvia_fPPP.png`
+  (lluvia de las 3 h anteriores y viento a 10 m) y `temp_fPPP.png`
+  (temperatura a 2 m y viento); en la carpeta de la corrida, `puntos.json`
+  (los valores en cada ciudad del grupo) y `corrida.json` (con las zonas). Se arma aparte y recién al terminar reemplaza; se conservan 2
+  días (`conservar_dias`). La grilla entera (latitud y longitud, ~3 MB) se baja
+  una vez a `_wrf/grilla_completa.npz`.
 - Cada plazo dibujado "late" (meteo/latido.py): el guardián de la ingesta no
   corta la corrida (~3 a 5 minutos).
 - En la página: Pronóstico → Modelo (GFS) → tarjeta **WRF del SMN**, con la

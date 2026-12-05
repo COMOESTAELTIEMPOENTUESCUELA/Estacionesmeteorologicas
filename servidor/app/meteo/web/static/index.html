@@ -2858,6 +2858,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
     <div class="tarjeta" id="cwrf" data-cvista="pron">
       <div class="filtros">
         <h2 style="margin:0; font-size:18px; flex:1 1 280px">WRF del SMN · 4 km <span class="tenue" id="wrf-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Zona <select id="wrf-zona" title="La provincia de Buenos Aires en detalle, o todo el dominio del WRF (sur de Sudamérica)"></select></label>
         <label class="en-linea">Corrida <select id="wrf-corrida"></select></label>
         <label class="en-linea">Ciudad <select id="wrf-ciudad"></select></label>
       </div>
@@ -9907,12 +9908,21 @@ $("#rs-presentar").addEventListener("click", () => presentar(red.reunion.filter(
 
 // ----- WRF del SMN (4 km): las cartas de la provincia cada 3 h y el meteograma por ciudad -----
 // Datos: /api/cartas/wrf (lo dibuja la ingesta: app/meteo/cartas/wrf.py).
-const WRF = { corridas: [], c: null, i: 0, puntos: null, reloj: null, grafico: null };
+const WRF = { corridas: [], c: null, i: 0, puntos: null, reloj: null, grafico: null, zona: "bsas" };
+try { WRF.zona = localStorage.getItem("wrf-zona") || "bsas"; } catch (_) {}
 function textoPlazoWrf(c, plazo) {
   const v = new Date(+new Date(c.inicio) + plazo * HORA);
   return `+${plazo} h · ${fmtSemanaAR.format(v).slice(0, 3)} ${fmtDia.format(v)} ${fmtHH_AR.format(v)} hs (${hhUTC(v)})`;
 }
-function urlWrf(c, producto, plazo) { return c.plantilla.replace("{producto}", producto).replace("{plazo}", String(plazo).padStart(3, "0")); }
+function urlWrf(c, producto, plazo) {
+  return c.plantilla.replace("{zona}", WRF.zona).replace("{producto}", producto).replace("{plazo}", String(plazo).padStart(3, "0"));
+}
+function zonasWrf() {               // las zonas de la corrida (las primeras corridas solo tenían Buenos Aires)
+  const zs = WRF.c?.zonas || [{ id: "bsas", nombre: "Provincia de Buenos Aires" }];
+  if (!zs.some((z) => z.id === WRF.zona)) WRF.zona = zs[0].id;
+  $("#wrf-zona").innerHTML = zs.map((z) => `<option value="${esc(z.id)}"${z.id === WRF.zona ? " selected" : ""}>${esc(z.nombre)}</option>`).join("");
+  $("#wrf-zona").disabled = zs.length < 2;
+}
 function mostrarPlazoWrf() {
   const c = WRF.c; if (!c) return;
   const plazo = c.plazos[WRF.i];
@@ -9956,6 +9966,7 @@ function marcarPlazoGraficoWrf() {          // resalta en el meteograma el plazo
 async function elegirCorridaWrf(clave) {
   WRF.c = WRF.corridas.find((x) => x.clave === clave) || WRF.corridas[0];
   if (!WRF.c) return;
+  zonasWrf();
   $("#wrf-mapas").innerHTML = "";
   try { WRF.puntos = await fetch(WRF.c.puntos).then((r) => r.json()); } catch (_) { WRF.puntos = null; }
   const ciudades = Object.keys(WRF.puntos?.ciudades || {}), antes = $("#wrf-ciudad").value || "La Plata";
@@ -9976,6 +9987,10 @@ async function cargarWrf() {
   await elegirCorridaWrf(WRF.corridas[0].clave);
 }
 $("#wrf-corrida").addEventListener("change", (e) => elegirCorridaWrf(e.target.value));
+$("#wrf-zona").addEventListener("change", (e) => {
+  WRF.zona = e.target.value; try { localStorage.setItem("wrf-zona", WRF.zona); } catch (_) {}
+  $("#wrf-mapas").innerHTML = ""; mostrarPlazoWrf();
+});
 $("#wrf-ciudad").addEventListener("change", dibujarGraficoWrf);
 $("#wrf-rango").addEventListener("input", (e) => { WRF.i = +e.target.value; mostrarPlazoWrf(); });
 $("#wrf-play").addEventListener("click", () => {

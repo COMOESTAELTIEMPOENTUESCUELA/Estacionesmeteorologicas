@@ -312,5 +312,9 @@ productos:
 wrf:
   activo: true
   corridas_utc: [0, 6, 12, 18]
-  region: [-64.6, -55.2, -41.6, -32.6]     # lon mín, lon máx, lat mín, lat máx
   conservar_dias: 2
+  # Las zonas que se dibujan (una más no suma descarga: cada variable viene para todo el
+  # dominio; solo ~1 s de dibujo por mapa). "dominio" = todo el WRF, en su proyección.
+  zonas:
+    - {id: bsas, nombre: "Provincia de Buenos Aires", region: [-64.6, -55.2, -41.6, -32.6]}   # lon mín, lon máx, lat mín, lat máx
+    - {id: dominio, nombre: "Todo el dominio (sur de Sudamérica)", region: dominio}

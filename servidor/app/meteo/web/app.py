@@ -914,7 +914,9 @@ def cartas_wrf():
     salida = []
     for c in wrf.corridas(ARCHIVO_DIR):
         base = f"/cartas-img/{wrf.CARPETA}/{c['clave']}/"
-        salida.append({**c, "plantilla": base + "{producto}_f{plazo}.png", "puntos": base + "puntos.json"})
+        # Las corridas con zonas guardan cada zona en su carpeta (las primeras, del 05/12/2026, no).
+        plantilla = base + ("{zona}/" if c.get("zonas") else "") + "{producto}_f{plazo}.png"
+        salida.append({**c, "plantilla": plantilla, "puntos": base + "puntos.json"})
     return {"corridas": salida}
 
 
