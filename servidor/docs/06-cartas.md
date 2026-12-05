@@ -876,3 +876,27 @@ configura en la sección `gefs:` de `cartas.yaml`.
   con lluvia ≥ 1 mm). Lo diario es el día argentino: cada ventana de 6 h cuenta
   para el día de su hora media, y solo los días con sus 4 ventanas.
   API: `GET /api/cartas/gefs`.
+
+### Plumas del ensamble del ECMWF (para comparar con el GEFS)
+
+`app/meteo/cartas/ecmwf_plumas.py`, sección `ecmwf_plumas:` de `cartas.yaml`.
+Los 50 miembros perturbados del ensamble del ECMWF (0,25°; el control no viene
+en estos archivos), de los archivos `...-<paso>h-enfo-ef.grib2` (uno por plazo
+con todos los miembros, ~4 GB; con su `.index` se piden solo los campos):
+
+- **Máxima del día** = la mayor de `mx2t3` a +24k+18 y +24k+21 (de 15 a 21 hs
+  de la Argentina); después de +144 h, `mx2t6` a +24k+24.
+- **Mínima del día** = la menor de `mn2t3` a +24k+9 y +24k+12 (de 03 a 09 hs);
+  después de +144 h, `mn2t6` a +24k+12.
+- **Lluvia del día** = `tp`(+24k+36) − `tp`(+24k+12): de 9 a 9 hs, como las
+  probabilidades del ECMWF (`tp` es acumulada desde el inicio, en metros).
+- Solo la corrida de 00 UTC, 7 días: ~34 campos por miembro, ~550 MB, ~4 min.
+- Amazon responde a veces **503 ("más despacio")** con muchos pedidos: cada
+  pedido se reintenta alternando con la **copia de Google**
+  (`storage.googleapis.com/ecmwf-open-data`), con 2 descargas a la vez; un 503
+  que no se va no hace saltear la corrida del día (se reintenta en la próxima vuelta).
+- Se guarda `ARCHIVO_DIR/cartas/_ecmwf_plumas/<AAAAMMDDHH>.json` (60 días).
+- En la tarjeta de plumas, **«Ensamble»**: GEFS, ECMWF o **los dos**
+  superpuestos (GEFS en naranja/celeste/verde, ECMWF en violeta) con la tabla
+  de los dos. Si las plumas se superponen, los dos sistemas coinciden; si se
+  separan, la duda es real y vale la pena discutirla.
