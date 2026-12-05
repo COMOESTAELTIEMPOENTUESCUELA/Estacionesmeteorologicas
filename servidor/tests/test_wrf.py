@@ -123,6 +123,12 @@ def test_corrida_entera(tmp_path, monkeypatch):
     lp = p["ciudades"]["La Plata"]
     assert lp["3"]["lluvia3"] == 2.5 and lp["6"]["lluvia3"] == 2.0 and lp["0"]["lluvia3"] is None    # 1+0,5+1 y 0,5+1+0,5
     assert lp["12"]["t"] == 21.2 and lp["12"]["lluvia_h"] == [0.5, 1.0, 0.5]
+    # El entorno de 20 km por "día pluviométrico" (de 9 a 9 hs, como el ECMWF y el pluviómetro): la corrida de
+    # las 12 UTC del 04 cubre enteros los del 04, 05 y 06 = 12 x 1 + 12 x 0,5 mm cada uno; el viento, el
+    # máximo de los plazos de cada día (el del 05: +45 h). El 07 no está entero: no va.
+    v = json.loads((wrf.carpeta(tmp_path) / "_diarias" / "2026120412.json").read_text())["vecindad"]["La Plata"]
+    assert sorted(v) == ["2026-12-04", "2026-12-05", "2026-12-06"]
+    assert v["2026-12-05"] == {"lluvia": 18.0, "lluvia_max": 18.0, "viento": 88.0, "viento_max": 88.0}
     # Sin tormenta (como mucho 1 mm en una hora): no hay animación ni se bajó ningún 10M.
     assert not pedidos10 and json.loads((d / "corrida.json").read_text())["animacion"] is None
     meta = wrf.corridas(tmp_path)[0]

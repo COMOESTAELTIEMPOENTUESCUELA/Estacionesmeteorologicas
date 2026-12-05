@@ -586,10 +586,23 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     maximos = {}                                     # hora -> lluvia máxima de esa hora en la zona de la animación
     acumulada = np.zeros(lat.shape, dtype="float64")  # la lluvia desde el inicio (cada hora se suma una vez)
     sumadas = set()
+    # Entorno de cada ciudad (20 km): la lluvia del día argentino sumada en cada punto del entorno
+    # y el viento máximo, para guardar "en el punto" y "el máximo en 20 km" (sin guardar grillas).
+    radio = float(cfg.get("radio_km", RADIO_KM))
+    entorno = {k: vecinos(lat, lon, la, lo, radio) for k, (la, lo) in CIUDADES_COORD.items()}
+    lluvia_dia = {}                                   # (ciudad, fecha) -> array de lluvias del entorno
+    viento_dia = {}                                   # (ciudad, fecha) -> [viento en el punto, máximo en el entorno]
     def sumar(h, pp):
         if h >= 1 and h not in sumadas:              # (la del +0 h es la hora ANTERIOR al inicio: no va)
             acumulada[...] += np.nan_to_num(pp)
             sumadas.add(h)
+            fecha = dia_9a9(inicio + timedelta(hours=h, minutes=-30))    # la hora (h-1, h]: su mitad
+            for k, (ff, cc) in entorno.items():
+                x = np.nan_to_num(pp[ff, cc])
+                if (k, fecha) in lluvia_dia:
+                    lluvia_dia[k, fecha] += x
+                else:
+                    lluvia_dia[k, fecha] = x.astype("float64")
     def anotar_maximo(h, pp):
         if zona_anim:
             x = pp[zona_anim["sel"]]
@@ -620,6 +633,12 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
                     "viento": round(ve * KMH, 1) if ve is not None else None,
                     "dir": en(campos["dirViento10"], k), "lluvia3": en(lluvia3, k),
                     "lluvia_h": [en(lluvia_h[h], k) for h in range(max(1, plazo - 2), plazo + 1)] if plazo else []}
+            fecha = dia_9a9(inicio + timedelta(hours=plazo))
+            for k, (ff, cc) in entorno.items():
+                vv = np.nan_to_num(campos["magViento10"][ff, cc]) * KMH
+                punto = en(campos["magViento10"], k)
+                previo = viento_dia.get((k, fecha), [0.0, 0.0])
+                viento_dia[k, fecha] = [max(previo[0], (punto or 0) * KMH), max(previo[1], float(vv.max()) if vv.size else 0.0)]
             for h in [h for h in lluvia_h if h < plazo - 2]:
                 del lluvia_h[h]                                   # ya no se usa: memoria
             latir()
@@ -642,17 +661,37 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
                 latir()
             animacion = {"zona": zona_anim["id"], "maximo_mm_h": round(max(maximos[h] for h in horas), 1),
                          "horas": anim_cfg["horas"], "umbral_mm_h": anim_cfg["umbral_mm_h"], "cuadros": cuadros}
+        # El entorno de cada ciudad por día de 9 a 9 hs (solo los días que la corrida cubre enteros).
+        horas_dia = {}
+        for h in sumadas:
+            f = dia_9a9(inicio + timedelta(hours=h, minutes=-30))
+            horas_dia[f] = horas_dia.get(f, 0) + 1
+        vecindad = {k: {} for k in CIUDADES_COORD}
+        for (k, f), x in lluvia_dia.items():
+            if horas_dia.get(f) != 24:
+                continue
+            ij = indice[k]
+            punto_ll = None
+            ff, cc = entorno[k]
+            cerca = [n for n in range(len(ff)) if (ff[n], cc[n]) == tuple(int(v) for v in ij)]
+            punto_ll = float(x[cerca[0]]) if cerca else None
+            vv = viento_dia.get((k, f), [None, None])
+            vecindad[k][f] = {"lluvia": round(punto_ll, 1) if punto_ll is not None else None,
+                              "lluvia_max": round(float(x.max()), 1) if x.size else None,
+                              "viento": round(vv[0], 0) if vv[0] is not None else None,
+                              "viento_max": round(vv[1], 0) if vv[1] is not None else None}
         # Máxima y mínima del día (24H). Si falla, la corrida sigue igual (es un agregado).
         diarias = {}
         try:
             diarias = diarias_de(inicio, sesion, indice)
-            d = carpeta(raiz) / "_diarias"
-            d.mkdir(parents=True, exist_ok=True)
-            (d / f"{clave}.json.tmp").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": diarias},
-                                                           ensure_ascii=False), encoding="utf-8")
-            (d / f"{clave}.json.tmp").replace(d / f"{clave}.json")
         except Exception as ex:
             log.warning("WRF: no se pudo leer la máxima y la mínima del día (%s)", str(ex)[:150])
+        d = carpeta(raiz) / "_diarias"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{clave}.json.tmp").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": diarias,
+                                                       "vecindad": vecindad, "radio_km": radio},
+                                                      ensure_ascii=False), encoding="utf-8")
+        (d / f"{clave}.json.tmp").replace(d / f"{clave}.json")
         (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos, "diarias": diarias},
                                                     ensure_ascii=False), encoding="utf-8")
         (tmp / "corrida.json").write_text(json.dumps({
@@ -670,6 +709,28 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     limpiar(raiz, (ahora or datetime.now(timezone.utc)) - timedelta(days=float(cfg.get("conservar_dias", 2))))
     log.info("WRF: corrida %s lista", inicio)
     return len(PLAZOS) * 2 * len(zonas)
+
+
+RADIO_KM = 20.0           # el "entorno" de cada ciudad para la lluvia y el viento (la convección no cae justo en el punto)
+
+
+def vecinos(lat, lon, la, lo, radio_km=RADIO_KM):
+    """Los puntos de grilla a menos de radio_km de (la, lo): (filas, columnas)."""
+    i, j = np.unravel_index(np.argmin((lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2), lat.shape)
+    m = int(radio_km / 4) + 2                       # la grilla es de 4 km: una ventana chica alrededor
+    f0, f1, c0, c1 = max(0, i - m), i + m + 1, max(0, j - m), j + m + 1
+    sl, so = lat[f0:f1, c0:c1], lon[f0:f1, c0:c1]
+    d = 111.2 * np.hypot(sl - la, (so - lo) * math.cos(math.radians(la)))
+    d[i - f0, j - c0] = 0.0                         # el punto de la ciudad va siempre (aunque la grilla sea gruesa)
+    ff, cc = np.where(d <= radio_km)
+    return ff + f0, cc + c0
+
+
+def dia_9a9(t):
+    """La fecha (ISO) del "día pluviométrico" de un instante UTC: de 9 a 9 hs
+    argentinas (12 a 12 UTC), como el pluviómetro, las probabilidades del ECMWF
+    y la lluvia del pronóstico publicado. Lleva la fecha del día en que empieza."""
+    return (t - timedelta(hours=12)).date().isoformat()
 
 
 DIARIAS_CONSERVAR = timedelta(days=400)        # como los valores del GFS en cada ciudad (puntos.py)

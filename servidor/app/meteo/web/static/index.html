@@ -301,6 +301,23 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
 .pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
 .pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+/* Consenso de los modelos */
+#ccons { color: var(--ins-tinta); }
+#ccons .tenue, #ccons .ayuda { color: var(--ins-tenue); }
+.cons-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+.cons-dia { background: var(--ins-panel-2, #1a242e); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; border-top: 4px solid #64748b; }
+.cons-dia.alta { border-top-color: #22c55e; } .cons-dia.media { border-top-color: #eab308; } .cons-dia.baja { border-top-color: #ef4444; }
+.cons-dia h3 { margin: 0; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.cons-dia h3 small { font-weight: 400; font-size: 11.5px; color: var(--ins-tenue); }
+.cons-fila { display: flex; justify-content: space-between; gap: 6px; }
+.cons-fila > span:first-child { color: var(--ins-tenue); }
+.cons-fila small { color: var(--ins-tenue); }
+.cons-chip { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+.cons-chip.coinciden { background: #14532d; color: #bbf7d0; } .cons-chip.en-parte { background: #713f12; color: #fde68a; } .cons-chip.difieren { background: #7f1d1d; color: #fecaca; }
+.cons-et { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.cons-et li { background: rgba(255,255,255,.05); border-radius: 6px; padding: 4px 7px; line-height: 1.3; }
+.cons-et li.ojo { border-left: 3px solid #f59e0b; } .cons-et li.bien { border-left: 3px solid #22c55e; } .cons-et li.aviso { border-left: 3px solid #38bdf8; }
+.cons-et li small { display: block; color: var(--ins-tenue); }
 /* Plumas del GEFS */
 #cgefs { color: var(--ins-tinta); }
 #cgefs .tenue, #cgefs .ayuda { color: var(--ins-tenue); }
@@ -311,6 +328,7 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .gefs-bar .boton { padding: 1px 7px; background: var(--ins-panel-2, #1a242e); color: #e6ecf1; border-color: transparent; }
 .gefs-zoom { margin: 6px 0 0; }
 @media (max-width: 1000px) { .gefs-graficos { grid-template-columns: 1fr; } }
+#gefs-tabla { overflow-x: auto; }
 .gefs-tabla { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; font-variant-numeric: tabular-nums; }
 .gefs-tabla th, .gefs-tabla td { padding: 4px 6px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
 .gefs-tabla th { color: var(--ins-tenue); font-weight: 600; font-size: 12px; }
@@ -2820,6 +2838,19 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <span class="etq">Pronóstico</span>
       <div><p>Cartas del GFS de la última corrida, de +0 a +192 h (modelo: sirve como guía).</p></div>
     </div>
+    <!-- Consenso de los modelos: la síntesis por día (cartas/consenso.py), lo primero que se mira -->
+    <div class="tarjeta" id="ccons" data-cvista="pron">
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Consenso de los modelos <span class="tenue" id="cons-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Ciudad <select id="cons-ciudad"></select></label>
+      </div>
+      <div class="cons-dias" id="cons-dias"><p class="tenue">Cargando…</p></div>
+      <p class="ayuda" id="cons-ayuda">Un resumen de los dos ensambles (GEFS de NOAA, 31 miembros; ECMWF europeo, 50), el GFS determinista y el WRF del SMN.
+        <b>Semáforo</b>: qué tan juntos están los miembros en la temperatura (ancho del 10 al 90 %: 🟢 hasta 3°, 🟡 hasta 6°, 🔴 más).
+        <b>Temperaturas</b>: la mediana de los dos ensambles y, chico, el rango del 10 al 90 %. <b>Lluvia</b>: % de miembros con 1 mm o más,
+        de 9 a 9 hs (como el pluviómetro). <b>GFS / WRF</b>: su valor y en qué percentil del ensamble cae (p50 = en el medio; p5 o p95 = en una punta).
+        Las etiquetas son sugerencias automáticas con umbrales a calibrar: la decisión es de quien pronostica.</p>
+    </div>
     <div class="tarjeta" id="cpr" data-cvista="pron" hidden tabindex="-1">
       <div class="filtros">
         <h2 style="margin:0; font-size:18px; flex:1 1 280px">Pronóstico GFS <span class="tenue" style="font-weight:400">(con el formato de las cartas de Bentley)</span></h2>
@@ -2945,9 +2976,10 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         Shift + arrastrar: moverte · doble clic o ↺: ver todo · ⤢: agrandar el gráfico.</p>
       <div id="gefs-tabla"></div>
       <p class="ayuda">Cada línea fina es un miembro: 31 del GEFS de NOAA (0,5°, naranja/celeste/verde) o 50 del ECMWF europeo (0,25°, violeta; la
-        corrida de 00 UTC más nueva); la gruesa, la mediana; la franja, del 10 % al 90 % de los miembros. Con «Los dos», si las plumas se superponen
-        los dos sistemas coinciden (más confianza); si se separan, la duda es real. La lluvia del ECMWF es de 9 a 9 hs; la del GEFS, del día argentino. Si las líneas van juntas, el modelo «está seguro»; si se abren, duda. Los ◆ rojos son el pronóstico publicado del grupo:
-        mirá si cae en el medio de la pluma o en una punta. Día argentino (cada ventana de 6 h cuenta para el día de su hora media).</p>
+        corrida de 00 UTC más nueva); la gruesa, la mediana; la franja clara, del 10 % al 90 % de los miembros, y la oscura, del 25 al 75 % (la mitad del medio).
+        En las temperaturas, la línea amarilla cortada es el GFS determinista (máxima y mínima de sus 4 horarios, aproximadas) y los ▲ rosas, el WRF del SMN. Con «Los dos», si las plumas se superponen
+        los dos sistemas coinciden (más confianza); si se separan, la duda es real. La lluvia de los dos es de 9 a 9 hs (como el pluviómetro). Si las líneas van juntas, el modelo «está seguro»; si se abren, duda. Los ◆ rojos son el pronóstico publicado del grupo:
+        mirá si cae en el medio de la pluma o en una punta. Máxima y mínima: día argentino (cada ventana de 6 h cuenta para el día de su hora media).</p>
     </div>
     <!-- Ensamble del ECMWF (51 miembros): probabilidades ya calculadas por el ECMWF -->
     <div class="tarjeta" id="cens" data-cvista="pron">
@@ -6147,7 +6179,7 @@ function verSeccionCartas(v) {
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
   if (v === "portada" && typeof cargarProv === "function") cargarProv();
-  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarWrf(); cargarEns(); cargarGefs(); }
+  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarConsenso(); cargarWrf(); cargarEns(); cargarGefs(); }
 }
 // La última hora que tiene carta de análisis del GFS (las propias, gfs_ana_*,
 // o las de antes, gfs_*; no las de pronóstico gfs_pro_*). Diagnóstico abre ahí:
@@ -10021,35 +10053,48 @@ function diariosEcmwf(d, ciudad) {
 }
 const cuantil = (xs, q) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
   const i = (v.length - 1) * q, a = Math.floor(i); return v[a] + (v[Math.min(a + 1, v.length - 1)] - v[a]) * (i - a); };
-// Lo diario de cada miembro: cada ventana de 6 h cuenta para el día argentino de su hora media.
-// Solo los días con sus 4 ventanas (si no, la máxima o la mínima quedarían cortas).
+// Lo diario de cada miembro: la máxima y la mínima por día argentino (el de la hora media de cada
+// ventana de 6 h); la lluvia de 9 a 9 hs, como el ECMWF y el pluviómetro (consenso.gefs_diario hace
+// lo mismo en el servidor). Solo los días con sus 4 ventanas (si no, quedarían cortos).
 function diariosGefs(d, ciudad) {
-  const c = d.ciudades[ciudad], dias = {}, n = d.fin_6h.length;
+  const c = d.ciudades[ciudad], dias = {}, diasLl = {}, n = d.fin_6h.length;
   d.fin_6h.forEach((fin, p) => {
-    const medio = new Date(+new Date(fin) - 3 * HORA), dia = new Date(+medio - 3 * HORA).toISOString().slice(0, 10);
+    const medio = +new Date(fin) - 3 * HORA;
+    const dia = new Date(medio - 3 * HORA).toISOString().slice(0, 10), diaLl = new Date(medio - 12 * HORA).toISOString().slice(0, 10);
     (dias[dia] = dias[dia] || []).push(p);
+    (diasLl[diaLl] = diasLl[diaLl] || []).push(p);
   });
   const fechas = Object.keys(dias).filter((f) => dias[f].length === 4).sort();
   const porMiembro = (k, f) => c[k].map((serie) => {
-    const xs = dias[f].map((p) => serie[p]).filter((x) => x != null);
-    if (!xs.length) return null;
+    const ps = k === "lluvia" ? diasLl[f] : dias[f];
+    if (!ps || ps.length !== 4) return null;
+    const xs = ps.map((p) => serie[p]).filter((x) => x != null);
+    if (xs.length !== 4) return null;
     return k === "tmax" ? Math.max(...xs) : k === "tmin" ? Math.min(...xs) : xs.reduce((a, b) => a + b, 0);
   });
   return { fechas, tmax: fechas.map((f) => porMiembro("tmax", f)), tmin: fechas.map((f) => porMiembro("tmin", f)),
            lluvia: fechas.map((f) => porMiembro("lluvia", f)), n };
 }
 // conjuntos: [{nombre, porDia: [día][miembro], color}] (uno por ensamble; con «Los dos», dos superpuestos).
-function graficoPluma(canvas, titulo, etiquetas, conjuntos, _color, unidad, grupo) {
+// extras: otras series encima (el GFS determinista, el WRF): [{label, data, color, linea}].
+function graficoPluma(canvas, titulo, etiquetas, conjuntos, _color, unidad, grupo, extras = []) {
   const ds = [];
   for (const { nombre, porDia, color } of conjuntos) {
     const nM = porDia.find((d) => d?.length)?.length || 0, pre = conjuntos.length > 1 ? nombre + ": " : "";
-    const med = porDia.map((d) => cuantil(d || [], 0.5)), p10 = porDia.map((d) => cuantil(d || [], 0.1)), p90 = porDia.map((d) => cuantil(d || [], 0.9));
-    ds.push({ type: "line", data: p90, borderWidth: 0, pointRadius: 0, backgroundColor: color + "26", fill: "+1", label: pre + "10–90 %" },
+    const q = (x) => porDia.map((d) => cuantil(d || [], x));
+    const med = q(0.5), p10 = q(0.1), p90 = q(0.9), p25 = q(0.25), p75 = q(0.75);
+    // Dos franjas: del 10 al 90 % (clara) y del 25 al 75 % (la mitad de los miembros, más oscura).
+    ds.push({ type: "line", data: p90, borderWidth: 0, pointRadius: 0, backgroundColor: color + "22", fill: "+1", label: pre + "10–90 %" },
             { type: "line", data: p10, borderWidth: 0, pointRadius: 0, label: "" },
+            { type: "line", data: p75, borderWidth: 0, pointRadius: 0, backgroundColor: color + "44", fill: "+1", label: pre + "25–75 %" },
+            { type: "line", data: p25, borderWidth: 0, pointRadius: 0, label: "" },
             ...Array.from({ length: nM }, (_, m) => ({ type: "line", data: porDia.map((d) => d?.[m] ?? null), borderColor: color + "38",
               borderWidth: 1, pointRadius: 0, tension: 0.25, label: m === 0 ? pre + "miembros" : "" })),
             { type: "line", data: med, borderColor: color, borderWidth: 3, pointRadius: 3, backgroundColor: color, tension: 0.25, label: pre + "mediana" });
   }
+  for (const x of extras) if (x.data.some((v) => v != null))
+    ds.push({ type: "line", data: x.data, label: x.label, borderColor: x.color, backgroundColor: x.color, borderWidth: x.linea ? 2 : 0,
+              borderDash: x.linea ? [6, 4] : [], showLine: !!x.linea, pointRadius: x.linea ? 3 : 6, pointStyle: x.linea ? "circle" : "triangle", spanGaps: true });
   if (grupo && grupo.some((x) => x != null))
     ds.push({ type: "line", data: grupo, showLine: false, pointStyle: "rectRot", pointRadius: 7, backgroundColor: "#ef4444", borderColor: "#fff", label: "grupo" });
   const g = new Chart(canvas, { data: { labels: etiquetas, datasets: ds },
@@ -10060,7 +10105,7 @@ function graficoPluma(canvas, titulo, etiquetas, conjuntos, _color, unidad, grup
         zoom: { zoom: { drag: { enabled: true, backgroundColor: "rgba(245,179,1,.15)", borderColor: "#f5b301", borderWidth: 1 },
                         pinch: { enabled: true }, wheel: { enabled: true, modifierKey: "ctrl" }, mode: "xy" },
                 pan: { enabled: true, modifierKey: "shift", mode: "xy" } },
-        tooltip: { filter: (it) => /mediana$/.test(it.dataset.label) || it.dataset.label === "grupo",
+        tooltip: { filter: (it) => /mediana$/.test(it.dataset.label) || ["grupo", "GFS determinista", "WRF (SMN)"].includes(it.dataset.label),
           callbacks: { label: (it) => `${it.dataset.label}: ${it.parsed.y?.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${unidad}` } } },
       scales: { x: { ticks: { color: "#93a0ad" }, grid: { color: "rgba(255,255,255,.06)" } },
                 y: { ticks: { color: "#93a0ad" }, grid: { color: "rgba(255,255,255,.08)" }, ...(unidad === "mm" ? { min: 0 } : {}) } } } });
@@ -10088,9 +10133,14 @@ async function pintarGefs() {
   const acumular = (lluvia) => { const nM = lluvia.find((dd) => dd?.length)?.length || 0;
     return lluvia.map((_, k) => Array.from({ length: nM }, (__, m) => lluvia.slice(0, k + 1).reduce((s, dia) => s + (dia?.[m] || 0), 0))); };
   const COLORES = { GEFS: { tmax: "#f97316", tmin: "#38bdf8", lluvia: "#22c55e" }, ECMWF: { tmax: "#c084fc", tmin: "#a78bfa", lluvia: "#c084fc" } };
+  // El GFS determinista y el WRF del consenso (solo temperatura: la lluvia de la pluma es acumulada).
+  await datosConsenso();
+  const delConsenso = (fuente, k) => x.fechas.map((f) => CONS.datos?.ciudades?.[ciudad]?.[f]?.[fuente]?.[k] ?? null);
+  const extras = (k) => [{ label: "GFS determinista", data: delConsenso("gfs", k), color: "#facc15", linea: true },
+                         { label: "WRF (SMN)", data: delConsenso("wrf", k), color: "#f472b6" }];
   const conj = (k) => usados.map(([n, v]) => ({ nombre: n, color: COLORES[n][k], porDia: k === "lluvia" ? acumular(enFechas(v, "lluvia")) : enFechas(v, k) }));
-  GEFS.graficos.push(graficoPluma($("#gefs-tmax"), `Máxima diaria en ${ciudad} (°C)`, etiquetas, conj("tmax"), null, "°C", delGrupo("temp_max")));
-  GEFS.graficos.push(graficoPluma($("#gefs-tmin"), `Mínima diaria en ${ciudad} (°C)`, etiquetas, conj("tmin"), null, "°C", delGrupo("temp_min")));
+  GEFS.graficos.push(graficoPluma($("#gefs-tmax"), `Máxima diaria en ${ciudad} (°C)`, etiquetas, conj("tmax"), null, "°C", delGrupo("temp_max"), extras("tmax")));
+  GEFS.graficos.push(graficoPluma($("#gefs-tmin"), `Mínima diaria en ${ciudad} (°C)`, etiquetas, conj("tmin"), null, "°C", delGrupo("temp_min"), extras("tmin")));
   GEFS.graficos.push(graficoPluma($("#gefs-lluvia"), `Lluvia acumulada en ${ciudad} (mm)`, etiquetas, conj("lluvia"), null, "mm"));
   // Resumen por día: mediana (10–90 %) y la fracción de miembros con lluvia.
   const r = (v, dec = 0) => (v == null ? "—" : v.toLocaleString("es-AR", { maximumFractionDigits: dec }));
@@ -10101,7 +10151,7 @@ async function pintarGefs() {
     const pre = usados.length > 1 ? `<b>${n}</b> · ` : "";
     return `<tr><td>${pre}Máxima (°C)</td>${enFechas(v, "tmax").map((xs) => celdaV(xs, 0)).join("")}</tr>
       <tr><td>${pre}Mínima (°C)</td>${enFechas(v, "tmin").map((xs) => celdaV(xs, 0)).join("")}</tr>
-      <tr><td>${pre}Lluvia del día (mm)</td>${enFechas(v, "lluvia").map((xs) => celdaV(xs, 1)).join("")}</tr>
+      <tr><td>${pre}Lluvia de 9 a 9 hs (mm)</td>${enFechas(v, "lluvia").map((xs) => celdaV(xs, 1)).join("")}</tr>
       <tr><td>${pre}Miembros con lluvia (≥ 1 mm)</td>${enFechas(v, "lluvia").map((xs) => `<td>${xs ? prob(xs, 1) : "—"}</td>`).join("")}</tr>`;
   }).join("");
   $("#gefs-tabla").innerHTML = `<table class="gefs-tabla"><tr><th>${esc(ciudad)} · ${esc(usados.map(([n]) => n).join(" y "))}</th>${etiquetas.map((t) => `<th>${esc(t)}</th>`).join("")}</tr>${filas}</table>`;
@@ -10145,7 +10195,68 @@ document.querySelector(".gefs-graficos").addEventListener("click", (e) => {
   }
 });
 $("#gefs-ens").addEventListener("change", (e) => { GEFS.ens = e.target.value; try { localStorage.setItem("gefs-ens", GEFS.ens); } catch (_) {} pintarGefs(); });
-$("#gefs-ciudad").addEventListener("change", (e) => { GEFS.ciudad = e.target.value; try { localStorage.setItem("gefs-ciudad", GEFS.ciudad); } catch (_) {} pintarGefs(); });
+$("#gefs-ciudad").addEventListener("change", (e) => { GEFS.ciudad = e.target.value; try { localStorage.setItem("gefs-ciudad", GEFS.ciudad); } catch (_) {} pintarGefs(); if (CONS.datos) pintarConsenso(); });
+
+// ----- Consenso de los modelos: la síntesis por día (percentiles, acuerdo, GFS y WRF en el ensamble, etiquetas) -----
+// Datos: /api/pronostico/consenso (lo calcula el servidor al pedirlo: app/meteo/cartas/consenso.py).
+const CONS = { datos: null, promesa: null };
+function datosConsenso() {
+  if (!CONS.promesa) CONS.promesa = api("/api/pronostico/consenso").then((d) => (CONS.datos = d)).catch(() => (CONS.datos = null));
+  return CONS.promesa;
+}
+const ICONO_ET = { bien: "✅", ojo: "⚠️", aviso: "💨" };
+const NIVEL_TXT = { alta: "previsible", media: "algo de duda", baja: "mucha duda" };
+function pintarConsenso() {
+  const d = CONS.datos, caja = $("#cons-dias");
+  const ciudades = Object.keys(d?.ciudades || {});
+  if (!ciudades.length) { caja.innerHTML = '<p class="tenue">Todavía no hay corridas de los ensambles para resumir (aparecen con la próxima vuelta de la ingesta).</p>'; return; }
+  const orden = ["La Plata", "Junín", "Bolívar", "Tandil", "Mar del Plata", "Bahía Blanca", "Ezeiza"];
+  const lista = [...orden.filter((n) => ciudades.includes(n)), ...ciudades.filter((n) => !orden.includes(n))];
+  if (!lista.includes(GEFS.ciudad)) GEFS.ciudad = lista[0];
+  $("#cons-ciudad").innerHTML = lista.map((n) => `<option${n === GEFS.ciudad ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const nombres = { gefs: "GEFS", ecmwf: "ECMWF", prob: "prob. ECMWF", gfs: "GFS", wrf: "WRF" };
+  $("#cons-sub").textContent = "· " + Object.entries(d.fuentes).map(([k, c]) => `${nombres[k] || k} ${c.slice(6, 8)}/${c.slice(4, 6)} ${c.slice(8)} UTC`).join(" · ");
+  const r = (v, dec = 0) => (v == null ? "—" : (+v).toLocaleString("es-AR", { maximumFractionDigits: dec }));
+  const porFecha = d.ciudades[GEFS.ciudad] || {};
+  const tarjetas = d.fechas.filter((f) => porFecha[f]).map((f) => {
+    const s = porFecha[f], t = new Date(f + "T12:00:00");
+    const ens = ["gefs", "ecmwf"].filter((e) => s[e]);
+    // Temperatura: el promedio de las medianas y el rango 10-90 % más amplio de los dos ensambles.
+    const temp = (k) => {
+      const rs = ens.map((e) => s[e][k]).filter(Boolean); if (!rs.length) return "—";
+      const med = rs.reduce((a, x) => a + x.p50, 0) / rs.length;
+      return `<b>${r(med)}°</b> <small>(${r(Math.min(...rs.map((x) => x.p10)))}–${r(Math.max(...rs.map((x) => x.p90)))})</small>`;
+    };
+    const pLl = [s.gefs?.p_lluvia1 != null ? `GEFS ${s.gefs.p_lluvia1} %` : "", (s.prob?.lluvia1 ?? s.ecmwf?.p_lluvia1) != null ? `EC ${s.prob?.lluvia1 ?? s.ecmwf.p_lluvia1} %` : ""].filter(Boolean).join(" · ") || "—";
+    const mm = ens.map((e) => s[e].lluvia?.p50).filter((x) => x != null);
+    const det = (k, nombre) => {
+      const x = s[k]; if (!x || (x.tmax == null && x.tmin == null)) return "";
+      const pc = (v, p) => (v == null ? "—" : `${r(v)}°${p != null ? ` <small>p${p}</small>` : ""}`);
+      return `<div class="cons-fila"><span>${nombre}</span><span>${pc(x.tmax, x.pct_tmax)} / ${pc(x.tmin, x.pct_tmin)}</span></div>`;
+    };
+    const vientos = [s.prob?.rafagas54 != null ? `EC ${s.prob.rafagas54} % > 54` : "", s.wrf?.viento_max != null ? `WRF ${r(s.wrf.viento_max)} km/h` : ""].filter(Boolean).join(" · ");
+    const disp = s.dispersion, ac = s.acuerdo;
+    return `<div class="cons-dia ${disp ? disp.nivel : ""}">
+      <h3>${esc(fmtSemanaAR.format(t).slice(0, 3))} ${esc(fmtDia.format(t))}${disp ? `<small title="Ancho del 10 al 90 % de los miembros: ${r(disp.ancho, 1)}°">${NIVEL_TXT[disp.nivel]}</small>` : ""}</h3>
+      ${ac ? `<div class="cons-fila"><span>GEFS vs ECMWF</span><span class="cons-chip ${ac.nivel.replace(" ", "-")}" title="Diferencia de medianas ${r(ac.temp_dif, 1)}°; de probabilidad de lluvia ${ac.lluvia_dif} puntos">${esc(ac.nivel)}</span></div>` : ""}
+      <div class="cons-fila"><span>Máx</span><span>${temp("tmax")}</span></div>
+      <div class="cons-fila"><span>Mín</span><span>${temp("tmin")}</span></div>
+      <div class="cons-fila"><span title="% de miembros con 1 mm o más, de 9 a 9 hs">Lluvia</span><span>${pLl}</span></div>
+      ${mm.length ? `<div class="cons-fila"><span>mm (mediana)</span><span>${mm.map((x) => r(x, 1)).join(" / ")}</span></div>` : ""}
+      ${s.wrf?.lluvia_max != null ? `<div class="cons-fila"><span>WRF en 20 km</span><span>${r(s.wrf.lluvia, 1)} <small>(máx ${r(s.wrf.lluvia_max, 0)})</small> mm</span></div>` : ""}
+      ${vientos ? `<div class="cons-fila"><span>Ráfagas</span><span>${vientos}</span></div>` : ""}
+      ${det("gfs", "GFS máx/mín")}${det("wrf", "WRF máx/mín")}
+      ${s.etiquetas.length ? `<ul class="cons-et">${s.etiquetas.map((e) => `<li class="${e.tipo}">${ICONO_ET[e.tipo] || ""} ${esc(e.texto)}<small>→ ${esc(e.accion)}</small></li>`).join("")}</ul>` : ""}
+    </div>`;
+  });
+  caja.innerHTML = tarjetas.join("") || `<p class="tenue">No hay datos para ${esc(GEFS.ciudad)}.</p>`;
+}
+async function cargarConsenso() { await datosConsenso(); pintarConsenso(); }
+$("#cons-ciudad").addEventListener("change", (e) => {
+  GEFS.ciudad = e.target.value; try { localStorage.setItem("gefs-ciudad", GEFS.ciudad); } catch (_) {}
+  pintarConsenso();
+  if ([...$("#gefs-ciudad").options].some((o) => o.value === GEFS.ciudad)) { $("#gefs-ciudad").value = GEFS.ciudad; pintarGefs(); }
+});
 
 // ----- Ensamble del ECMWF: probabilidades de lluvia y ráfagas (mapas y tabla por ciudad) -----
 // Datos: /api/cartas/ecmwf (lo arma la ingesta: app/meteo/cartas/ecmwf.py).

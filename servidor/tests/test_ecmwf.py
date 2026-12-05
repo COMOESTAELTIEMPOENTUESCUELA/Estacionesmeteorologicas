@@ -22,7 +22,7 @@ def test_baja_solo_los_campos_que_usa(monkeypatch):
     from meteo.cartas import ecmwf, gfs
     inicio = datetime(2026, 12, 5, 0, tzinfo=UTC)
     filas, ofs = [], 0
-    for p in ("tpg1", "tpg5", "tpg10", "tpg25", "10fgg15", "10fgg25", "msl"):
+    for p in ("tpg1", "tpg5", "tpg10", "tpg20", "tpg25", "tpg50", "10fgg10", "10fgg15", "10fgg25", "msl", "tpg100"):
         for paso in ("0-24", "12-36", "36-60", "60-84", "84-108", "108-132", "132-156", "156-180", "180-204"):
             filas.append({"param": p, "step": paso, "_offset": ofs, "_length": 10}); ofs += 10
     pedidos = []
@@ -42,10 +42,10 @@ def test_baja_solo_los_campos_que_usa(monkeypatch):
             return R(contenido=bytes(range(256)) * 40)
     monkeypatch.setattr(gfs, "decodificar", lambda mensaje, region: len(mensaje))
     campos = ecmwf.bajar(inicio, Sesion(), (-76, -50, -56, -20))
-    # 5 productos x 7 ventanas (no tpg5, ni msl, ni la ventana 0-24 de la corrida de 00 UTC)
-    assert len(campos) == 35 and ("lluvia1", "12-36") in campos and not any(k[1] == "0-24" for k in campos)
+    # 5 productos con mapa + 4 solo en puntos, x 7 ventanas (no msl ni tpg100, ni la ventana 0-24 de la corrida de 00 UTC)
+    assert len(campos) == 63 and ("lluvia1", "12-36") in campos and ("lluvia5", "12-36") in campos and not any(k[1] == "0-24" for k in campos)
     assert all(v == 10 for v in campos.values())
-    assert len(pedidos) < 35                           # los campos seguidos van en un solo pedido
+    assert len(pedidos) < 63                           # los campos seguidos van en un solo pedido
 
 
 def test_corrida_y_api(tmp_path, monkeypatch, cliente):
@@ -57,7 +57,7 @@ def test_corrida_y_api(tmp_path, monkeypatch, cliente):
     lat, lon = np.arange(-20, -56.1, -0.25), np.arange(-76, -49.9, 0.25)
     campo = lambda v: Campo(lat, lon, np.full((len(lat), len(lon)), float(v)))
     monkeypatch.setattr(ecmwf, "bajar", lambda inicio, sesion, region: {
-        (prod, paso): campo(10 * k + (5 if prod == "lluvia1" else 0)) for prod in ecmwf.PRODUCTOS
+        (prod, paso): campo(10 * k + (5 if prod == "lluvia1" else 0)) for prod in [*ecmwf.PRODUCTOS, *ecmwf.PUNTOS_EXTRA]
         for k, (paso, _, _) in enumerate(ecmwf.ventanas(inicio))})
     dibujos = []
     monkeypatch.setattr(ecmwf, "dibujar", lambda c, prod, *a, **k: dibujos.append(prod) or b"PNG")
@@ -66,7 +66,8 @@ def test_corrida_y_api(tmp_path, monkeypatch, cliente):
     d = ecmwf.carpeta(tmp_path) / "2026120500"
     assert (d / "bsas" / "lluvia10_d3.png").exists() and (d / "argentina" / "rafagas54_d0.png").exists()
     p = json.loads((d / "puntos.json").read_text())
-    assert p["ciudades"]["La Plata"][2] == {"lluvia1": 25, "lluvia10": 20, "lluvia25": 20, "rafagas54": 20, "rafagas90": 20}
+    assert p["ciudades"]["La Plata"][2] == {"lluvia1": 25, "lluvia10": 20, "lluvia25": 20, "rafagas54": 20, "rafagas90": 20,
+                                            "lluvia5": 20, "lluvia20": 20, "lluvia50": 20, "rafagas36": 20}
     assert ecmwf.leer_puntos(tmp_path, "2026120500")["ventanas"][0]["desde"] == "2026-12-05T12:00:00+00:00"
     assert len(latidos) == 14 and ecmwf.correr({"activo": True}, tmp_path, None) == 0          # ya estaba
     monkeypatch.setattr(web, "ARCHIVO_DIR", str(tmp_path))

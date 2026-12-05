@@ -143,7 +143,7 @@ def credenciales_validas(cabecera):
 # resto. El límite lo pone el SERVIDOR (lista de lo permitido), no la
 # página: aunque alguien escriba a mano otra dirección, no la obtiene.
 WEB_MODO = os.environ.get("WEB_MODO", "completo")
-PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/api/pronostico/provincia", "/cartas-img/", "/vendor/",
+PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/api/pronostico/provincia", "/api/pronostico/consenso", "/cartas-img/", "/vendor/",
                        # para instalarla en el celular y compartirle links (menú Compartir)
                        "/manifest.webmanifest", "/sw.js", "/iconos/",
                        # la placa del pronóstico: la página y sus imágenes son fijas; los
@@ -913,6 +913,22 @@ def cartas_gefs():
                           "url": f"/cartas-img/{mod.CARPETA}/{k}.json"} for k, _ in mod.corridas(ARCHIVO_DIR)[:8]]
     # "ecmwf": las plumas del ensamble del ECMWF (50 miembros), para compararlas en la misma tarjeta.
     return {"corridas": lista(gefs), "ecmwf": lista(ecmwf_plumas)}
+
+
+@app.get("/api/pronostico/consenso")
+def pronostico_consenso():
+    """El consenso de los modelos (cartas/consenso.py): por ciudad y día, los
+    percentiles de los dos ensambles, dónde caen el GFS determinista y el WRF,
+    el acuerdo GEFS-ECMWF, la dispersión y las etiquetas sugeridas. Público,
+    como las cartas. Los umbrales se pueden ajustar en cartas.yaml (consenso)."""
+    import yaml
+    from ..cartas import consenso
+    try:
+        with open(CARTAS_CONFIG, encoding="utf-8") as f:
+            umbrales = ((yaml.safe_load(f) or {}).get("consenso") or {}).get("umbrales")
+    except (OSError, yaml.YAMLError, AttributeError):
+        umbrales = None
+    return consenso.consenso(ARCHIVO_DIR, umbrales=umbrales)
 
 
 @app.get("/api/cartas/ecmwf")

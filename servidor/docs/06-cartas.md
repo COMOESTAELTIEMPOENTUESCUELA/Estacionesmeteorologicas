@@ -823,6 +823,13 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
     publicar (la corrida de 3 h antes, redondeada, o las anteriores):
     🎯 en cada temperatura en la que quien pronosticó estuvo más cerca que el
     WRF (como 🏆 con el GFS) y «le ganó al WRF en X de Y».
+- **Entorno de 20 km** (`wrf.RADIO_KM`): con la lluvia de cada hora y el viento
+  de cada plazo ya bajados, para cada ciudad y cada **día de 9 a 9 hs** (como el
+  pluviómetro y el ECMWF; solo los días que la corrida cubre enteros) se guarda
+  en `_wrf/_diarias/<corrida>.json`, clave `vecindad`: la lluvia en el punto de
+  la ciudad, la **máxima en 20 km a la redonda**, y el viento máximo en el punto
+  y en el entorno. El WRF ubica mal por pocos km los núcleos de tormenta: el
+  máximo cercano dice "puede caer esto cerca", sin pedirle el lugar exacto.
 
 ## Ensamble del ECMWF (probabilidades)
 
@@ -840,6 +847,9 @@ sección `ecmwf:` de `cartas.yaml`.
   `10fgg15`, `10fgg25`) en 24 h, en las ventanas de **12 a 12 UTC = de 9 a 9 hs**
   (el día pluviométrico, como los pluviómetros del SMN), 7 días. Con el índice
   se piden solo esos campos: ~15 MB de un archivo de ~1,5 GB.
+- Solo en los valores por ciudad (sin mapa, `ecmwf.PUNTOS_EXTRA`): también más
+  de **5, 20 y 50 mm** y ráfagas de más de **36 km/h** (10 m/s), para el
+  consenso.
 - Se guarda en `ARCHIVO_DIR/cartas/_ecmwf/<AAAAMMDDHH>/<zona>/<producto>_d<k>.png`
   (zonas: la provincia y la Argentina; ~9 MB por corrida, 3 días) y los valores
   por ciudad en `puntos.json` y en `_ecmwf/_puntos/<corrida>.json` (400 días,
@@ -873,8 +883,11 @@ configura en la sección `gefs:` de `cartas.yaml`.
   finas), la mediana y la franja del 10 al 90 %, con el **pronóstico publicado
   del grupo encima** (◆) para ver si cae en el medio de la pluma o en una
   punta; abajo, una tabla por día (mediana y rango, y la fracción de miembros
-  con lluvia ≥ 1 mm). Lo diario es el día argentino: cada ventana de 6 h cuenta
-  para el día de su hora media, y solo los días con sus 4 ventanas.
+  con lluvia ≥ 1 mm). La máxima y la mínima son del día argentino (cada ventana
+  de 6 h cuenta para el día de su hora media); la lluvia, de 9 a 9 hs (como el
+  ECMWF); solo los días con sus 4 ventanas. Franjas: del 10 al 90 % (clara) y
+  del 25 al 75 % (oscura). En las temperaturas, encima, el **GFS determinista**
+  (línea amarilla cortada) y el **WRF** (▲ rosa), del consenso.
   API: `GET /api/cartas/gefs`.
 
 ### Plumas del ensamble del ECMWF (para comparar con el GEFS)
@@ -900,3 +913,60 @@ con todos los miembros, ~4 GB; con su `.index` se piden solo los campos):
   superpuestos (GEFS en naranja/celeste/verde, ECMWF en violeta) con la tabla
   de los dos. Si las plumas se superponen, los dos sistemas coinciden; si se
   separan, la duda es real y vale la pena discutirla.
+
+## Consenso de los modelos
+
+`app/meteo/cartas/consenso.py`, API pública `GET /api/pronostico/consenso`.
+La síntesis que antes se hacía a ojo mirando las plumas: **no baja nada
+nuevo**, se calcula al pedirla con lo que ya guardó la ingesta (la corrida más
+nueva de cada fuente; una de más de 48 h no se usa):
+
+| Fuente | De dónde | Qué aporta |
+|---|---|---|
+| GEFS (31 miembros) | `_gefs/` | percentiles de máx, mín y lluvia; % de miembros con ≥ 1 mm |
+| ECMWF (50 miembros) | `_ecmwf_plumas/` | lo mismo |
+| Probabilidades ECMWF | `_ecmwf/_puntos/` | lluvia > 1, 5, 10, 20, 25, 50 mm; ráfagas > 36, 54, 90 km/h |
+| GFS determinista | `_pronostico/_puntos/` | máx y mín de sus 4 horarios (aproximadas) y lluvia |
+| WRF del SMN | `_wrf/_diarias/` | máx y mín calibradas; lluvia y viento máximos en 20 km |
+
+Todas las lluvias son de **9 a 9 hs** (la fecha del día en que empieza la
+ventana); las temperaturas, del día argentino. Para cada ciudad y día:
+
+- **Percentiles** 10, 25, 50, 75 y 90 de cada ensamble.
+- **Dónde caen el GFS y el WRF**: su percentil en el ensamble (GEFS; si no
+  está, ECMWF) y el desvío robusto z = (x − P50) / (IQR / 1,349) (el IQR/1,349
+  equivale al desvío estándar si la distribución es normal, pero no se deja
+  arrastrar por un miembro loco).
+- **Dispersión** (previsibilidad): el ancho P10–P90 de la temperatura;
+  hasta 3° alta 🟢, hasta 6° media 🟡, más baja 🔴.
+- **Acuerdo GEFS–ECMWF**: diferencia de medianas (coinciden ≤ 1,5°, difieren
+  > 3°) y de probabilidad de lluvia (≤ 20 / > 40 puntos).
+- **Bifurcación**: los miembros partidos en dos grupos (el hueco más grande
+  entre miembros ordenados es ≥ 2° y ≥ 35 % del ancho P10–P90, con al menos 20 %
+  de los miembros de cada lado), o lluvia "sí o no" dividida (35–65 % de los
+  miembros y los que llueven dan 5 mm o más).
+- **Etiquetas** (cada una con una acción sugerida): señal robusta de lluvia
+  (los dos ensambles ≥ 70 %) o de tiempo seco (≤ 15 %); GFS o WRF fuera del
+  ensamble (afuera de P10–P90 por más de 1,5° el GFS —sus extremos salen de 4
+  horarios— o 0,5° el WRF); máximo local sin soporte (WRF ≥ 20 mm en 20 km
+  pero ECMWF < 20 % de más de 20 mm); ensambles en desacuerdo; alta dispersión;
+  posible bifurcación; ráfagas (ECMWF ≥ 40 % de más de 54 km/h o WRF ≥ 60 km/h).
+
+Los umbrales son un punto de partida (`consenso.UMBRALES`); se pueden cambiar
+en `cartas.yaml`:
+
+```yaml
+consenso:
+  umbrales:
+    robusta_lluvia: 70
+    dispersion_alta: 3.0
+```
+
+Se calibran con la verificación (etapa 2: guardar más tiempo el GEFS y medir
+qué etiquetas acertaron).
+
+En la página: Pronóstico → Modelo → primera tarjeta, **«Consenso de los
+modelos»**: una columna por día con el semáforo (borde de color), el chip de
+acuerdo, máx y mín (mediana y rango 10–90 %), probabilidad de lluvia de cada
+ensamble, el entorno del WRF, ráfagas, GFS y WRF con su percentil, y las
+etiquetas. La ciudad es la misma que la de las plumas.

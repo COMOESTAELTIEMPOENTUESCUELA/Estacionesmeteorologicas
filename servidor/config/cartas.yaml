@@ -346,3 +346,12 @@ gefs:
 ecmwf_plumas:
   activo: true
   conservar_dias: 60
+
+# Consenso de los modelos (app/meteo/cartas/consenso.py; docs/06-cartas.md).
+# No baja nada: resume GEFS, ECMWF, GFS y WRF. Los umbrales por omisión están en
+# consenso.UMBRALES; descomentar para cambiar alguno (se aplica sin reiniciar).
+# consenso:
+#   umbrales:
+#     robusta_lluvia: 70      # % de los dos ensambles para "señal robusta de lluvia"
+#     dispersion_alta: 3.0    # ancho P10-P90 (°C) para previsibilidad alta
+#     antiguedad_h: 48        # una corrida más vieja no se usa

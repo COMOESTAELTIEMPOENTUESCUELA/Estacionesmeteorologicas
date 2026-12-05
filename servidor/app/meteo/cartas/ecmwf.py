@@ -55,6 +55,8 @@ PRODUCTOS = {
     "rafagas54": ("10fgg15", "Probabilidad de ráfagas de más de 54 km/h", "viento"),
     "rafagas90": ("10fgg25", "Probabilidad de ráfagas de más de 90 km/h", "viento"),
 }
+# Umbrales que se guardan SOLO como valores por ciudad (para el panel de consenso), sin mapas.
+PUNTOS_EXTRA = {"lluvia5": "tpg5", "lluvia20": "tpg20", "lluvia50": "tpg50", "rafagas36": "10fgg10"}
 ZONAS = [{"id": "bsas", "nombre": "Provincia de Buenos Aires", "region": [-64.6, -55.2, -41.6, -32.6]},
          {"id": "argentina", "nombre": "Argentina", "region": [-76.0, -50.0, -56.0, -20.5]}]
 NIVELES = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
@@ -103,7 +105,8 @@ def bajar(inicio, sesion, region):
         except ValueError:
             continue
         indice.setdefault((x.get("param"), x.get("step")), (int(x["_offset"]), int(x["_length"])))
-    pedidos = sorted((indice[(p, paso)], (prod, paso)) for prod, (p, *_) in PRODUCTOS.items()
+    todos = {**{k: v[0] for k, v in PRODUCTOS.items()}, **PUNTOS_EXTRA}
+    pedidos = sorted((indice[(p, paso)], (prod, paso)) for prod, p in todos.items()
                      for paso, _, _ in ventanas(inicio) if (p, paso) in indice)
     # Los campos seguidos en el archivo, en un solo pedido (menos pedidos HTTP).
     grupos = []
@@ -257,7 +260,7 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
                     (tmp / z["id"] / f"{prod}_d{k}.png").write_bytes(dibujar(c, prod, inicio, desde, hasta, ciudades, z))
                     n += 1
                 latir()
-        puntos = {ciudad: [{prod: valor_en(campos.get((prod, paso)), la, lo) for prod in PRODUCTOS}
+        puntos = {ciudad: [{prod: valor_en(campos.get((prod, paso)), la, lo) for prod in [*PRODUCTOS, *PUNTOS_EXTRA]}
                            for paso, _, _ in vents] for ciudad, (la, lo) in CIUDADES_COORD.items()}
         datos = {"inicio": inicio.isoformat(), "ventanas": [{"desde": d.isoformat(), "hasta": h.isoformat()} for _, d, h in vents],
                  "ciudades": puntos}
