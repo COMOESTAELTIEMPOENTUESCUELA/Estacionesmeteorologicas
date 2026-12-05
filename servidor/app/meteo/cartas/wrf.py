@@ -194,6 +194,8 @@ def _base(titulo, inicio, plazo, region):
     fig = plt.figure(figsize=(ancho, alto + 1.2), dpi=100)
     ax = fig.add_axes([0.03, 0.12, 0.94, 0.80], projection=ccrs.PlateCarree())
     ax.set_extent(region, crs=ccrs.PlateCarree())
+    # Un grado de longitud mide cos(lat) de uno de latitud: sin esto, el mapa sale ensanchado.
+    ax.set_aspect(1 / math.cos(math.radians((s + n) / 2)))
     ax.set_facecolor("#cfe3f1")                              # el mar
     try:
         mapa = json.loads(MAPA_PROVINCIA.read_text(encoding="utf-8"))

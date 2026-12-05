@@ -9949,6 +9949,8 @@ function dibujarGraficoWrf() {
 function marcarPlazoGraficoWrf() {          // resalta en el meteograma el plazo de los mapas
   const g = WRF.grafico; if (!g) return;
   g.data.datasets[2].backgroundColor = g.data.labels.map((_, k) => (k === WRF.i ? "#fde047" : "#38bdf8"));
+  g.data.datasets[0].pointRadius = g.data.labels.map((_, k) => (k === WRF.i ? 6 : 2));
+  g.data.datasets[0].pointBackgroundColor = g.data.labels.map((_, k) => (k === WRF.i ? "#fde047" : "#f97316"));
   g.update("none");
 }
 async function elegirCorridaWrf(clave) {
