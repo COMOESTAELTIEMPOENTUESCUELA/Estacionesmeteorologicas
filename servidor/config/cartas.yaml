@@ -331,3 +331,11 @@ wrf:
 ecmwf:
   activo: true
   conservar_dias: 3
+
+# --- Plumas del ensamble GEFS (NOAA, 31 miembros, 0,5°) en cada ciudad ------
+# Máxima y mínima diarias y lluvia de cada miembro, hasta 7 días. Ver app/meteo/cartas/gefs.py.
+# ~480 MB por corrida (solo 3 mensajes por miembro y plazo); la de 00 UTC está ~02 hs.
+gefs:
+  activo: true
+  corridas_utc: [0, 12]
+  conservar_dias: 60

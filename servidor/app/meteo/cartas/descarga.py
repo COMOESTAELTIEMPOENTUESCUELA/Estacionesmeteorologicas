@@ -176,6 +176,14 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
         except Exception as ex:
             errores.append(f"ensamble ECMWF: {str(ex)[:150]}")
             log.warning("cartas: %s", errores[-1])
+    # Las plumas del ensamble GEFS (unos minutos de descarga, casi nada de cálculo).
+    if (cfg.get("gefs") or {}).get("activo"):
+        from . import gefs
+        try:
+            gefs.correr(cfg["gefs"], raiz, sesion, latir=latir)
+        except Exception as ex:
+            errores.append(f"ensamble GEFS: {str(ex)[:150]}")
+            log.warning("cartas: %s", errores[-1])
     if errores:
         # Lo demás ya se bajó; esto deja la falla a la vista en "Estado de la red".
         raise RuntimeError(f"{nuevas} cartas nuevas, pero: " + "; ".join(errores))

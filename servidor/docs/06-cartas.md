@@ -852,3 +852,27 @@ sección `ecmwf:` de `cartas.yaml`.
 - El archivo trae también la media y la dispersión del ensamble (presión,
   alturas, temperatura y viento) y anomalías de temperatura en 850 hPa: no se
   usan todavía.
+
+## Plumas del ensamble GEFS
+
+El ensamble del GFS de NOAA (31 miembros: el control `gec00` y `gep01`…`gep30`,
+0,5°), en el mismo repositorio público que el GFS (`noaa-gefs-pds`). Lo baja la
+ingesta (tarea cartas, después del ECMWF) con `app/meteo/cartas/gefs.py`; se
+configura en la sección `gefs:` de `cartas.yaml`.
+
+- Corridas de **00 y 12 UTC** (completas ~05 y ~17 UTC: la de 00 a las 02 hs).
+- De cada miembro y plazo (+6 a +168 h, cada 6 h) solo **TMAX, TMIN y APCP**,
+  que en esos archivos son lo de las **6 horas anteriores**: ~0,55 MB por
+  mensaje-trío, ~480 MB por corrida, con 4 descargas a la vez (~1,5 a 3 min).
+  Cada mensaje es de todo el planeta; se decodifica recortado a la provincia y
+  se toma el punto de grilla más cercano a cada ciudad.
+- Se guarda `ARCHIVO_DIR/cartas/_gefs/<AAAAMMDDHH>.json` (~75 kB, 60 días): las
+  ventanas de 6 h de cada miembro en cada ciudad.
+- En la página: Pronóstico → Modelo → tarjeta **«Plumas del ensamble GEFS»**: la
+  máxima y la mínima diarias y la lluvia acumulada de cada miembro (líneas
+  finas), la mediana y la franja del 10 al 90 %, con el **pronóstico publicado
+  del grupo encima** (◆) para ver si cae en el medio de la pluma o en una
+  punta; abajo, una tabla por día (mediana y rango, y la fracción de miembros
+  con lluvia ≥ 1 mm). Lo diario es el día argentino: cada ventana de 6 h cuenta
+  para el día de su hora media, y solo los días con sus 4 ventanas.
+  API: `GET /api/cartas/gefs`.

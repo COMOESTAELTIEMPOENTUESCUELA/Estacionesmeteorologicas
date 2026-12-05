@@ -904,6 +904,15 @@ def pronostico_provincia_publico():
     return datos_provincia()
 
 
+@app.get("/api/cartas/gefs")
+def cartas_gefs():
+    """Las plumas del ensamble GEFS: las corridas guardadas (la más nueva primero)
+    con la dirección de su JSON (31 miembros x ciudades x ventanas de 6 h)."""
+    from ..cartas import gefs
+    return {"corridas": [{"clave": k, "inicio": datetime.strptime(k, "%Y%m%d%H").replace(tzinfo=timezone.utc).isoformat(),
+                          "url": f"/cartas-img/{gefs.CARPETA}/{k}.json"} for k, _ in gefs.corridas(ARCHIVO_DIR)[:8]]}
+
+
 @app.get("/api/cartas/ecmwf")
 def cartas_ecmwf():
     """Las probabilidades del ensamble del ECMWF: las corridas guardadas (la más
