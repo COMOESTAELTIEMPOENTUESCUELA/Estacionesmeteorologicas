@@ -761,6 +761,13 @@ la hizo); "Borrar calibración" la saca. También se puede fijar a mano con
 
 ## WRF del SMN (4 km)
 
+> **Sección experimental.** En la página, el WRF, las plumas de los ensambles,
+> las probabilidades del ECMWF y el consenso están dentro del desplegable
+> **«🧪 Análisis de ensambles y WRF · EXPERIMENTAL»** (Pronóstico → Modelo,
+> debajo de las cartas y el meteograma del GFS), cerrado al entrar. Recién al
+> abrirlo se piden sus datos y se dibujan los gráficos. Cuando se revise, se
+> saca la etiqueta (y, si se quiere, se deja abierto).
+
 El Servicio Meteorológico Nacional publica su WRF determinístico como datos
 abiertos en Amazon (`smn-ar-wrf`, como el GFS de NOAA): corridas de 00, 06,
 12 y 18 UTC, completas ~2,5 h después de empezar, de +0 a +72 h, en una

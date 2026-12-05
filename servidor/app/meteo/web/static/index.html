@@ -301,6 +301,17 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
 .pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
 .pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+/* Sección experimental: ensambles y WRF (desplegable) */
+.exp-ens { margin: 14px 0; border: 2px dashed #a855f7; border-radius: 12px; background: rgba(168,85,247,.06); }
+.exp-ens > summary { cursor: pointer; list-style: none; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.exp-ens > summary::-webkit-details-marker { display: none; }
+.exp-ens > summary::before { content: "▸"; font-size: 16px; transition: transform .15s; }
+.exp-ens[open] > summary::before { transform: rotate(90deg); }
+.exp-titulo { font-weight: 700; font-size: 16px; }
+.exp-etq { background: #a855f7; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 99px; }
+.exp-sub { flex-basis: 100%; font-size: 12.5px; opacity: .75; }
+.exp-aviso { margin: 0 16px 10px; font-size: 13px; opacity: .85; }
+.exp-ens > .tarjeta { margin-left: 8px; margin-right: 8px; }
 /* Consenso de los modelos */
 #ccons { color: var(--ins-tinta); }
 #ccons .tenue, #ccons .ayuda { color: var(--ins-tenue); }
@@ -2838,19 +2849,6 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <span class="etq">Pronóstico</span>
       <div><p>Cartas del GFS de la última corrida, de +0 a +192 h (modelo: sirve como guía).</p></div>
     </div>
-    <!-- Consenso de los modelos: la síntesis por día (cartas/consenso.py), lo primero que se mira -->
-    <div class="tarjeta" id="ccons" data-cvista="pron">
-      <div class="filtros">
-        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Consenso de los modelos <span class="tenue" id="cons-sub" style="font-size:13px;font-weight:400"></span></h2>
-        <label class="en-linea">Ciudad <select id="cons-ciudad"></select></label>
-      </div>
-      <div class="cons-dias" id="cons-dias"><p class="tenue">Cargando…</p></div>
-      <p class="ayuda" id="cons-ayuda">Un resumen de los dos ensambles (GEFS de NOAA, 31 miembros; ECMWF europeo, 50), el GFS determinista y el WRF del SMN.
-        <b>Semáforo</b>: qué tan juntos están los miembros en la temperatura (ancho del 10 al 90 %: 🟢 hasta 3°, 🟡 hasta 6°, 🔴 más).
-        <b>Temperaturas</b>: la mediana de los dos ensambles y, chico, el rango del 10 al 90 %. <b>Lluvia</b>: % de miembros con 1 mm o más,
-        de 9 a 9 hs (como el pluviómetro). <b>GFS / WRF</b>: su valor y en qué percentil del ensamble cae (p50 = en el medio; p5 o p95 = en una punta).
-        Las etiquetas son sugerencias automáticas con umbrales a calibrar: la decisión es de quien pronostica.</p>
-    </div>
     <div class="tarjeta" id="cpr" data-cvista="pron" hidden tabindex="-1">
       <div class="filtros">
         <h2 style="margin:0; font-size:18px; flex:1 1 280px">Pronóstico GFS <span class="tenue" style="font-weight:400">(con el formato de las cartas de Bentley)</span></h2>
@@ -2928,6 +2926,24 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <p class="ayuda" id="cpm-nota"></p>
       <div id="cpm-paneles"></div>
     </div>
+    <!-- EXPERIMENTAL: ensambles y WRF, cerrado hasta que se abra (y recién ahí se carga) -->
+    <details class="exp-ens" id="exp-ens" data-cvista="pron">
+      <summary><span class="exp-titulo">🧪 Análisis de ensambles y WRF</span> <span class="exp-etq">EXPERIMENTAL</span>
+        <span class="exp-sub">consenso de los modelos · WRF del SMN · plumas GEFS y ECMWF · probabilidades del ECMWF — en revisión</span></summary>
+      <p class="exp-aviso">⚠️ Sección en prueba: los cálculos y las etiquetas todavía no fueron revisados. Usalo como apoyo, no como fuente principal.</p>
+    <!-- Consenso de los modelos: la síntesis por día (cartas/consenso.py), lo primero que se mira -->
+    <div class="tarjeta" id="ccons" data-cvista="pron">
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Consenso de los modelos <span class="tenue" id="cons-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Ciudad <select id="cons-ciudad"></select></label>
+      </div>
+      <div class="cons-dias" id="cons-dias"><p class="tenue">Cargando…</p></div>
+      <p class="ayuda" id="cons-ayuda">Un resumen de los dos ensambles (GEFS de NOAA, 31 miembros; ECMWF europeo, 50), el GFS determinista y el WRF del SMN.
+        <b>Semáforo</b>: qué tan juntos están los miembros en la temperatura (ancho del 10 al 90 %: 🟢 hasta 3°, 🟡 hasta 6°, 🔴 más).
+        <b>Temperaturas</b>: la mediana de los dos ensambles y, chico, el rango del 10 al 90 %. <b>Lluvia</b>: % de miembros con 1 mm o más,
+        de 9 a 9 hs (como el pluviómetro). <b>GFS / WRF</b>: su valor y en qué percentil del ensamble cae (p50 = en el medio; p5 o p95 = en una punta).
+        Las etiquetas son sugerencias automáticas con umbrales a calibrar: la decisión es de quien pronostica.</p>
+    </div>
     <!-- WRF del SMN (4 km): cartas cada 3 h de la provincia y meteograma por ciudad -->
     <div class="tarjeta" id="cwrf" data-cvista="pron">
       <div class="filtros">
@@ -2994,6 +3010,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <p class="ayuda">De los 51 miembros del ensamble del centro europeo (ECMWF, 0,25°): qué fracción da más de cierta lluvia o ráfaga en 24 h,
         de 9 a 9 hs (el día pluviométrico, como los pluviómetros). 50 % = la mitad de los miembros. Fuente: ECMWF, datos abiertos (CC BY 4.0).</p>
     </div>
+    </details>
     <div class="cartas-seccion diag" id="sec-diag" data-cvista="diag">
       <span class="etq">Análisis</span>
       <div><p>Análisis de cada hora (cartas archivadas, satélite, observaciones), el meteograma y el corte tiempo-altura de la fecha elegida.</p></div>
@@ -6179,7 +6196,7 @@ function verSeccionCartas(v) {
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
   if (v === "portada" && typeof cargarProv === "function") cargarProv();
-  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarConsenso(); cargarWrf(); cargarEns(); cargarGefs(); }
+  // La sección experimental (ensambles y WRF) se carga recién al abrirla: ver #exp-ens.
 }
 // La última hora que tiene carta de análisis del GFS (las propias, gfs_ana_*,
 // o las de antes, gfs_*; no las de pronóstico gfs_pro_*). Diagnóstico abre ahí:
@@ -10460,6 +10477,11 @@ $("#wrf-play").addEventListener("click", () => {
 });
 $("#wrf-mapas").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) f.classList.toggle("grande"); });
 let wrfCargado = false;
+// La sección experimental se carga la primera vez que se abre (cerrada no pide nada ni dibuja gráficos).
+$("#exp-ens").addEventListener("toggle", (e) => {
+  if (!e.target.open || wrfCargado) return;
+  wrfCargado = true; cargarConsenso(); cargarWrf(); cargarEns(); cargarGefs();
+});
 
 // ----- El pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----
 // Se ve en dos lugares con el mismo dibujo: la PORTADA de Pronóstico (en la página) y el
