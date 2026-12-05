@@ -283,6 +283,9 @@ td.nw { white-space: nowrap; }
 .pc-cab h3 { margin: 0; font-size: 25px; font-weight: 900; letter-spacing: -.5px; text-transform: uppercase; }
 .pc-cab span { font-size: 13px; opacity: .8; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.prov-abierta #tour-invita { display: none !important; }      /* que la invitación al recorrido no tape el mapa */
+.pc-ens { font-size: 11.5px; font-weight: 700; color: #7dd3fc; white-space: nowrap; }
+.pc-ens-fila { padding: 0 14px 4px; text-align: right; }
+.pc.det .pc-ens { font-size: 12.5px; }
 .pc-wrf { font-size: 11.5px; font-weight: 700; color: #c4b5fd; white-space: nowrap; margin-top: 2px; }
 .pc.det .pc-dt .pc-wrf { font-size: 13px; margin: 0; }
 .pc.det .pc-dt > span { white-space: nowrap; }
@@ -298,6 +301,20 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
 .pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
 .pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+/* Ensamble del ECMWF */
+#cens { color: var(--ins-tinta); }
+#cens .tenue, #cens .ayuda { color: var(--ins-tenue); }
+.ens-botones { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
+.ens-botones .boton[aria-pressed="true"] { background: var(--ins-amarillo, #f5b301); color: #111; border-color: transparent; }
+.ens-cuerpo { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr); gap: 12px; margin-top: 10px; align-items: start; }
+.ens-cuerpo figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; }
+.ens-cuerpo img { width: 100%; display: block; }
+.ens-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ens-tabla th, .ens-tabla td { padding: 5px 6px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.08); }
+.ens-tabla th { font-weight: 600; color: var(--ins-tenue); font-size: 12px; }
+.ens-tabla td:first-child, .ens-tabla th:first-child { text-align: left; }
+.ens-tabla td.pct { font-weight: 700; border-radius: 4px; }
+@media (max-width: 900px) { .ens-cuerpo { grid-template-columns: 1fr; } }
 /* WRF del SMN */
 #cwrf { color: var(--ins-tinta); }
 #cwrf .tenue, #cwrf .ayuda { color: var(--ins-tenue); }
@@ -2894,6 +2911,19 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <p class="ayuda" id="wrf-nota">El WRF que corre el Servicio Meteorológico Nacional (4 km), de sus datos abiertos:
         lluvia de las 3 horas anteriores, temperatura a 2 m y viento a 10 m (calibrados por el SMN), cada 3 h hasta +72 h.
         Comparalo con el GFS (arriba): el WRF ve el detalle (brisa del río, frentes de tormenta), el GFS la escala grande.</p>
+    </div>
+    <!-- Ensamble del ECMWF (51 miembros): probabilidades ya calculadas por el ECMWF -->
+    <div class="tarjeta" id="cens" data-cvista="pron">
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Ensamble del ECMWF · probabilidades <span class="tenue" id="ens-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Zona <select id="ens-zona"></select></label>
+        <label class="en-linea">Corrida <select id="ens-corrida"></select></label>
+      </div>
+      <div class="ens-botones" id="ens-productos"></div>
+      <div class="ens-botones" id="ens-dias"></div>
+      <div class="ens-cuerpo"><figure><img id="ens-img" alt="Probabilidad según el ensamble del ECMWF"></figure><div id="ens-tabla"></div></div>
+      <p class="ayuda">De los 51 miembros del ensamble del centro europeo (ECMWF, 0,25°): qué fracción da más de cierta lluvia o ráfaga en 24 h,
+        de 9 a 9 hs (el día pluviométrico, como los pluviómetros). 50 % = la mitad de los miembros. Fuente: ECMWF, datos abiertos (CC BY 4.0).</p>
     </div>
     <div class="cartas-seccion diag" id="sec-diag" data-cvista="diag">
       <span class="etq">Análisis</span>
@@ -6077,7 +6107,7 @@ function verSeccionCartas(v) {
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
   if (v === "portada" && typeof cargarProv === "function") cargarProv();
-  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarWrf(); }
+  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarWrf(); cargarEns(); }
 }
 // La última hora que tiene carta de análisis del GFS (las propias, gfs_ana_*,
 // o las de antes, gfs_*; no las de pronóstico gfs_pro_*). Diagnóstico abre ahí:
@@ -9939,6 +9969,55 @@ document.addEventListener("keydown", (e) => {
 });
 $("#rs-presentar").addEventListener("click", () => presentar(red.reunion.filter((n) => n.estado === "discusion"), 0));
 
+// ----- Ensamble del ECMWF: probabilidades de lluvia y ráfagas (mapas y tabla por ciudad) -----
+// Datos: /api/cartas/ecmwf (lo arma la ingesta: app/meteo/cartas/ecmwf.py).
+const ENS = { corridas: [], c: null, puntos: null, zona: "bsas", prod: "lluvia1", dia: 0 };
+try { Object.assign(ENS, JSON.parse(localStorage.getItem("ens-vista") || "{}"), { corridas: [], c: null, puntos: null }); } catch (_) {}
+const ENS_PROD = { lluvia1: "Lluvia > 1 mm", lluvia10: "> 10 mm", lluvia25: "> 25 mm", rafagas54: "Ráfagas > 54 km/h", rafagas90: "> 90 km/h" };
+const ENS_COLOR = { lluvia: ["#e0f3db", "#bfe6bf", "#8fd3a3", "#5bbf9a", "#2fa6a8", "#1f87b8", "#2266b5", "#2f43a0", "#3b2b8a", "#2a1660"],
+                    viento: ["#fff3c4", "#ffe08a", "#ffc65c", "#ffa63d", "#ff8330", "#f25c2a", "#d93a2b", "#b51f2e", "#8c1233", "#5e0a2e"] };
+function colorEns(prod, v) {
+  if (v == null || v < 5) return "";
+  const p = ENS_COLOR[prod.startsWith("lluvia") ? "lluvia" : "viento"], k = Math.min(9, Math.floor(v / 10));
+  return `background:${p[k]};color:${k >= 5 ? "#fff" : "#111"}`;
+}
+const etiquetaVentanaEns = (v) => { const d = new Date(v.desde); return `${fmtSemanaAR.format(d).slice(0, 3)} ${fmtDia.format(d)}`; };
+function pintarEns() {
+  const c = ENS.c; if (!c) return;
+  if (!c.zonas.some((z) => z.id === ENS.zona)) ENS.zona = c.zonas[0].id;
+  if (ENS.dia >= c.ventanas.length) ENS.dia = 0;
+  try { localStorage.setItem("ens-vista", JSON.stringify({ zona: ENS.zona, prod: ENS.prod, dia: ENS.dia })); } catch (_) {}
+  $("#ens-zona").innerHTML = c.zonas.map((z) => `<option value="${esc(z.id)}"${z.id === ENS.zona ? " selected" : ""}>${esc(z.nombre)}</option>`).join("");
+  $("#ens-productos").innerHTML = Object.entries(ENS_PROD).map(([k, t]) => `<button type="button" class="boton chico" data-ens-prod="${k}" aria-pressed="${k === ENS.prod}">${esc(t)}</button>`).join("");
+  $("#ens-dias").innerHTML = c.ventanas.map((v, k) => `<button type="button" class="boton chico" data-ens-dia="${k}" aria-pressed="${k === ENS.dia}"
+    title="De ${esc(etiquetaVentanaEns(v))} 9 hs a las 9 hs del día siguiente">${esc(etiquetaVentanaEns(v))}</button>`).join("");
+  $("#ens-img").src = c.plantilla.replace("{zona}", ENS.zona).replace("{producto}", ENS.prod).replace("{dia}", ENS.dia);
+  // La tabla: las ciudades del grupo, todos los días, el producto elegido (el día del mapa, resaltado).
+  const ciudades = ENS.puntos?.ciudades || {}, orden = ["La Plata", "Junín", "Bolívar", "Tandil", "Mar del Plata", "Bahía Blanca"];
+  const filas = orden.filter((n) => ciudades[n]).map((n) => `<tr><td>${esc(n)}</td>${ciudades[n].map((v, k) => {
+    const x = v?.[ENS.prod];
+    return `<td class="pct" style="${colorEns(ENS.prod, x)}${k === ENS.dia ? ";outline:2px solid #f5b301" : ""}">${x == null ? "—" : x + "%"}</td>`;
+  }).join("")}</tr>`).join("");
+  $("#ens-tabla").innerHTML = `<table class="ens-tabla"><tr><th>${esc(ENS_PROD[ENS.prod])}</th>${c.ventanas.map((v) => `<th>${esc(etiquetaVentanaEns(v))}</th>`).join("")}</tr>${filas}</table>`;
+}
+async function elegirCorridaEns(clave) {
+  ENS.c = ENS.corridas.find((x) => x.clave === clave) || ENS.corridas[0];
+  try { ENS.puntos = await fetch(ENS.c.puntos).then((r) => r.json()); } catch (_) { ENS.puntos = null; }
+  pintarEns();
+}
+async function cargarEns() {
+  try { ENS.corridas = (await api("/api/cartas/ecmwf")).corridas; } catch (_) { ENS.corridas = []; }
+  if (!ENS.corridas.length) { $("#ens-tabla").innerHTML = '<p class="tenue">Todavía no hay corridas del ensamble: aparecen con la próxima vuelta de la ingesta (la de 00 UTC sale a las 05 hs).</p>'; return; }
+  $("#ens-corrida").innerHTML = ENS.corridas.map((c) => `<option value="${esc(c.clave)}">${esc(fmtCorrida(new Date(c.inicio)))}</option>`).join("");
+  $("#ens-sub").textContent = "· 51 miembros, 7 días";
+  await elegirCorridaEns(ENS.corridas[0].clave);
+}
+$("#ens-corrida").addEventListener("change", (e) => elegirCorridaEns(e.target.value));
+$("#ens-zona").addEventListener("change", (e) => { ENS.zona = e.target.value; pintarEns(); });
+$("#ens-productos").addEventListener("click", (e) => { const b = e.target.closest("[data-ens-prod]"); if (b) { ENS.prod = b.dataset.ensProd; pintarEns(); } });
+$("#ens-dias").addEventListener("click", (e) => { const b = e.target.closest("[data-ens-dia]"); if (b) { ENS.dia = +b.dataset.ensDia; pintarEns(); } });
+$("#ens-tabla").addEventListener("click", (e) => { const td = e.target.closest("td.pct"); if (td) { ENS.dia = td.cellIndex - 1; pintarEns(); } });
+
 // ----- WRF del SMN (4 km): las cartas de la provincia cada 3 h y el meteograma por ciudad -----
 // Datos: /api/cartas/wrf (lo dibuja la ingesta: app/meteo/cartas/wrf.py).
 const WRF = { corridas: [], c: null, i: 0, puntos: null, reloj: null, grafico: null, zona: "bsas" };
@@ -10159,6 +10238,15 @@ function wrfProv(c, fecha, largo = false) {
   const g = (v) => (v == null ? "—" : Math.round(v) + "°");
   return `<span class="pc-wrf" title="WRF del SMN (4 km), máxima y mínima calibradas, corrida ${esc(w.corrida || "")}">WRF ${largo ? "máx " : ""}${g(w.tmax)}${largo ? " mín " : "/"}${g(w.tmin)}</span>`;
 }
+// La probabilidad del ensamble del ECMWF para esa fecha (ventana de 9 a 9 hs que empieza ese día).
+function ensProv(c, fecha, largo = false) {
+  const e = c?.ecmwf?.[fecha]; if (!e || e.lluvia1 == null) return "";
+  const t = `Ensamble del ECMWF (51 miembros), de ${fecha.slice(8, 10)}/${fecha.slice(5, 7)} 9 hs a las 9 hs del día siguiente: ` +
+    `${e.lluvia1} % de más de 1 mm, ${e.lluvia10} % de más de 10 mm, ${e.rafagas54} % de ráfagas de más de 54 km/h`;
+  return largo
+    ? `<span class="pc-ens" title="${esc(t)}">ECMWF 💧${e.lluvia1}%${e.lluvia10 >= 10 ? ` · >10 mm ${e.lluvia10}%` : ""}${e.rafagas54 >= 10 ? ` · 💨 ${e.rafagas54}%` : ""}</span>`
+    : `<span class="pc-ens" title="${esc(t)}">💧 ${e.lluvia1}%</span>`;
+}
 function filaResumenProv(d, fecha, c) {
   if (!d) return `<div class="pc-dia pc-falta">Sin pronóstico para el ${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</div>`;
   const [mx, mn] = tempsProv(d), tramos = d.tramos.length ? d.tramos : [{}];
@@ -10166,7 +10254,7 @@ function filaResumenProv(d, fecha, c) {
       <b>${hayProv(q.temperature) ? esc(q.temperature) + "°" : ""}</b>${q.probability_of_precipitation ? `<em>💧 ${esc(q.probability_of_precipitation)}</em>` : ""}</div>`).join("");
   const desc = tramos.length <= 2 && d.descripcion ? `<div class="pc-desc">${esc(d.descripcion)}</div>` : "";
   return `<div class="pc-dia"><div class="pc-izq"><small>${esc(nombreDiaProv(fecha))} ${esc(fechaCortaProv(fecha))}</small>
-      <span class="pc-mx">${gradoProv(mx)}</span><span class="pc-mn">${gradoProv(mn)}</span>${wrfProv(c, fecha)}</div>
+      <span class="pc-mx">${gradoProv(mx)}</span><span class="pc-mn">${gradoProv(mn)}</span>${wrfProv(c, fecha)}${ensProv(c, fecha)}</div>
     <div class="pc-tramos" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))${desc ? " minmax(0,1.6fr)" : ""}">${t}${desc}</div></div>`;
 }
 // Detalle: un solo día con TODO lo que se pronostica (urbana y suburbana, cielo, probabilidad,
@@ -10185,7 +10273,7 @@ function detalleProv(d, fecha, c) {
       ${q.probability_of_precipitation ? `<em>💧 ${esc(q.probability_of_precipitation)}</em>` : ""}
       ${vto ? `<span class="vto">💨 ${esc(vto)}</span>` : ""}${q.wind_gusts ? `<u>Ráf. ${esc(conKmhProv(q.wind_gusts))}</u>` : ""}</div>`;
   }).join("");
-  return `${temps}<div class="pc-tramos-det" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))">${t}</div>
+  return `${temps}${ensProv(c, fecha, true) ? `<div class="pc-ens-fila">${ensProv(c, fecha, true)}</div>` : ""}<div class="pc-tramos-det" style="grid-template-columns:repeat(${tramos.length},minmax(0,1fr))">${t}</div>
     ${d.descripcion ? `<div class="pc-desc larga">${esc(d.descripcion)}</div>` : ""}`;
 }
 function tarjetaProv(c, lugar, masNueva) {

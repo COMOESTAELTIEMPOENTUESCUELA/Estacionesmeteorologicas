@@ -904,6 +904,18 @@ def pronostico_provincia_publico():
     return datos_provincia()
 
 
+@app.get("/api/cartas/ecmwf")
+def cartas_ecmwf():
+    """Las probabilidades del ensamble del ECMWF: las corridas guardadas (la más
+    nueva primero), con la dirección de sus mapas y de los valores por ciudad."""
+    from ..cartas import ecmwf
+    salida = []
+    for c in ecmwf.corridas(ARCHIVO_DIR):
+        base = f"/cartas-img/{ecmwf.CARPETA}/{c['clave']}/"
+        salida.append({**c, "plantilla": base + "{zona}/{producto}_d{dia}.png", "puntos": base + "puntos.json"})
+    return {"corridas": salida}
+
+
 @app.get("/api/cartas/wrf")
 def cartas_wrf():
     """El pronóstico del WRF del SMN (4 km) dibujado en el servidor: las

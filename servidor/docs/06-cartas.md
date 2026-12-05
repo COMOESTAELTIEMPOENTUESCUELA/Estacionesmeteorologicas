@@ -823,3 +823,32 @@ grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
     publicar (la corrida de 3 h antes, redondeada, o las anteriores):
     🎯 en cada temperatura en la que quien pronosticó estuvo más cerca que el
     WRF (como 🏆 con el GFS) y «le ganó al WRF en X de Y».
+
+## Ensamble del ECMWF (probabilidades)
+
+Los datos abiertos del centro europeo (ECMWF, licencia CC BY 4.0: se cita en
+cada mapa) traen, además de los 51 miembros de su ensamble a 0,25°, productos
+YA CALCULADOS con todos ellos (archivo `...-240h-enfo-ep.grib2`, con su índice
+`.index`, en `ecmwf-forecasts` de Amazon). Lo baja la ingesta (tarea cartas,
+después del WRF) y lo dibuja `app/meteo/cartas/ecmwf.py`; se configura en la
+sección `ecmwf:` de `cartas.yaml`.
+
+- Solo las corridas de **00 y 12 UTC**, que salen ~8 h después (la de 00 UTC a
+  las 05 hs de la Argentina: llega para el pronóstico de la mañana).
+- Se usan la **probabilidad de lluvia de más de 1, 10 y 25 mm** (`tpg1`,
+  `tpg10`, `tpg25`) y de **ráfagas de más de 15 y 25 m/s** (54 y 90 km/h:
+  `10fgg15`, `10fgg25`) en 24 h, en las ventanas de **12 a 12 UTC = de 9 a 9 hs**
+  (el día pluviométrico, como los pluviómetros del SMN), 7 días. Con el índice
+  se piden solo esos campos: ~15 MB de un archivo de ~1,5 GB.
+- Se guarda en `ARCHIVO_DIR/cartas/_ecmwf/<AAAAMMDDHH>/<zona>/<producto>_d<k>.png`
+  (zonas: la provincia y la Argentina; ~9 MB por corrida, 3 días) y los valores
+  por ciudad en `puntos.json` y en `_ecmwf/_puntos/<corrida>.json` (400 días,
+  para verificar).
+- En la página: Pronóstico → Modelo → tarjeta **«Ensamble del ECMWF»** (zona,
+  producto, día, el mapa y una tabla ciudades x días). En la **portada**,
+  «💧 55%» en cada día de cada ciudad (más de 1 mm, la ventana de 9 a 9 hs que
+  empieza ese día); en «todo de un día», también más de 10 mm y ráfagas cuando
+  pasan del 10 %. API: `GET /api/cartas/ecmwf`.
+- El archivo trae también la media y la dispersión del ensamble (presión,
+  alturas, temperatura y viento) y anomalías de temperatura en 850 hPa: no se
+  usan todavía.

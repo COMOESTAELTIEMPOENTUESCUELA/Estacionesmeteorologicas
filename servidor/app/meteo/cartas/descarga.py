@@ -168,6 +168,14 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
         except Exception as ex:
             errores.append(f"WRF del SMN: {str(ex)[:150]}")
             log.warning("cartas: %s", errores[-1])
+    # Las probabilidades del ensamble del ECMWF (unos pocos MB y un minuto de dibujo).
+    if (cfg.get("ecmwf") or {}).get("activo"):
+        from . import ecmwf
+        try:
+            ecmwf.correr(cfg["ecmwf"], raiz, sesion, latir=latir)
+        except Exception as ex:
+            errores.append(f"ensamble ECMWF: {str(ex)[:150]}")
+            log.warning("cartas: %s", errores[-1])
     if errores:
         # Lo demás ya se bajó; esto deja la falla a la vista en "Estado de la red".
         raise RuntimeError(f"{nuevas} cartas nuevas, pero: " + "; ".join(errores))

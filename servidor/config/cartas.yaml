@@ -322,3 +322,12 @@ wrf:
   # se arma si en las primeras `horas` llueve al menos `umbral_mm_h` en algún punto, con
   # las horas que llegan a `minimo_mm_h` (y una antes y una después). ~10 MB por hora animada.
   animacion: {zona: bsas, horas: 24, umbral_mm_h: 10, minimo_mm_h: 2}
+
+# --- Ensamble del ECMWF (51 miembros, 0,25°): probabilidades ya calculadas ----
+# Datos abiertos del ECMWF (CC BY 4.0: se cita en cada mapa). Ver app/meteo/cartas/ecmwf.py.
+# Probabilidad de lluvia de más de 1, 10 y 25 mm y de ráfagas de más de 54 y 90 km/h,
+# en las ventanas de 9 a 9 hs (día pluviométrico), 7 días. ~15 MB por corrida (00 y 12 UTC,
+# salen ~8 h después). Para apagarlo: activo: false.
+ecmwf:
+  activo: true
+  conservar_dias: 3

@@ -1077,8 +1077,18 @@ def datos_provincia():
                 for k in ("tmin", "tmax"):                  # el más nuevo manda; si no la trae, la de una anterior
                     if x.get(k) is None and v.get(k) is not None:
                         x[k] = v[k]
+    # El ensamble del ECMWF: la probabilidad de la ventana de 9 a 9 hs que empieza ese día (corrida más nueva).
+    from ..cartas import ecmwf
+    ens = {}
+    for f in sorted((ecmwf.carpeta(ARCHIVO_DIR) / "_puntos").glob("[0-9]" * 10 + ".json"), reverse=True)[:4]:
+        d = ecmwf.leer_puntos(ARCHIVO_DIR, f.stem) or {}
+        fechas = [(datetime.fromisoformat(v["desde"]) - timedelta(hours=3)).date().isoformat() for v in d.get("ventanas", [])]
+        for ciudad, valores in (d.get("ciudades") or {}).items():
+            for fecha, v in zip(fechas, valores):
+                ens.setdefault(ciudad, {}).setdefault(fecha, {**v, "corrida": f.stem})
     for c in salida:
         c["wrf"] = por_ciudad.get(c["ciudad"], {})
+        c["ecmwf"] = ens.get(c["ciudad"], {})
     return {"hoy": hoy, "ciudades": salida}
 
 
