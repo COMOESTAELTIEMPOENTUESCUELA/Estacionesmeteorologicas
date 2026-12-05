@@ -295,6 +295,18 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 .pc-t i { font-style: normal; opacity: .8; text-transform: capitalize; }
 .pc-t b { font-size: 15px; } .pc-t em { font-style: normal; color: #9fd0ff; font-size: 11.5px; white-space: nowrap; }
 .pc-viento { background: #d9e9f2; color: #003f6b; font-weight: 800; font-size: 13.5px; padding: 5px 12px; display: flex; justify-content: space-around; gap: 10px; white-space: nowrap; overflow: hidden; }
+/* WRF del SMN */
+#cwrf { color: var(--ins-tinta); }
+#cwrf .tenue, #cwrf .ayuda { color: var(--ins-tenue); }
+.wrf-plazo { display: flex; gap: 10px; align-items: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.wrf-plazo input { flex: 1; accent-color: var(--ins-amarillo, #f5b301); }
+.wrf-plazo span { min-width: 230px; text-align: right; font-size: 14px; }
+.wrf-mapas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wrf-mapas figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; }
+.wrf-mapas img { width: 100%; display: block; cursor: zoom-in; }
+.wrf-mapas figure.grande { grid-column: 1 / -1; }
+.wrf-meteo { height: 240px; margin-top: 12px; position: relative; }
+@media (max-width: 760px) { .wrf-mapas { grid-template-columns: 1fr; } .wrf-plazo span { min-width: 0; font-size: 12.5px; } }
 .prov-modos { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .prov-barra.prov-modos { padding-top: 0; }
 .prov-et { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; opacity: .75; margin-left: 6px; }
@@ -2841,6 +2853,21 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       </div>
       <p class="ayuda" id="cpm-nota"></p>
       <div id="cpm-paneles"></div>
+    </div>
+    <!-- WRF del SMN (4 km): cartas cada 3 h de la provincia y meteograma por ciudad -->
+    <div class="tarjeta" id="cwrf" data-cvista="pron">
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">WRF del SMN · 4 km <span class="tenue" id="wrf-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Corrida <select id="wrf-corrida"></select></label>
+        <label class="en-linea">Ciudad <select id="wrf-ciudad"></select></label>
+      </div>
+      <div class="wrf-plazo"><button class="boton" id="wrf-play" title="Animar los plazos">▶</button>
+        <input type="range" id="wrf-rango" min="0" max="24" value="0" aria-label="Plazo del WRF"><span id="wrf-plazo-txt"></span></div>
+      <div class="wrf-mapas" id="wrf-mapas"><p class="tenue">Cargando…</p></div>
+      <div class="wrf-meteo"><canvas id="wrf-grafico" aria-label="Meteograma del WRF en la ciudad elegida"></canvas></div>
+      <p class="ayuda" id="wrf-nota">El WRF que corre el Servicio Meteorológico Nacional (4 km), de sus datos abiertos:
+        lluvia de las 3 horas anteriores, temperatura a 2 m y viento a 10 m (calibrados por el SMN), cada 3 h hasta +72 h.
+        Comparalo con el GFS (arriba): el WRF ve el detalle (brisa del río, frentes de tormenta), el GFS la escala grande.</p>
     </div>
     <div class="cartas-seccion diag" id="sec-diag" data-cvista="diag">
       <span class="etq">Análisis</span>
@@ -6024,6 +6051,7 @@ function verSeccionCartas(v) {
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
   if (v === "portada" && typeof cargarProv === "function") cargarProv();
+  if (v === "pron" && typeof cargarWrf === "function" && !wrfCargado) { wrfCargado = true; cargarWrf(); }
 }
 // La última hora que tiene carta de análisis del GFS (las propias, gfs_ana_*,
 // o las de antes, gfs_*; no las de pronóstico gfs_pro_*). Diagnóstico abre ahí:
@@ -9876,6 +9904,85 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") salirZen();
 });
 $("#rs-presentar").addEventListener("click", () => presentar(red.reunion.filter((n) => n.estado === "discusion"), 0));
+
+// ----- WRF del SMN (4 km): las cartas de la provincia cada 3 h y el meteograma por ciudad -----
+// Datos: /api/cartas/wrf (lo dibuja la ingesta: app/meteo/cartas/wrf.py).
+const WRF = { corridas: [], c: null, i: 0, puntos: null, reloj: null, grafico: null };
+function textoPlazoWrf(c, plazo) {
+  const v = new Date(+new Date(c.inicio) + plazo * HORA);
+  return `+${plazo} h · ${fmtSemanaAR.format(v).slice(0, 3)} ${fmtDia.format(v)} ${fmtHH_AR.format(v)} hs (${hhUTC(v)})`;
+}
+function urlWrf(c, producto, plazo) { return c.plantilla.replace("{producto}", producto).replace("{plazo}", String(plazo).padStart(3, "0")); }
+function mostrarPlazoWrf() {
+  const c = WRF.c; if (!c) return;
+  const plazo = c.plazos[WRF.i];
+  $("#wrf-rango").max = c.plazos.length - 1; $("#wrf-rango").value = WRF.i;
+  $("#wrf-plazo-txt").textContent = textoPlazoWrf(c, plazo);
+  const figs = $("#wrf-mapas").querySelectorAll("img");
+  if (figs.length === 2) Object.keys(c.productos).forEach((k, n) => { figs[n].src = urlWrf(c, k, plazo); });
+  else $("#wrf-mapas").innerHTML = Object.entries(c.productos).map(([k, nombre]) =>
+    `<figure><img src="${esc(urlWrf(c, k, plazo))}" alt="${esc(nombre)}" title="${esc(nombre)} · clic para agrandar"></figure>`).join("");
+  // Precargar el plazo siguiente (para animar sin esperas)
+  const sig = c.plazos[WRF.i + 1]; if (sig != null) Object.keys(c.productos).forEach((k) => { new Image().src = urlWrf(c, k, sig); });
+  marcarPlazoGraficoWrf();
+}
+function dibujarGraficoWrf() {
+  const c = WRF.c, ciudad = $("#wrf-ciudad").value, datos = WRF.puntos?.ciudades?.[ciudad];
+  if (WRF.grafico) { WRF.grafico.destroy(); WRF.grafico = null; }
+  if (!c || !datos) return;
+  const etiquetas = c.plazos.map((p) => { const v = new Date(+new Date(c.inicio) + p * HORA); return `${fmtSemanaAR.format(v).slice(0, 3)} ${fmtHH_AR.format(v)}h`; });
+  const serie = (k) => c.plazos.map((p) => datos[String(p)]?.[k] ?? null);
+  WRF.grafico = new Chart($("#wrf-grafico"), {
+    data: { labels: etiquetas, datasets: [
+      { type: "line", label: "Temperatura (°C)", data: serie("t"), borderColor: "#f97316", backgroundColor: "#f97316", yAxisID: "t", tension: 0.3, pointRadius: 2 },
+      { type: "line", label: "Viento (km/h)", data: serie("viento"), borderColor: "#94a3b8", backgroundColor: "#94a3b8", yAxisID: "v", borderDash: [5, 4], tension: 0.3, pointRadius: 0 },
+      { type: "bar", label: "Lluvia en 3 h (mm)", data: serie("lluvia3"), backgroundColor: "#38bdf8", yAxisID: "ll" } ] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { labels: { color: "#c9d4de", boxWidth: 12 } }, title: { display: true, text: `WRF en ${ciudad}`, color: "#e6ecf1" } },
+      scales: { x: { ticks: { color: "#93a0ad", maxRotation: 0, autoSkip: true, maxTicksLimit: 13 }, grid: { color: "rgba(255,255,255,.06)" } },
+        t: { position: "left", ticks: { color: "#f97316" }, grid: { color: "rgba(255,255,255,.08)" } },
+        v: { position: "right", ticks: { color: "#94a3b8" }, grid: { display: false }, min: 0 },
+        ll: { position: "right", ticks: { color: "#38bdf8" }, grid: { display: false }, min: 0, suggestedMax: 10 } },
+      onClick: (_, el) => { if (el.length) { WRF.i = el[0].index; mostrarPlazoWrf(); } } } });
+  marcarPlazoGraficoWrf();
+}
+function marcarPlazoGraficoWrf() {          // resalta en el meteograma el plazo de los mapas
+  const g = WRF.grafico; if (!g) return;
+  g.data.datasets[2].backgroundColor = g.data.labels.map((_, k) => (k === WRF.i ? "#fde047" : "#38bdf8"));
+  g.update("none");
+}
+async function elegirCorridaWrf(clave) {
+  WRF.c = WRF.corridas.find((x) => x.clave === clave) || WRF.corridas[0];
+  if (!WRF.c) return;
+  $("#wrf-mapas").innerHTML = "";
+  try { WRF.puntos = await fetch(WRF.c.puntos).then((r) => r.json()); } catch (_) { WRF.puntos = null; }
+  const ciudades = Object.keys(WRF.puntos?.ciudades || {}), antes = $("#wrf-ciudad").value || "La Plata";
+  $("#wrf-ciudad").innerHTML = ciudades.map((n) => `<option${n === antes ? " selected" : ""}>${esc(n)}</option>`).join("");
+  // Abre en el plazo más cercano a ahora (lo que está por pasar)
+  const ahora = Date.now(); WRF.i = 0;
+  WRF.c.plazos.forEach((p, k) => { if (+new Date(WRF.c.inicio) + p * HORA <= ahora) WRF.i = k; });
+  mostrarPlazoWrf(); dibujarGraficoWrf();
+}
+async function cargarWrf() {
+  try { WRF.corridas = (await api("/api/cartas/wrf")).corridas; } catch (_) { WRF.corridas = []; }
+  if (!WRF.corridas.length) {
+    $("#wrf-mapas").innerHTML = '<p class="tenue">Todavía no hay corridas del WRF: aparecen con la próxima vuelta de la ingesta (cada corrida está completa ~2,5 h después de empezar).</p>';
+    return;
+  }
+  $("#wrf-corrida").innerHTML = WRF.corridas.map((c) => `<option value="${esc(c.clave)}">${esc(fmtCorrida(new Date(c.inicio)))}</option>`).join("");
+  $("#wrf-sub").textContent = `· ${WRF.corridas.length} corrida${WRF.corridas.length > 1 ? "s" : ""}, cada 3 h hasta +72 h`;
+  await elegirCorridaWrf(WRF.corridas[0].clave);
+}
+$("#wrf-corrida").addEventListener("change", (e) => elegirCorridaWrf(e.target.value));
+$("#wrf-ciudad").addEventListener("change", dibujarGraficoWrf);
+$("#wrf-rango").addEventListener("input", (e) => { WRF.i = +e.target.value; mostrarPlazoWrf(); });
+$("#wrf-play").addEventListener("click", () => {
+  if (WRF.reloj) { clearInterval(WRF.reloj); WRF.reloj = null; $("#wrf-play").textContent = "▶"; return; }
+  $("#wrf-play").textContent = "⏸";
+  WRF.reloj = setInterval(() => { if (!WRF.c) return; WRF.i = (WRF.i + 1) % WRF.c.plazos.length; mostrarPlazoWrf(); }, 900);
+});
+$("#wrf-mapas").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) f.classList.toggle("grande"); });
+let wrfCargado = false;
 
 // ----- El pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----
 // Se ve en dos lugares con el mismo dibujo: la PORTADA de Pronóstico (en la página) y el

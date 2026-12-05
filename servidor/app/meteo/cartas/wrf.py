@@ -1,0 +1,400 @@
+"""
+Pronóstico del WRF del SMN (4 km) para la provincia de Buenos Aires.
+
+De dónde sale (datos abiertos del SMN, gratis, en el repositorio público de
+Amazon, como el GFS de NOAA; hay que citar la fuente):
+
+    https://smn-ar-wrf.s3-us-west-2.amazonaws.com/DATA/WRF/DET/2026/12/04/00/
+        WRFDETAR_01H_20261204_00_012.nc     una hora de pronóstico (0 a 72)
+        WRFDETAR_10M_20261204_00_012.nc     la lluvia cada 10 minutos de esa hora
+        WRFDETAR_24H_20261204_00_001.nc     máxima y mínima del día (calibradas)
+
+Corridas a las 00, 06, 12 y 18 UTC; cada una está completa ~2,5 h después.
+Grilla Lambert de 999 x 1249 puntos (4 km) desde 11,6° S hasta 56,9° S.
+
+Qué trae cada archivo 01H (lo comprobado el 05/12/2026):
+    T2           temperatura a 2 m, calibrada (°C)
+    HR2          humedad relativa a 2 m (%)
+    magViento10  intensidad del viento a 10 m, calibrada (m/s)
+    dirViento10  de dónde viene el viento (°, meteorológico)
+    PP           lluvia de la ÚLTIMA HORA (mm), no acumulada desde el inicio:
+                 la suma de los 6 cuadros de 10 minutos da exactamente la del 01H.
+    (y presión en superficie, isoterma de 0 °C, radiación, suelo: no se usan)
+
+Cada variable está guardada como UN bloque comprimido: con pedidos HTTP
+"Range" (como hace gfs.py con el .idx) se baja solo lo que se usa. Las 5
+variables de un plazo son ~16 MB de los 37 del archivo, y la lluvia sola ~3 MB.
+
+Qué se arma por corrida (cada 3 h, de +0 a +72 h), en ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/:
+    lluvia_fPPP.png   lluvia de las 3 horas anteriores y viento a 10 m
+    temp_fPPP.png     temperatura a 2 m y viento a 10 m
+    puntos.json       los valores en cada ciudad (para el meteograma)
+    corrida.json      qué corrida es y qué plazos hay
+La lluvia de 3 h es la suma de las 3 horas (se baja la lluvia de cada hora).
+"""
+import io
+import json
+import logging
+import math
+import shutil
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+
+log = logging.getLogger(__name__)
+
+BASE = "https://smn-ar-wrf.s3-us-west-2.amazonaws.com"
+CARPETA = "_wrf"
+PLAZOS = list(range(0, 73, 3))
+REGION = (-64.6, -55.2, -41.6, -32.6)            # lon mín, lon máx, lat mín, lat máx
+VARIABLES = ("T2", "HR2", "magViento10", "dirViento10", "PP")
+CONSERVAR = timedelta(days=2)
+KMH = 3.6
+KT = 1.943844
+
+
+def url(inicio, plazo, tipo="01H"):
+    return (f"{BASE}/DATA/WRF/DET/{inicio:%Y/%m/%d/%H}/"
+            f"WRFDETAR_{tipo}_{inicio:%Y%m%d_%H}_{plazo:03d}.nc")
+
+
+class ArchivoRemoto(io.RawIOBase):
+    """Un archivo de internet que se lee como si fuera local (h5py lo abre
+    así), pidiendo con "Range" solo los pedazos que se leen. Guarda lo bajado
+    en bloques de 256 kB. FileNotFoundError si el archivo no existe (todavía)."""
+
+    def __init__(self, direccion, sesion, bloque=256 * 1024):
+        super().__init__()
+        self.url, self.sesion, self.bloque = direccion, sesion, bloque
+        self.pos, self.cache, self.bajado = 0, {}, 0
+        r = sesion.get(direccion, headers={"Range": "bytes=0-0"}, timeout=60)
+        if r.status_code in (403, 404):
+            raise FileNotFoundError(f"no está publicado: {direccion}")
+        r.raise_for_status()
+        self.tam = int(r.headers["Content-Range"].split("/")[1])
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, desplazamiento, desde=0):
+        self.pos = {0: 0, 1: self.pos, 2: self.tam}[desde] + desplazamiento
+        return self.pos
+
+    def _traer(self, a, b):
+        """Los bloques que cubren los bytes a..b (los seguidos, en un solo pedido)."""
+        faltan = [i for i in range(a // self.bloque, b // self.bloque + 1) if i not in self.cache]
+        while faltan:
+            i0 = i1 = faltan.pop(0)
+            while faltan and faltan[0] == i1 + 1:
+                i1 = faltan.pop(0)
+            ini, fin = i0 * self.bloque, min(self.tam, (i1 + 1) * self.bloque) - 1
+            r = self.sesion.get(self.url, headers={"Range": f"bytes={ini}-{fin}"}, timeout=120)
+            r.raise_for_status()
+            datos = r.content
+            self.bajado += len(datos)
+            for i in range(i0, i1 + 1):
+                self.cache[i] = datos[(i - i0) * self.bloque:(i - i0 + 1) * self.bloque]
+
+    def readinto(self, destino):
+        n = min(len(destino), self.tam - self.pos)
+        if n <= 0:
+            return 0
+        self._traer(self.pos, self.pos + n - 1)
+        salida, p = bytearray(), self.pos
+        while len(salida) < n:
+            i = p // self.bloque
+            trozo = self.cache[i][p - i * self.bloque:p - i * self.bloque + n - len(salida)]
+            salida += trozo
+            p += len(trozo)
+        destino[:n] = salida
+        self.pos += n
+        return n
+
+
+def leer(direccion, variables, sesion, recorte=None):
+    """{variable: matriz 2D} de un archivo del WRF (solo esas variables).
+    recorte: (fila0, fila1, col0, col1) para quedarse con la región."""
+    import h5py
+    archivo = ArchivoRemoto(direccion, sesion)
+    salida = {}
+    with h5py.File(archivo, "r") as h:
+        for v in variables:
+            a = np.asarray(h[v][...], dtype="float32")
+            a = a[0] if a.ndim == 3 else a                 # (tiempo, y, x) -> (y, x)
+            if recorte:
+                f0, f1, c0, c1 = recorte
+                a = a[f0:f1, c0:c1]
+            salida[v] = a
+    return salida
+
+
+def grilla(raiz, sesion, inicio, region=REGION):
+    """Latitud, longitud y recorte de la región. La grilla del WRF es fija: se
+    baja una vez (~3 MB) y se guarda en _wrf/grilla.npz."""
+    f = Path(raiz) / "cartas" / CARPETA / "grilla.npz"
+    if f.exists():
+        g = np.load(f)
+        if tuple(g["region"]) == tuple(region):
+            return g["lat"], g["lon"], tuple(int(x) for x in g["recorte"])
+    ll = leer(url(inicio, 0), ("lat", "lon"), sesion)
+    lat, lon = ll["lat"], ll["lon"]
+    o, e, s, n = region
+    dentro = (lon >= o - 0.3) & (lon <= e + 0.3) & (lat >= s - 0.3) & (lat <= n + 0.3)
+    filas, cols = np.where(dentro.any(axis=1))[0], np.where(dentro.any(axis=0))[0]
+    recorte = (int(filas[0]), int(filas[-1]) + 1, int(cols[0]), int(cols[-1]) + 1)
+    f0, f1, c0, c1 = recorte
+    f.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(f, lat=lat[f0:f1, c0:c1], lon=lon[f0:f1, c0:c1], recorte=recorte, region=region)
+    return lat[f0:f1, c0:c1], lon[f0:f1, c0:c1], recorte
+
+
+def ultima_corrida(sesion, corridas_utc=(0, 6, 12, 18), ahora=None, plazo_final=72):
+    """La corrida más nueva que ya está COMPLETA (tiene el +72 h), o None."""
+    ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    t = ahora.replace(minute=0, second=0, microsecond=0)
+    t -= timedelta(hours=t.hour % 6)
+    for _ in range(12):                                   # hasta 3 días para atrás
+        if t.hour in corridas_utc:
+            r = sesion.get(url(t, plazo_final), headers={"Range": "bytes=0-0"}, timeout=30)
+            if r.status_code in (200, 206):
+                return t
+        t -= timedelta(hours=6)
+    return None
+
+
+def viento_uv(intensidad, direccion):
+    """(u, v) desde la intensidad y la dirección meteorológica (de dónde viene)."""
+    d = np.radians(direccion)
+    return -intensidad * np.sin(d), -intensidad * np.cos(d)
+
+
+# ---------------------------------------------------------------------------
+# Mapas
+# ---------------------------------------------------------------------------
+MAPA_PROVINCIA = Path(__file__).resolve().parents[1] / "web" / "static" / "placa" / "mapa_provincia.json"
+TEMP = (list(range(-10, 45, 2)),)
+
+
+def _base(titulo, inicio, plazo, region):
+    import cartopy.crs as ccrs
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Polygon
+    o, e, s, n = region
+    alto = 10.0
+    ancho = alto * (e - o) * math.cos(math.radians((s + n) / 2)) / (n - s) + 0.6
+    fig = plt.figure(figsize=(ancho, alto + 1.2), dpi=100)
+    ax = fig.add_axes([0.03, 0.12, 0.94, 0.80], projection=ccrs.PlateCarree())
+    ax.set_extent(region, crs=ccrs.PlateCarree())
+    ax.set_facecolor("#cfe3f1")                              # el mar
+    try:
+        mapa = json.loads(MAPA_PROVINCIA.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mapa = {"provincia": [], "vecinas": []}
+    for anillo in mapa["vecinas"]:
+        ax.add_patch(Polygon(anillo, closed=True, facecolor="#eceeef", edgecolor="#9aa5ad", lw=0.6,
+                             transform=ccrs.PlateCarree(), zorder=0.5))
+    for anillo in mapa["provincia"]:
+        ax.add_patch(Polygon(anillo, closed=True, facecolor="#f7f7f5", edgecolor="none",
+                             transform=ccrs.PlateCarree(), zorder=0.5))
+    valida = inicio + timedelta(hours=plazo)
+    local = valida - timedelta(hours=3)
+    fig.text(0.03, 0.965, titulo, fontsize=17, fontweight="bold", va="center")
+    dia = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"][local.weekday()]      # (sin depender del idioma del sistema)
+    fig.text(0.03, 0.935, f"Corrida {inicio:%d/%m %H} UTC · +{plazo} h · válido {dia} {local:%d/%m %H} hs "
+             f"({valida:%H} UTC)", fontsize=12.5, va="center")
+    fig.text(0.97, 0.02, "WRF-SMN 4 km · Servicio Meteorológico Nacional (datos abiertos)",
+             fontsize=9.5, ha="right", color="#555")
+    return fig, ax, mapa
+
+
+def _bordes(ax, mapa):
+    import cartopy.crs as ccrs
+    for anillo in mapa["provincia"]:
+        x, y = zip(*anillo)
+        ax.plot(x, y, color="#003f6b", lw=1.8, transform=ccrs.PlateCarree(), zorder=4)
+
+
+def _ciudades(ax, ciudades, valores=None, fmt="{:.0f}", minimo=None):
+    import cartopy.crs as ccrs
+    import matplotlib.patheffects as pe
+    borde = [pe.withStroke(linewidth=3, foreground="white")]
+    for nombre, (la, lo) in ciudades.items():
+        ax.plot(lo, la, "o", ms=6, mfc="#003f6b", mec="white", mew=1.2, transform=ccrs.PlateCarree(), zorder=6)
+        x = (valores or {}).get(nombre)
+        con_valor = x is not None and (minimo is None or x >= minimo)
+        txt = nombre + (f"  {fmt.format(x).replace('.', ',')}" if con_valor else "")
+        ax.text(lo + 0.12, la + 0.08, txt, fontsize=11, fontweight="bold", color="#0b2a44",
+                transform=ccrs.PlateCarree(), zorder=7, path_effects=borde)
+
+
+def _barbas(ax, lat, lon, u, v, paso):
+    import cartopy.crs as ccrs
+    s = (slice(paso // 2, None, paso), slice(paso // 2, None, paso))
+    ax.barbs(lon[s], lat[s], u[s] * KT, v[s] * KT, length=5.5, linewidth=0.6, color="#2b2b2b",
+             transform=ccrs.PlateCarree(), zorder=5)
+
+
+def _png(fig):
+    import matplotlib.pyplot as plt
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region=REGION):
+    """-> {"lluvia": PNG, "temp": PNG}. lluvia3: la lluvia de las 3 horas
+    anteriores (None en el +0 h)."""
+    import cartopy.crs as ccrs
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+    from .estilo_bentley import PRECIP_6H
+    u, v = viento_uv(campos["magViento10"], campos["dirViento10"])
+    paso = max(1, round(min(lat.shape) / 22))                     # ~22 barbas por lado
+    punto = lambda a: {n: valor_en(a, lat, lon, la, lo) for n, (la, lo) in ciudades.items()}
+    salida = {}
+
+    # 1) Lluvia de 3 h y viento
+    fig, ax, mapa = _base("Lluvia en las 3 horas anteriores (mm) y viento a 10 m", inicio, plazo, region)
+    limites, colores = PRECIP_6H
+    cmap = ListedColormap(colores[1:-1]); cmap.set_under(colores[0]); cmap.set_over(colores[-1])
+    norm = BoundaryNorm(limites, cmap.N)
+    if lluvia3 is not None:
+        m = ax.contourf(lon, lat, lluvia3, levels=limites, cmap=cmap, norm=norm, extend="both",
+                        transform=ccrs.PlateCarree(), zorder=2)
+    else:
+        m = ax.contourf(lon, lat, np.zeros_like(lat), levels=limites, cmap=cmap, norm=norm, extend="both",
+                        transform=ccrs.PlateCarree(), zorder=2)
+        ax.text(0.5, 0.97, "Inicio de la corrida: todavía no hay lluvia acumulada", transform=ax.transAxes,
+                ha="center", va="top", fontsize=12, zorder=8, bbox={"facecolor": "white", "alpha": 0.85, "lw": 0})
+    _bordes(ax, mapa)
+    _barbas(ax, lat, lon, u, v, paso)
+    _ciudades(ax, ciudades, punto(lluvia3) if lluvia3 is not None else None, "{:.1f} mm", minimo=0.1)
+    cax = fig.add_axes([0.05, 0.065, 0.90, 0.022])
+    cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=limites, extend="both", extendrect=True)
+    cb.ax.set_xticklabels([f"{x:g}" for x in limites]); cb.ax.tick_params(labelsize=9.5)
+    salida["lluvia"] = _png(fig)
+
+    # 2) Temperatura y viento
+    fig, ax, mapa = _base("Temperatura a 2 m (°C) y viento a 10 m", inicio, plazo, region)
+    niveles = TEMP[0]
+    m = ax.contourf(lon, lat, campos["T2"], levels=niveles, cmap="turbo", extend="both",
+                    transform=ccrs.PlateCarree(), zorder=2, alpha=0.9)
+    cs = ax.contour(lon, lat, campos["T2"], levels=niveles[::2], colors="#333", linewidths=0.5,
+                    transform=ccrs.PlateCarree(), zorder=3)
+    ax.clabel(cs, fmt="%d", fontsize=8.5, inline=True)
+    _bordes(ax, mapa)
+    _barbas(ax, lat, lon, u, v, paso)
+    _ciudades(ax, ciudades, punto(campos["T2"]), "{:.0f}°")
+    cax = fig.add_axes([0.05, 0.065, 0.90, 0.022])
+    cb = fig.colorbar(m, cax=cax, orientation="horizontal", ticks=niveles[::2])
+    cb.ax.tick_params(labelsize=9.5)
+    salida["temp"] = _png(fig)
+    return salida
+
+
+def valor_en(a, lat, lon, la, lo):
+    """El valor del punto de grilla más cercano (a 4 km, alcanza)."""
+    if a is None:
+        return None
+    d = (lat - la) ** 2 + ((lon - lo) * math.cos(math.radians(la))) ** 2
+    i = np.unravel_index(np.argmin(d), d.shape)
+    x = float(a[i])
+    return round(x, 2) if math.isfinite(x) else None
+
+
+# ---------------------------------------------------------------------------
+# Una corrida entera
+# ---------------------------------------------------------------------------
+def carpeta(raiz):
+    return Path(raiz) / "cartas" / CARPETA
+
+
+def corridas(raiz):
+    """Las corridas guardadas (la más nueva primero): [contenido de su corrida.json]."""
+    salida = []
+    for d in sorted(carpeta(raiz).glob("[0-9]" * 10), reverse=True):
+        try:
+            salida.append(json.loads((d / "corrida.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return salida
+
+
+def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
+    """Baja y dibuja la última corrida completa si todavía no está. -> cuántos
+    mapas dibujó (0 si ya estaba). cfg: la sección "wrf" de cartas.yaml."""
+    from ..ciudades import CIUDADES_COORD
+    region = tuple(cfg.get("region", REGION))
+    inicio = ultima_corrida(sesion, tuple(cfg.get("corridas_utc", (0, 6, 12, 18))), ahora)
+    if inicio is None:
+        return 0
+    clave = f"{inicio:%Y%m%d%H}"
+    final = carpeta(raiz) / clave
+    if (final / "corrida.json").exists():
+        return 0
+    lat, lon, recorte = grilla(raiz, sesion, inicio, region)
+    ciudades = {n: c for n, c in CIUDADES_COORD.items()
+                if region[0] <= c[1] <= region[1] and region[2] <= c[0] <= region[3]}
+    tmp = final.with_name(clave + ".nueva")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    log.info("WRF: corrida %s, dibujando %d plazos", inicio, len(PLAZOS))
+    lluvia_h = {}                                    # plazo -> lluvia de esa hora (región)
+    puntos = {n: {} for n in ciudades}
+    try:
+        for plazo in PLAZOS:
+            campos = leer(url(inicio, plazo), VARIABLES, sesion, recorte)
+            lluvia_h[plazo] = campos["PP"]
+            for h in range(max(1, plazo - 2), plazo):          # las 2 horas de antes: solo la lluvia
+                if h not in lluvia_h:
+                    lluvia_h[h] = leer(url(inicio, h), ("PP",), sesion, recorte)["PP"]
+            lluvia3 = sum(lluvia_h[h] for h in range(plazo - 2, plazo + 1)) if plazo >= 3 else None
+            imagenes = dibujar(campos, lluvia3, lat, lon, inicio, plazo, ciudades, region)
+            for k, png in imagenes.items():
+                (tmp / f"{k}_f{plazo:03d}.png").write_bytes(png)
+            for n, (la, lo) in ciudades.items():
+                ve = valor_en(campos["magViento10"], lat, lon, la, lo)
+                puntos[n][str(plazo)] = {
+                    "t": valor_en(campos["T2"], lat, lon, la, lo), "hr": valor_en(campos["HR2"], lat, lon, la, lo),
+                    "viento": round(ve * KMH, 1) if ve is not None else None,
+                    "dir": valor_en(campos["dirViento10"], lat, lon, la, lo),
+                    "lluvia3": valor_en(lluvia3, lat, lon, la, lo),
+                    "lluvia_h": [valor_en(lluvia_h[h], lat, lon, la, lo) for h in range(max(1, plazo - 2), plazo + 1)] if plazo else []}
+            for h in [h for h in lluvia_h if h < plazo - 2]:
+                del lluvia_h[h]                                   # ya no se usa: memoria
+            latir()
+        (tmp / "puntos.json").write_text(json.dumps({"inicio": inicio.isoformat(), "ciudades": puntos},
+                                                    ensure_ascii=False), encoding="utf-8")
+        (tmp / "corrida.json").write_text(json.dumps({
+            "inicio": inicio.isoformat(), "clave": clave, "plazos": PLAZOS, "region": region,
+            "productos": {"lluvia": "Lluvia en 3 h y viento a 10 m", "temp": "Temperatura a 2 m y viento a 10 m"},
+            "fuente": "WRF-SMN 4 km, Servicio Meteorológico Nacional (datos abiertos en AWS)",
+        }, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)            # queda la corrida anterior; se reintenta en la próxima vuelta
+        raise
+    tmp.rename(final)
+    limpiar(raiz, (ahora or datetime.now(timezone.utc)) - timedelta(days=float(cfg.get("conservar_dias", 2))))
+    log.info("WRF: corrida %s lista", inicio)
+    return len(PLAZOS) * 2
+
+
+def limpiar(raiz, limite):
+    """Borra las corridas que empezaron antes de `limite` (siempre queda la más nueva)."""
+    dirs = sorted(carpeta(raiz).glob("[0-9]" * 10), reverse=True)
+    for d in dirs[1:]:
+        try:
+            ini = datetime.strptime(d.name, "%Y%m%d%H").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if ini < limite:
+            shutil.rmtree(d, ignore_errors=True)

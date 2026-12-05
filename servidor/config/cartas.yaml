@@ -102,6 +102,8 @@ productos:
     fuente: gfs_pronostico
     carta: pcpn_850t
 
+  # (El WRF del SMN va aparte, en la sección "wrf:" al final.)
+
   # --- Cartas de diagnóstico propias: ANÁLISIS del GFS (formato Bentley) ---
   # El análisis (+0 h) de cada hora sinóptica, dibujado en el servidor con el
   # mismo formato que el pronóstico de arriba (y el MISMO marco que las de
@@ -300,3 +302,15 @@ productos:
     zona: amersurs
     codigo: Tn
     horas_utc: [12]
+
+# --- WRF del SMN (4 km): pronóstico para la provincia ------------------------
+# Datos abiertos del SMN en Amazon (como el GFS de NOAA). Ver app/meteo/cartas/wrf.py.
+# Cada 3 h de +0 a +72 h: lluvia de 3 h con viento y temperatura con viento,
+# y los valores en cada ciudad (meteograma). Se baja solo lo que se usa
+# (~16 MB por plazo y ~3 MB por cada hora intermedia, ~500 MB por corrida).
+# Cada corrida está completa ~2,5 h después de empezar. Para apagarlo: activo: false.
+wrf:
+  activo: true
+  corridas_utc: [0, 6, 12, 18]
+  region: [-64.6, -55.2, -41.6, -32.6]     # lon mín, lon máx, lat mín, lat máx
+  conservar_dias: 2

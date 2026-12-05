@@ -904,6 +904,20 @@ def pronostico_provincia_publico():
     return datos_provincia()
 
 
+@app.get("/api/cartas/wrf")
+def cartas_wrf():
+    """El pronóstico del WRF del SMN (4 km) dibujado en el servidor: las
+    corridas guardadas (la más nueva primero), con la dirección de sus mapas
+    (/cartas-img/_wrf/<corrida>/<producto>_fPPP.png) y de los valores en cada
+    ciudad (puntos.json). Público, como las cartas del GFS."""
+    from ..cartas import wrf
+    salida = []
+    for c in wrf.corridas(ARCHIVO_DIR):
+        base = f"/cartas-img/{wrf.CARPETA}/{c['clave']}/"
+        salida.append({**c, "plantilla": base + "{producto}_f{plazo}.png", "puntos": base + "puntos.json"})
+    return {"corridas": salida}
+
+
 # ---------------------------------------------------------------------------
 # Cartas de diagnóstico (imágenes archivadas por el servicio de ingesta)
 # ---------------------------------------------------------------------------

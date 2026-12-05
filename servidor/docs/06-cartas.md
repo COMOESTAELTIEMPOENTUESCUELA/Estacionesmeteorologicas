@@ -758,3 +758,36 @@ lejos entre sí (mejor puntos de la costa). Con sesión, esa calibración queda
 **guardada en el servidor para todos** (tabla `carta_calibracion`, con quién
 la hizo); "Borrar calibración" la saca. También se puede fijar a mano con
 `georef: {...}` en `config/cartas.yaml`, que tiene prioridad.
+
+## WRF del SMN (4 km)
+
+El Servicio Meteorológico Nacional publica su WRF determinístico como datos
+abiertos en Amazon (`smn-ar-wrf`, como el GFS de NOAA): corridas de 00, 06,
+12 y 18 UTC, completas ~2,5 h después de empezar, de +0 a +72 h, en una
+grilla de 4 km. Lo baja la ingesta (tarea cartas, después del GFS) y lo dibuja
+`app/meteo/cartas/wrf.py`; se configura en la sección `wrf:` de `cartas.yaml`.
+
+- Archivos: `WRFDETAR_01H_<inicio>_<plazo>.nc` (uno por hora), `_10M_` (la
+  lluvia cada 10 minutos) y `_24H_` (máxima y mínima calibradas del día).
+- En cada 01H, `PP` es la lluvia de **la última hora** (no acumulada desde el
+  inicio: la suma de los 6 cuadros de 10 minutos da exactamente la del 01H).
+  `T2` y `magViento10` vienen calibrados por el SMN.
+- Se baja **solo lo que se usa** con pedidos HTTP "Range" (cada variable es un
+  bloque comprimido): las 5 variables de un plazo son ~16 MB de los 37 del
+  archivo, y la lluvia sola ~3 MB. Cada 3 h se bajan las 5 y en las horas del
+  medio solo la lluvia (para sumar la de 3 h): ~500 MB por corrida.
+- Se guarda en `ARCHIVO_DIR/cartas/_wrf/<AAAAMMDDHH>/`: `lluvia_fPPP.png`
+  (lluvia de las 3 h anteriores y viento a 10 m), `temp_fPPP.png`
+  (temperatura a 2 m y viento), `puntos.json` (los valores en cada ciudad) y
+  `corrida.json`. Se arma aparte y recién al terminar reemplaza; se conservan 2
+  días (`conservar_dias`). La grilla (latitud y longitud, ~3 MB) se baja una
+  vez a `_wrf/grilla.npz`.
+- Cada plazo dibujado "late" (meteo/latido.py): el guardián de la ingesta no
+  corta la corrida (~3 a 5 minutos).
+- En la página: Pronóstico → Modelo (GFS) → tarjeta **WRF del SMN**, con la
+  corrida, el plazo (▶ para animar; abre en la hora más cercana a ahora), los
+  dos mapas (clic: más grande) y el meteograma de la ciudad (temperatura,
+  viento y lluvia de 3 h; clic en el gráfico: ese plazo en los mapas).
+  API: `GET /api/cartas/wrf` (pública, como las cartas del GFS).
+- Pendiente (fases 2 y 3): la lluvia cada 10 minutos animada cuando el WRF da
+  tormenta, y la máxima y la mínima del WRF contra las del grupo.
