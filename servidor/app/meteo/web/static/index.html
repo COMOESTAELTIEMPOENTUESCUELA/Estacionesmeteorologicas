@@ -11361,8 +11361,11 @@ async function cargarCeldasGlm(elegir) {
   let d;
   try { d = await api("/api/yo/admin/celdas-glm"); } catch (err) { $("#glm-estado").textContent = "No se pudo cargar: " + err.message; return; }
   const e = d.estado;
-  $("#glm-estado").textContent = e.corriendo ? `⏳ Analizando… ${e.mensaje}` : e.mensaje ? `Último: ${e.mensaje}` : "";
-  $("#glm-correr").disabled = e.corriendo;
+  $("#glm-estado").textContent = e.corriendo ? `⏳ Analizando… ${e.mensaje}` : e.mensaje ? `Último: ${e.mensaje}`
+    : MODO_WEB === "cartas" ? "Estás en la copia pública: acá solo se ven los análisis hechos. Para correr uno nuevo, entrá por la completa (Tailscale, puerto 8080)." : "";
+  const publica = MODO_WEB === "cartas";               // la copia pública no puede guardar: solo ver
+  $("#glm-correr").disabled = e.corriendo || publica;
+  $("#glm-correr").title = publica ? "Desde la copia pública no se corren análisis: entrá por la completa (Tailscale, puerto 8080)" : "";
   const sel = $("#glm-lista"), previo = elegir || sel.value;
   sel.innerHTML = d.analisis.length ? d.analisis.map((a) => `<option value="${esc(a.clave)}">${esc(fmtGlm.format(new Date(a.desde)))} a ${esc(fmtGlm.format(new Date(a.hasta)).split(" ").pop())} · ${a.n_destellos} rayos</option>`).join("")
     : "<option value=''>(ninguno)</option>";

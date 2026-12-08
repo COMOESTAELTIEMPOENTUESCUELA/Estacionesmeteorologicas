@@ -1994,6 +1994,9 @@ async def admin_celdas_glm_lanzar(request: Request):
     ahora = datetime.now(timezone.utc)
     # El GLM tarda un par de minutos en estar en el bucket.
     hasta = min((hasta or ahora).astimezone(timezone.utc), ahora - timedelta(minutes=3)).replace(second=0, microsecond=0)
+    if os.environ.get("WEB_MODO") == "cartas":            # la copia pública monta todo en solo lectura
+        raise HTTPException(403, "Desde la copia pública no se corren análisis: entrá por la completa "
+                                 "(por Tailscale, puerto 8080). Los ya hechos sí se ven acá.")
     if not celdas_glm.se_puede_guardar(ARCHIVO_DIR):
         raise HTTPException(503, "No se puede guardar en ARCHIVO_DIR/privado: falta montar esa carpeta con escritura "
                                  "en el contenedor web (ver docs/07-cuentas.md, «Celdas GLM»)")

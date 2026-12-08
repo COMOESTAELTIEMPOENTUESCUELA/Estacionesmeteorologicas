@@ -91,6 +91,11 @@ def test_api_solo_admin(cliente, cuentas, monkeypatch, tmp_path):  # noqa: F811
         assert cliente.get("/api/yo/admin/celdas-glm/202612082100_60").json()["n_destellos"] == 5
         assert cliente.get("/api/yo/admin/celdas-glm/..%2F..%2Fetc").status_code == 404
         assert cliente.post("/api/yo/admin/celdas-glm", json={"minutos": 999}, headers=X).status_code == 400
+        # En la copia pública (todo en solo lectura) no se lanza: se explica por dónde entrar.
+        monkeypatch.setenv("WEB_MODO", "cartas")
+        r = cliente.post("/api/yo/admin/celdas-glm", json={"minutos": 60}, headers=X)
+        assert r.status_code == 403 and "copia pública" in r.json()["detail"]
+        monkeypatch.delenv("WEB_MODO")
         # Lanzar: con la descarga simulada.
         lanzados = []
         monkeypatch.setattr(g, "lanzar", lambda raiz, hasta, minutos, fab: lanzados.append((hasta, minutos)) or "202612082100_60")
