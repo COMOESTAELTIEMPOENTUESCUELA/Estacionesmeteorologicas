@@ -81,7 +81,11 @@ services:
       ARCHIVO_DIR: /archivo
     volumes:
       - ./config:/config:ro
-      - ${ARCHIVO_DIR:-./datos/archivo}:/archivo:ro       # solo lectura: la web no escribe
+      - ${ARCHIVO_DIR:-./datos/archivo}:/archivo:ro       # solo lectura: la web no escribe…
+      # …salvo en privado/ (análisis de admin, ej. celdas GLM; no se publica en
+      # /cartas-img). La carpeta tiene que existir antes y ser del usuario 1000:
+      #   mkdir -p <ARCHIVO_DIR>/privado   (ver docs/07-cuentas.md)
+      - ${ARCHIVO_DIR:-./datos/archivo}/privado:/archivo/privado
       # Laboratorio sinóptico (proyecto aparte, uso personal): en .env,
       # SINOPTICA_DIR=/home/USUARIO/sinoptica_lab. Sin eso, monta una carpeta
       # vacía y el botón no aparece. NO se monta en la copia pública (web-cartas).

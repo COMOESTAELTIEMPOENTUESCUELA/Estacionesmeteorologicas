@@ -207,6 +207,20 @@ def carpeta(raiz):
     return Path(raiz) / "privado" / "celdas_glm"
 
 
+def se_puede_guardar(raiz):
+    """La web monta el archivo en solo lectura; solo `privado/` se monta con escritura
+    (docker-compose.yml). Si falta ese montaje, avisar antes de bajar nada."""
+    d = carpeta(raiz)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        prueba = d / ".prueba_escritura"
+        prueba.write_text("")
+        prueba.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def estado():
     return dict(_estado)
 

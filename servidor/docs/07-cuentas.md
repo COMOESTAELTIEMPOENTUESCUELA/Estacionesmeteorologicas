@@ -334,6 +334,20 @@ vez. Los resultados quedan en `ARCHIVO_DIR/privado/celdas_glm/<clave>.json`,
 **fuera** de `/cartas-img`, así que no se pueden ver sin cuenta de
 administrador. Se listan los últimos 30.
 
+**Instalación (una vez).** El contenedor `web` monta el archivo en solo
+lectura; `privado/` es la única subcarpeta que se monta con escritura
+(`docker-compose.yml`). Hay que crearla antes, con el usuario de siempre
+(uid 1000, el mismo que usa el contenedor), no con sudo:
+
+```bash
+cd /srv/meteo/codigo/servidor
+grep ARCHIVO_DIR .env          # dónde está el archivo (ej. /srv/meteo/archivo)
+mkdir -p /srv/meteo/archivo/privado && id -u   # tiene que dar 1000
+docker compose up -d web
+```
+
+Si falta, el botón ⚡ Analizar avisa en vez de bajar los datos.
+
 API (todo con `requiere_admin`):
 
 - `GET /api/yo/admin/celdas-glm` devuelve el estado y la lista.

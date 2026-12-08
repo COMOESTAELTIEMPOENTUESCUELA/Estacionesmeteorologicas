@@ -1994,6 +1994,9 @@ async def admin_celdas_glm_lanzar(request: Request):
     ahora = datetime.now(timezone.utc)
     # El GLM tarda un par de minutos en estar en el bucket.
     hasta = min((hasta or ahora).astimezone(timezone.utc), ahora - timedelta(minutes=3)).replace(second=0, microsecond=0)
+    if not celdas_glm.se_puede_guardar(ARCHIVO_DIR):
+        raise HTTPException(503, "No se puede guardar en ARCHIVO_DIR/privado: falta montar esa carpeta con escritura "
+                                 "en el contenedor web (ver docs/07-cuentas.md, «Celdas GLM»)")
     clave = celdas_glm.lanzar(ARCHIVO_DIR, hasta, minutos, sesion_http)
     if clave is None:
         raise HTTPException(409, "Ya hay un análisis corriendo: esperá a que termine")
