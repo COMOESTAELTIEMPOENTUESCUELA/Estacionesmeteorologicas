@@ -1966,6 +1966,50 @@ def _dispositivo(agente):
     return f"{so} · {nav}"
 
 
+# Seguimiento de celdas de tormenta con rayos del GLM (cartas/celdas_glm.py):
+# EXPERIMENTAL y SOLO ADMIN. A pedido: baja los rayos del período, agrupa,
+# sigue las celdas y calcula su velocidad. Se guarda en ARCHIVO_DIR/privado
+# (fuera de /cartas-img, que es público).
+@router.get("/api/yo/admin/celdas-glm")
+def admin_celdas_glm(request: Request):
+    requiere_admin(request)
+    from ..cartas import celdas_glm
+    return {"estado": celdas_glm.estado(), "analisis": celdas_glm.listar(ARCHIVO_DIR)}
+
+
+@router.post("/api/yo/admin/celdas-glm")
+async def admin_celdas_glm_lanzar(request: Request):
+    """{"hasta": ISO (UTC) o null = ahora, "minutos": 30 a 180}"""
+    requiere_admin(request)
+    from ..cartas import celdas_glm
+    from ..ingesta.base import sesion_http
+    d = await request.json()
+    try:
+        minutos = int(d.get("minutos") or 60)
+        hasta = datetime.fromisoformat(d["hasta"].replace("Z", "+00:00")) if d.get("hasta") else None
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(400, "Fecha u horas inválidas")
+    if not 30 <= minutos <= 180:
+        raise HTTPException(400, "El período va de 30 a 180 minutos")
+    ahora = datetime.now(timezone.utc)
+    # El GLM tarda un par de minutos en estar en el bucket.
+    hasta = min((hasta or ahora).astimezone(timezone.utc), ahora - timedelta(minutes=3)).replace(second=0, microsecond=0)
+    clave = celdas_glm.lanzar(ARCHIVO_DIR, hasta, minutos, sesion_http)
+    if clave is None:
+        raise HTTPException(409, "Ya hay un análisis corriendo: esperá a que termine")
+    return {"clave": clave}
+
+
+@router.get("/api/yo/admin/celdas-glm/{clave}")
+def admin_celdas_glm_ver(request: Request, clave: str):
+    requiere_admin(request)
+    from ..cartas import celdas_glm
+    d = celdas_glm.leer(ARCHIVO_DIR, clave)
+    if d is None:
+        raise HTTPException(404, "No existe ese análisis")
+    return d
+
+
 @router.get("/api/yo/admin/actividad")
 def admin_actividad(request: Request):
     """Quién usa la página (solo administradores): por persona, el último uso,

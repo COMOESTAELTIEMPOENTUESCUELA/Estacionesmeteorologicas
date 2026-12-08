@@ -578,6 +578,12 @@ dialog { max-height: calc(100dvh / var(--zoom, 1) - 16px); max-width: calc(100vw
 .adm-datos { max-height: 70vh; }
 .adm-datos td { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; text-align: left; }
 .adm-datos th { cursor: pointer; position: sticky; top: 0; background: var(--superficie); }
+/* Celdas GLM (admin) */
+.glm-ley { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin: 6px 0; }
+.glm-ley i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.glm-flecha span { display: block; font-size: 16px; line-height: 18px; text-align: center; text-shadow: 0 0 3px #000; }
+.glm-etq { background: rgba(17,17,17,.78); color: #fff; font-size: 11.5px; padding: 1px 6px; border-radius: 6px; white-space: nowrap; width: auto !important; height: auto !important; }
+.glm-como { margin-top: 10px; font-size: 13.5px; } .glm-como summary { cursor: pointer; font-weight: 600; }
 [data-adm-arch].activa { background: var(--acento); color: #fff; }
 /* Panorama de un día */
 .dia-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;
@@ -3425,10 +3431,48 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
 
         <!-- Administración (solo rol admin): parámetros de la verificación y la base de datos -->
         <div class="rv" id="rv-admin" hidden>
-          <div class="red-subtabs" id="adm-tabs"><button data-adm="verif" class="activa">⚙️ Verificación</button><button data-adm="base">🗄️ Base de datos</button><button data-adm="act" title="Quién usa la página: último uso, aparatos, lo que publicó cada uno">👥 Actividad</button></div>
+          <div class="red-subtabs" id="adm-tabs"><button data-adm="verif" class="activa">⚙️ Verificación</button><button data-adm="base">🗄️ Base de datos</button><button data-adm="act" title="Quién usa la página: último uso, aparatos, lo que publicó cada uno">👥 Actividad</button><button data-adm="glm" title="Velocidad y dirección de las celdas de tormenta con los rayos del GLM (experimental, solo administradores)">⚡ Celdas GLM 🧪</button></div>
           <div id="adm-verif"><p class="tenue">Cargando…</p></div>
           <div id="adm-base" hidden></div>
           <div id="adm-act" hidden></div>
+          <div id="adm-glm" hidden>
+            <div class="tarjeta">
+              <h3 style="margin:0 0 4px">⚡ Movimiento de las celdas de tormenta (rayos GLM) <span class="exp-etq">EXPERIMENTAL</span></h3>
+              <p class="adm-ayuda">🔒 Solo administradores. Sin radar: se agrupan los rayos del GLM (GOES-19) cada 10 minutos en «celdas»,
+                se sigue cada celda y la recta de su posición en el tiempo da la <b>velocidad y la dirección reales</b>.
+                Región: Buenos Aires, Uruguay y sur del Litoral. Baja ~180 archivos por hora de período (1 a 3 minutos).</p>
+              <div class="filtros">
+                <label>Hasta <select id="glm-cuando"><option value="ahora">ahora</option><option value="fecha">una fecha…</option></select></label>
+                <input type="datetime-local" id="glm-fecha" hidden title="Hora argentina">
+                <label>Período <select id="glm-min"><option value="60">60 min</option><option value="90" selected>90 min</option><option value="120">2 h</option><option value="180">3 h</option></select></label>
+                <button class="boton" id="glm-correr">⚡ Analizar</button>
+                <label>Guardados <select id="glm-lista"></select></label>
+              </div>
+              <p class="tenue" id="glm-estado"></p>
+              <div id="glm-mapa" style="height:520px;border-radius:10px;margin-top:8px"></div>
+              <div class="glm-ley" id="glm-ley"></div>
+              <div id="glm-tabla"></div>
+              <details class="glm-como"><summary>📖 Cómo se calcula y limitaciones</summary>
+                <ol>
+                  <li><b>Ventanas</b> de 10 minutos con los destellos del GLM (un archivo cada 20 s).</li>
+                  <li><b>Celdas:</b> los destellos se ponen en una grilla de 8 km (el píxel del GLM) y se juntan las casillas vecinas;
+                    cada grupo con 3 destellos o más es una celda. Su centro: el promedio de sus destellos.</li>
+                  <li><b>Seguimiento:</b> cada celda se une con la que se esperaba ahí (la posición anterior más la velocidad que traía),
+                    si está a menos de 30 km.</li>
+                  <li><b>Velocidad:</b> recta de mínimos cuadrados de la posición contra el tiempo, con 3 ventanas o más.
+                    <b>Confianza</b> según cuánto se apartan los puntos de la recta: alta (&lt; 5 km y 4 ventanas o más), media (&lt; 10 km), baja.</li>
+                </ol>
+                <p><b>Movimiento = advección + propagación:</b> lo que se mide es el del sistema (celdas que nacen de un lado y mueren
+                  del otro incluidas), que puede no coincidir con el viento.</p>
+                <p><b>Limitaciones:</b> solo ve celdas con rayos; píxel de ~8-10 km y error de paralaje (la posición es la del tope);
+                  de día el GLM detecta algo menos; si dos celdas se juntan o una se parte, el centro salta (confianza baja);
+                  un sistema grande (🌀, radio de más de 25 km) queda como una sola «celda» y su centro se corre también porque
+                  <b>crece</b> (núcleos nuevos de un lado): su velocidad mezcla desplazamiento y crecimiento, y su confianza no pasa de media.
+                  «En 30 min» es una extrapolación, no un pronóstico.</p>
+                <p class="tenue">Datos: NOAA/NESDIS, GOES-19 GLM L2 LCFA.</p>
+              </details>
+            </div>
+          </div>
         </div>
 
         <!-- Panorama de un día: todos los pronósticos para esa fecha, lo observado, el GFS, las cartas y las notas -->
@@ -11304,6 +11348,84 @@ function dibujarAdminVerif() {
     finally { b.disabled = false; }
   });
 }
+// ----- Celdas de tormenta con rayos del GLM (solo admin, experimental): cartas/celdas_glm.py -----
+const GLM = { mapa: null, capa: null, datos: null, sondeo: null };
+const fmtGlm = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const CONF_COLOR = { alta: "#16a34a", media: "#d97706", baja: "#dc2626" };
+async function cargarCeldasGlm(elegir) {
+  if (!GLM.mapa) {
+    GLM.mapa = L.map("glm-mapa", { preferCanvas: true }).fitBounds([[-41.3, -64], [-30, -53]]);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 11, attribution: "© OpenStreetMap · Rayos: NOAA GOES-19 GLM" }).addTo(GLM.mapa);
+    GLM.capa = L.layerGroup().addTo(GLM.mapa);
+  } else setTimeout(() => GLM.mapa.invalidateSize(), 50);
+  let d;
+  try { d = await api("/api/yo/admin/celdas-glm"); } catch (err) { $("#glm-estado").textContent = "No se pudo cargar: " + err.message; return; }
+  const e = d.estado;
+  $("#glm-estado").textContent = e.corriendo ? `⏳ Analizando… ${e.mensaje}` : e.mensaje ? `Último: ${e.mensaje}` : "";
+  $("#glm-correr").disabled = e.corriendo;
+  const sel = $("#glm-lista"), previo = elegir || sel.value;
+  sel.innerHTML = d.analisis.length ? d.analisis.map((a) => `<option value="${esc(a.clave)}">${esc(fmtGlm.format(new Date(a.desde)))} a ${esc(fmtGlm.format(new Date(a.hasta)).split(" ").pop())} · ${a.n_destellos} rayos</option>`).join("")
+    : "<option value=''>(ninguno)</option>";
+  if (previo && d.analisis.some((a) => a.clave === previo)) sel.value = previo;
+  clearTimeout(GLM.sondeo);
+  if (e.corriendo) GLM.sondeo = setTimeout(() => cargarCeldasGlm(e.clave), 3000);
+  if (sel.value && (!GLM.datos || GLM.datos.clave !== sel.value)) verCeldasGlm(sel.value);
+}
+async function verCeldasGlm(clave) {
+  let d;
+  try { d = await api(`/api/yo/admin/celdas-glm/${encodeURIComponent(clave)}`); } catch (err) { $("#glm-tabla").textContent = err.message; return; }
+  d.clave = clave; GLM.datos = d;
+  const desde = new Date(d.desde), total = (new Date(d.hasta) - desde) / 60000;
+  GLM.capa.clearLayers();
+  // Los rayos, del más viejo (violeta) al más nuevo (amarillo).
+  const color = (m) => `hsl(${270 - 220 * Math.min(1, m / total)}, 90%, ${45 + 15 * m / total}%)`;
+  for (const [m, la, lo] of d.destellos) L.circleMarker([la, lo], { radius: 1.6, stroke: false, fillOpacity: 0.75, fillColor: color(m), interactive: false }).addTo(GLM.capa);
+  const filas = [];
+  for (const tr of d.trayectorias) {
+    const ll = tr.puntos.map((p) => [p[1], p[2]]);
+    if (!tr.vel) { if (ll.length > 1) L.polyline(ll, { color: "#64748b", weight: 1.5, opacity: 0.8 }).addTo(GLM.capa); continue; }
+    const c = CONF_COLOR[tr.vel.confianza], fin = ll[ll.length - 1];
+    L.polyline(ll, { color: "#111", weight: 5, opacity: 0.6 }).addTo(GLM.capa);
+    L.polyline(ll, { color: c, weight: 3 }).addTo(GLM.capa);
+    tr.puntos.forEach((p) => L.circleMarker([p[1], p[2]], { radius: 2 + Math.sqrt(p[3]) / 2, color: "#111", weight: 1, fillColor: c, fillOpacity: 0.9 })
+      .bindTooltip(`Celda ${tr.id} · ${fmtGlm.format(new Date(+desde + p[0] * 60000))} · ${p[3]} rayos`).addTo(GLM.capa));
+    L.polyline([fin, tr.en_30min], { color: c, weight: 2.5, dashArray: "6 5" }).addTo(GLM.capa);
+    L.marker(tr.en_30min, { icon: L.divIcon({ className: "glm-flecha", html: `<span style="transform:rotate(${tr.vel.hacia}deg);color:${c}">▲</span>`, iconSize: [18, 18] }) }).addTo(GLM.capa);
+    L.marker(fin, { icon: L.divIcon({ className: "glm-etq", html: `<b>${tr.id}</b>${tr.sistema ? "🌀" : ""} ${Math.round(tr.vel.kmh)} km/h`, iconSize: null }) }).addTo(GLM.capa);
+    filas.push(tr);
+  }
+  if (d.destellos.length) GLM.mapa.fitBounds(d.destellos.map((x) => [x[1], x[2]]), { maxZoom: 9, padding: [20, 20] });
+  $("#glm-ley").innerHTML = `<span><i style="background:hsl(270,90%,45%)"></i>rayo de hace ${Math.round(total)} min</span><span><i style="background:hsl(50,90%,60%)"></i>rayo reciente</span>
+    <span>Trayectoria: confianza <b style="color:${CONF_COLOR.alta}">alta</b> · <b style="color:${CONF_COLOR.media}">media</b> · <b style="color:${CONF_COLOR.baja}">baja</b> · gris: sin velocidad (menos de 20 min)</span>
+    <span>- - ▲ dónde estaría en 30 min si sigue igual</span><span>🌀 sistema grande (radio &gt; 25 km): la velocidad incluye su crecimiento</span>`;
+  const r = d.resumen, dur = (tr) => Math.round(tr.puntos[tr.puntos.length - 1][0] - tr.puntos[0][0]);
+  $("#glm-tabla").innerHTML = `<p class="adm-ayuda">${d.n_destellos} rayos · ${d.trayectorias.length} trayectorias · ${r.con_velocidad} con velocidad
+      (${r.confiables} confiables${r.mediana_kmh != null ? `, mediana <b>${r.mediana_kmh.toLocaleString("es-AR")} km/h</b>` : ""}).</p>` +
+    (filas.length ? `<div class="tabla-scroll"><table class="pron-tabla"><tr><th>Celda</th><th>Velocidad</th><th>Va hacia</th><th>Viene del<br><small>(como el viento)</small></th>
+      <th>Confianza</th><th>Duración</th><th>Rayos</th><th>Última posición</th></tr>${filas.map((tr) => `<tr data-glm-tr="${tr.id}" style="cursor:pointer">
+      <td><b>${tr.id}</b>${tr.sistema ? ` <small title="Radio mediano ${tr.radio_km} km: es un sistema; su centro se corre también porque crece (núcleos nuevos de un lado), no solo porque se mueve">🌀 sistema</small>` : ""}</td><td>${Math.round(tr.vel.kmh)} km/h <small>(${Math.round(tr.vel.kmh / 3.6)} m/s)</small></td>
+      <td>${esc(tr.vel.hacia_txt)} <small>${tr.vel.hacia}°</small></td><td>${esc(tr.vel.desde_txt)} <small>${tr.vel.desde}°</small></td>
+      <td style="color:${CONF_COLOR[tr.vel.confianza]}">${tr.vel.confianza} <small>(±${tr.vel.rms_km.toLocaleString("es-AR")} km)</small></td>
+      <td>${dur(tr)} min</td><td>${tr.destellos}</td><td><small>${esc(fmtGlm.format(new Date(+desde + tr.puntos[tr.puntos.length - 1][0] * 60000)))}</small></td></tr>`).join("")}</table></div>`
+      : '<p class="tenue">Ninguna celda duró lo suficiente (20 min) para medir su velocidad.</p>');
+}
+$("#glm-cuando")?.addEventListener("change", (e) => { $("#glm-fecha").hidden = e.target.value !== "fecha"; });
+$("#glm-lista")?.addEventListener("change", (e) => e.target.value && verCeldasGlm(e.target.value));
+$("#glm-tabla")?.addEventListener("click", (e) => {
+  const f = e.target.closest("[data-glm-tr]"); if (!f) return;
+  const tr = GLM.datos.trayectorias.find((x) => String(x.id) === f.dataset.glmTr);
+  GLM.mapa.fitBounds([...tr.puntos.map((p) => [p[1], p[2]]), tr.en_30min], { maxZoom: 10, padding: [40, 40] });
+  $("#glm-mapa").scrollIntoView({ block: "nearest", behavior: "smooth" });
+});
+$("#glm-correr")?.addEventListener("click", async () => {
+  const datos = { minutos: Number($("#glm-min").value) };
+  if ($("#glm-cuando").value === "fecha") {
+    if (!$("#glm-fecha").value) { $("#glm-estado").textContent = "Elegí la fecha y la hora (argentina)."; return; }
+    datos.hasta = new Date($("#glm-fecha").value + ":00-03:00").toISOString();
+  }
+  try { const r = await apiEnviar("/api/yo/admin/celdas-glm", "POST", datos); cargarCeldasGlm(r.clave); }
+  catch (err) { $("#glm-estado").textContent = "No se pudo: " + err.message; }
+});
 // Actividad: quién usa la página (admins). El servidor anota el último uso de
 // cada sesión como mucho cada 10 min; no guarda cada pedido.
 async function cargarActividad() {
@@ -11811,7 +11933,8 @@ async function iniciarPerfil() {
   $("#adm-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-adm]"); if (!b) return;
     $("#adm-tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("activa", x === b));
-    for (const k of ["verif", "base", "act"]) $(`#adm-${k}`).hidden = b.dataset.adm !== k;
+    for (const k of ["verif", "base", "act", "glm"]) $(`#adm-${k}`).hidden = b.dataset.adm !== k;
+    if (b.dataset.adm === "glm") cargarCeldasGlm();
     if (b.dataset.adm === "base" && !adm.tablas) cargarTablas();
     if (b.dataset.adm === "act") cargarActividad();
   });

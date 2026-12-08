@@ -301,6 +301,55 @@ En los logs de la copia pública aparece la IP real de cada visitante (no
 `172.19.0.1`): `web-cartas` corre con `--forwarded-allow-ips "*"` y toma la
 que agrega Funnel; es seguro porque solo escucha en 127.0.0.1.
 
+## Administración → ⚡ Celdas GLM (experimental)
+
+Solo administradores: velocidad y dirección de las celdas de tormenta a partir
+de los rayos del GLM (GOES-19), sin radar. Código:
+`app/meteo/cartas/celdas_glm.py`.
+
+**Cómo se calcula**
+
+1. Se bajan del bucket público de NOAA los archivos `GLM-L2-LCFA` del período
+   (uno cada 20 s, ~180 por hora; 1 a 3 minutos) y se quedan los destellos de
+   la región (Buenos Aires, Uruguay y el sur del Litoral).
+2. Se juntan en ventanas de 10 minutos.
+3. En cada ventana, los destellos se agrupan en «celdas»: una grilla de 8 km
+   con vecinos en las 8 direcciones, con un mínimo de 3 destellos.
+4. Cada celda se une con la de la ventana siguiente que esté a menos de 30 km
+   de donde se esperaba encontrarla.
+5. La velocidad es la recta de mínimos cuadrados de la posición en el tiempo.
+   Hacen falta 3 ventanas o más y 18 minutos o más.
+6. La confianza sale del error de esa recta:
+   - **alta**: 4 puntos o más y menos de 5 km;
+   - **media**: menos de 10 km;
+   - **baja**: el resto.
+7. Si el radio mediano de una celda pasa los 25 km, se marca 🌀 **sistema**.
+   Su centro se corre también porque crece o se propaga, así que su
+   confianza no pasa de media.
+8. Se extrapola dónde estaría la celda en 30 minutos si sigue igual.
+
+**Uso:** elegir «hasta» (ahora o una fecha, en hora argentina) y el período
+(30 a 180 min), y apretar ⚡ Analizar. Corre en segundo plano, de a uno por
+vez. Los resultados quedan en `ARCHIVO_DIR/privado/celdas_glm/<clave>.json`,
+**fuera** de `/cartas-img`, así que no se pueden ver sin cuenta de
+administrador. Se listan los últimos 30.
+
+API (todo con `requiere_admin`):
+
+- `GET /api/yo/admin/celdas-glm` devuelve el estado y la lista.
+- `POST /api/yo/admin/celdas-glm` recibe `{hasta?, minutos}` y lanza un
+  análisis (409 si ya hay uno corriendo).
+- `GET /api/yo/admin/celdas-glm/{clave}` devuelve un análisis.
+
+**Limitaciones**
+
+- El GLM ve rayos, no lluvia: una celda sin rayos no aparece.
+- La posición es la del centro de los destellos, no la del núcleo de reflectividad.
+- Dos celdas que se juntan o se separan pueden cortar o mezclar trayectorias.
+- La precisión del GLM es de ~8–10 km.
+
+Datos: NOAA GOES-19 GLM.
+
 ## Seguridad
 
 - **Quién entra**: Google dice quién es (mail verificado); la tabla `usuario`
