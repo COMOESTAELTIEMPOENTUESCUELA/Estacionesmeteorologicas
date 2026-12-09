@@ -29,6 +29,24 @@ frecuencias_min:
   gfs_pedidos: 1      # corridas viejas del GFS pedidas desde la página (si no hay ninguna, no hace nada)
   municipio_lp: 60    # EMAs de la Municipalidad: un pedido por hora (la API da solo el último valor: queda un dato por hora)
 
+# Modo lluvia: si al menos 3 estaciones de La Plata (a menos de 25 km de Plaza
+# Moreno, de cualquier red) registran lluvia en la última media hora, las
+# fuentes de EMAs se piden más seguido. Sigue mientras alguna marque lluvia y
+# termina después de 60 min sin ninguna. Ver app/meteo/ingesta/modo_lluvia.py.
+# Más seguido que esto no sirve: las EMAs mandan datos cada 5 min o más y
+# Wunderground tiene un tope diario de pedidos (4 estaciones x 6 por hora entra).
+modo_lluvia:
+  centro: [-34.921, -57.954]
+  radio_km: 25
+  estaciones_para_empezar: 3
+  ventana_min: 30
+  sostener_min: 60
+  frecuencias_min:
+    thingspeak: 5
+    davis: 5
+    wunderground: 10
+    municipio_lp: 10   # un solo pedido trae las 17 estaciones
+
 estaciones:
 
   # ----------------------- EMAs en ThingSpeak -----------------------

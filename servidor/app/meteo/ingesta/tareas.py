@@ -18,6 +18,7 @@ import yaml
 from . import db
 from ..verificacion import observado
 from .base import HORA_ARG, sesion_http
+from .modo_lluvia import ModoLluvia
 from .fuentes import comunidad, davis, municipio_lp, ogimet, pronosticos, thingspeak, wunderground
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,9 @@ RECOLECTORES = {
 }
 
 # Cuánto hacia atrás pide cada fuente en el funcionamiento normal.
+# Fuentes de EMAs: tardan segundos y van en un loop aparte (ver para_siempre).
+RAPIDAS = ("thingspeak", "wunderground", "davis", "municipio_lp")
+
 VENTANA = {
     "thingspeak": timedelta(hours=6),
     "wunderground": timedelta(hours=26),  # se piden días completos (hoy y ayer)
@@ -290,15 +294,44 @@ class Ingesta:
             self.conn = db.conectar()
 
     def para_siempre(self, limite_sin_progreso_min=30):
+        """Dos loops en paralelo, cada uno con su conexión a la base:
+        - el de las fuentes RÁPIDAS (EMAs: ThingSpeak, Wunderground, Davis,
+          Municipalidad), que tardan segundos y en modo lluvia se piden más
+          seguido;
+        - el de todo lo demás (Ogimet, cartas, pronósticos...), con tareas que
+          pueden tardar 10 minutos o más (Ogimet pide de a una estación cada 21 s).
+        Antes iban en fila: mientras Ogimet o las cartas trabajaban, las EMAs
+        esperaban, y en plena lluvia se perdía el detalle."""
         frecuencias = self.cfg.get("frecuencias_min", {})
-        proxima = {t: 0.0 for t in frecuencias}
+        rapidas = {t: m for t, m in frecuencias.items() if t in RAPIDAS}
+        lentas = {t: m for t, m in frecuencias.items() if t not in RAPIDAS}
         self.ultimo_progreso = time.time()
-        iniciar_guardian(self, limite_sin_progreso_min * 60)
+        vigiladas = [self]
+        if rapidas:
+            otra = Ingesta(self.cfg, None)          # se conecta sola en la primera vuelta
+            otra.ultimo_progreso = time.time()
+            otra.modo_lluvia = ModoLluvia(self.cfg.get("modo_lluvia"), self.cfg.get("estaciones", []))
+            vigiladas.append(otra)
+            threading.Thread(target=otra.loop, args=(rapidas,), daemon=True, name="rapidas").start()
+        iniciar_guardian(vigiladas, limite_sin_progreso_min * 60)
+        self.loop(lentas)
+
+    def loop(self, frecuencias):
+        ultima = {t: None for t in frecuencias}
+        lluvia = getattr(self, "modo_lluvia", None)
         while True:
-            ahora = time.time()
+            if lluvia:
+                try:
+                    self.asegurar_conexion()
+                    lluvia.actualizar(self.conn)
+                except Exception as ex:
+                    log.warning("Modo lluvia: %s", str(ex)[:200])
             for tarea, minutos in frecuencias.items():
-                if ahora >= proxima[tarea]:
-                    proxima[tarea] = ahora + minutos * 60
+                if lluvia:
+                    minutos = lluvia.frecuencia(tarea, minutos)
+                ahora = time.time()
+                if ultima[tarea] is None or ahora >= ultima[tarea] + minutos * 60:
+                    ultima[tarea] = ahora
                     try:
                         self.asegurar_conexion()
                         self.correr(tarea)
@@ -306,12 +339,16 @@ class Ingesta:
                         # Queda registrado en ingesta_log; en el log, una línea alcanza.
                         log.warning("Tarea %s falló: %s", tarea, str(ex)[:300])
                     self.ultimo_progreso = time.time()
+            # Sin tareas pendientes, el loop rápido igual "avanza" (el guardián
+            # lo vigila solo para saber que no se colgó una consulta).
+            if lluvia:
+                self.ultimo_progreso = time.time()
             time.sleep(20)
 
 
-def iniciar_guardian(ingesta, limite_seg):
-    """Perro guardián: un hilo aparte que mira si el loop sigue avanzando. Si
-    pasa `limite_seg` sin que termine ninguna tarea ni lata una tarea larga
+def iniciar_guardian(ingestas, limite_seg):
+    """Perro guardián: un hilo aparte que mira si los loops siguen avanzando. Si
+    alguno pasa `limite_seg` sin que termine ninguna tarea ni lata una tarea larga
     (algo quedó colgado; ver meteo/latido.py), cierra el proceso; Docker lo vuelve a levantar (restart: unless-stopped)."""
     def vigilar():
         while True:
@@ -319,9 +356,11 @@ def iniciar_guardian(ingesta, limite_seg):
             # El último progreso: una tarea que terminó, o un paso de una tarea
             # larga (latido.latir, ej. cada plazo de las cartas del GFS).
             from ..latido import ultimo
-            quieto = time.time() - max(ingesta.ultimo_progreso, ultimo())
-            if quieto > limite_seg:
-                log.critical("Sin progreso hace %.0f min: reiniciando el proceso", quieto / 60)
-                logging.shutdown()
-                os._exit(1)
+            for i, ingesta in enumerate(ingestas):
+                quieto = time.time() - max(ingesta.ultimo_progreso, ultimo() if i == 0 else 0)
+                if quieto > limite_seg:
+                    log.critical("Sin progreso hace %.0f min (loop %s): reiniciando el proceso",
+                                 quieto / 60, "principal" if i == 0 else "rápido")
+                    logging.shutdown()
+                    os._exit(1)
     threading.Thread(target=vigilar, daemon=True, name="guardian").start()
