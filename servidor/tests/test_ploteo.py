@@ -156,3 +156,91 @@ def test_web_capas_fondo_y_georef(cliente, tmp_path, monkeypatch):
     assert cliente.get(r["capas"]["isobaras"]).status_code == 200
     g = cliente.get("/api/cartas/georef").json()["plo"]
     assert g["tipo"] == "lineal" and g["y"] == "merc"
+
+
+# ---------------------------------------------------------------------------
+# El cartel de cada estación y la leyenda (cartas/simbolos.py)
+# ---------------------------------------------------------------------------
+LA_PLATA = ("AAXX 10121 87593 32970 72106 10142 20118 30138 40220 52010 60001 78082 83530 "
+            "333 10187 20089 56999 82630=")
+
+
+def test_detalle_en_castellano():
+    from meteo.cartas import simbolos
+    d = {f["dato"]: f["valor"] for f in simbolos.detalle(ploteo.modelo(LA_PLATA))}
+    assert d["Temperatura"] == "14,2 °C"
+    assert d["Punto de rocío"].startswith("11,8 °C (humedad 85 %")
+    assert d["Presión al nivel del mar"] == "1022,0 hPa → en la carta: 220"
+    assert d["Tendencia en 3 h"].startswith("+1,0 hPa · Subió")
+    assert d["Viento"].startswith("del SSO (210°), 12 kt")
+    assert d["Tiempo presente"] == "80 · Chaparrón de lluvia débil"
+    assert d["Nubes bajas"].startswith("Estratocúmulos")
+    assert d["Visibilidad"] == "20 km"                          # VV 70 -> 70 - 50 km
+    assert simbolos.visibilidad(15) == "1,5 km" and simbolos.visibilidad(93) == "500 m"
+
+
+def test_grupos_explica_cada_grupo():
+    from meteo.cartas import simbolos
+    g = dict(simbolos.grupos(LA_PLATA))
+    assert g["10121"].startswith("Día 10, 12 UTC; viento en m/s")
+    assert "Argentina" in g["87593"]
+    assert g["40220"] == "Presión al nivel del mar: 1022,0 hPa"
+    assert g["333"].startswith("Comienza la sección 3")
+    assert g["10187"] == "Temperatura máxima: 18,7 °C"           # en la sección 3, el 1 es la máxima
+    alta = dict(simbolos.grupos("AAXX 10124 87047 21/58 82599 00105 47758="))
+    assert alta["47758"].startswith("Estación de altura: el nivel de 700 hPa")
+
+
+def test_leyenda_completa():
+    pytest.importorskip("metpy")
+    from meteo.cartas import simbolos
+    tablas = {t["id"]: t for t in simbolos.leyenda()}
+    assert len(tablas["ww"]["filas"]) == 100 and tablas["ww"]["filas"][95][1]   # con su símbolo
+    assert [f[0] for f in tablas["nubosidad"]["filas"]] == [str(i) for i in range(10)]
+    assert simbolos.ruta_fuente().exists()
+
+
+def test_zonas_caen_sobre_la_estacion(region):
+    p = {"id": "plo", "region": list(region), "ancho_px": 700, "radio_km": 42}
+    lista = ploteo.estaciones(_texto(), TS)
+    z = ploteo.zonas(p, lista)
+    assert 0 < len(z) <= len(lista)
+    # Mismo cálculo que el dibujo: la caja de La Plata rodea su lugar en la imagen.
+    import cartopy.crs as ccrs
+    fig, ax = ploteo._figura(region, 700)
+    fig.canvas.draw()
+    alto = ploteo.alto_px(region, 700)
+    assert alto == round(fig.get_size_inches()[1] * fig.dpi)
+    for e in z[:5]:
+        lat, lon, _ = ploteo.ubicaciones()[e["omm"]]
+        x, y = ax.transData.transform(ax.projection.transform_point(lon, lat, ccrs.PlateCarree()))
+        x1, y1, x2, y2 = e["caja"]
+        assert x1 < x < x2 and y1 < alto - y < y2
+        assert e["detalle"] and e["grupos"][0][0] == "AAXX" and e["enlace"].endswith(f"ind={e['omm']}&lang=es")
+
+
+def test_vuelta_guarda_zonas_y_completa_las_viejas(region, tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(ploteo, "bajar", lambda ts, bloques, sesion: _texto(20))
+    monkeypatch.setattr(ploteo, "dibujar_fondo", lambda region, ancho: _png_chico())
+    monkeypatch.setattr(descarga.time, "sleep", lambda s: None)
+    p = {"id": "plo", "nombre": "Ploteo", "fuente": "ploteo", "region": list(region), "horas_utc": [12], "ancho_px": 500}
+    ahora = TS + timedelta(hours=2)
+    descarga._correr_ploteo([p], tmp_path, None, desde=TS - timedelta(hours=1), ahora=ahora)
+    zonas = archivo.ruta_areas(tmp_path, "plo", TS)
+    assert json.loads(zonas.read_text())[0]["detalle"]
+    # Una carta de antes (sin zonas): se agregan sin redibujar ni volver a pedir.
+    zonas.unlink()
+    monkeypatch.setattr(ploteo, "bajar", lambda *a: pytest.fail("no tenía que bajar"))
+    monkeypatch.setattr(ploteo, "dibujar", lambda *a: pytest.fail("no tenía que redibujar"))
+    assert descarga._correr_ploteo([p], tmp_path, None, desde=TS - timedelta(hours=1), ahora=ahora + timedelta(minutes=30)) == 0
+    assert zonas.exists()
+
+
+def test_web_leyenda_fuente_y_ejemplo(cliente):
+    pytest.importorskip("metpy")
+    assert {t["id"] for t in cliente.get("/api/cartas/ploteo/leyenda").json()} >= {"ww", "nubosidad", "CL", "tendencia"}
+    f = cliente.get("/api/cartas/ploteo/simbolos.ttf")
+    assert f.status_code == 200 and f.headers["content-type"] == "font/ttf"
+    img = cliente.get("/api/cartas/ploteo/ejemplo.png")
+    assert img.status_code == 200 and img.content[:4] == b"\x89PNG"

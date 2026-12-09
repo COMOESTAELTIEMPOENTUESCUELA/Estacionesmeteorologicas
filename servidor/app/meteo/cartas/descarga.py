@@ -666,6 +666,15 @@ def _correr_ploteo(productos, raiz, sesion, desde=None, hasta=None, ahora=None):
         de_esta_hora = [p for p in productos if ts.hour in horas_de[p["id"]]]
         faltan = [p for p in de_esta_hora if not archivo.existe(raiz, p["id"], ts)]
         f = ploteo.ruta_synop(raiz, ts)
+        # Cartas dibujadas antes de que existieran las zonas (el cartel de cada
+        # estación): se agregan con el SYNOP ya guardado, sin redibujar.
+        if f.exists():
+            for p in de_esta_hora:
+                if p not in faltan and not archivo.ruta_areas(raiz, p["id"], ts).exists():
+                    try:
+                        archivo.guardar_areas(raiz, p["id"], ts, ploteo.zonas(p, ploteo.estaciones(f.read_text(encoding="utf-8"), ts)))
+                    except Exception as ex:
+                        log.warning("cartas %s %s: zonas: %s", p["id"], ts, str(ex)[:200])
         bajado = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc) if f.exists() else None
         redibujar = bajado is not None and bajado < ts + PLOTEO_REDIBUJO <= ahora
         if not faltan and not redibujar:
@@ -698,6 +707,7 @@ def _correr_ploteo(productos, raiz, sesion, desde=None, hasta=None, ahora=None):
                                                                               int(p.get("ancho_px") or ploteo.ANCHO_PX)))
                 carta, isobaras = ploteo.dibujar(p, lista, ts)
                 archivo.guardar_capa(raiz, p["id"], ts, "isobaras", isobaras)
+                archivo.guardar_areas(raiz, p["id"], ts, ploteo.zonas(p, lista))
                 archivo.guardar(raiz, p["id"], ts, carta)          # al final: "existe" = completa
                 nuevas += 1
                 log.info("cartas %s %s: %d estaciones", p["id"], ts, len(lista))

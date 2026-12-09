@@ -1357,6 +1357,30 @@ def estaciones_omm():
     return ogimet.nombres_omm()
 
 
+@app.get("/api/cartas/ploteo/leyenda")
+def ploteo_leyenda():
+    """Qué significa cada símbolo de la carta de ploteo (tablas de la OMM, en castellano)."""
+    from ..cartas import simbolos
+    return simbolos.leyenda()
+
+
+@app.get("/api/cartas/ploteo/simbolos.ttf")
+def ploteo_fuente():
+    """La fuente de símbolos meteorológicos de MetPy: el navegador dibuja
+    los mismos símbolos que la carta, nítidos y del color del tema."""
+    from ..cartas import simbolos
+    return FileResponse(simbolos.ruta_fuente(), media_type="font/ttf",
+                        headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/api/cartas/ploteo/ejemplo.png")
+def ploteo_ejemplo():
+    """Un modelo de estación con cada dato señalado."""
+    from ..cartas import simbolos
+    return Response(simbolos.ejemplo_png(), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/api/cartas/observaciones")
 def observaciones_de_la_hora(ts: datetime):
     """Lo observado a la hora de la carta: el SYNOP de esa hora de cada

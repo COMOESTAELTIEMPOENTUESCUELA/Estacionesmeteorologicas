@@ -196,6 +196,13 @@ def estaciones(texto, ts):
 # ---------------------------------------------------------------------------
 # Dibujo
 # ---------------------------------------------------------------------------
+def _proyeccion(region):
+    import cartopy.crs as ccrs
+    # Mercator, como las demás cartas del grupo (Bentley, GFS): así las
+    # herramientas del visor (distancia, desplazamiento, área) andan igual.
+    return ccrs.Mercator(central_longitude=(region[0] + region[1]) / 2)
+
+
 def _figura(region, ancho_px):
     """Figura y ejes con el encuadre fijo: las tres capas salen idénticas."""
     import cartopy.crs as ccrs
@@ -203,9 +210,7 @@ def _figura(region, ancho_px):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     lon0, lon1, lat0, lat1 = region
-    # Mercator, como las demás cartas del grupo (Bentley, GFS): así las
-    # herramientas del visor (distancia, desplazamiento, área) andan igual.
-    proy = ccrs.Mercator(central_longitude=(lon0 + lon1) / 2)
+    proy = _proyeccion(region)
     dpi = 100
     # La figura toma la proporción de la región ya proyectada: el mapa la
     # llena entera, sin franjas vacías (se mide sobre todo el borde: sirve
@@ -287,27 +292,35 @@ def dibujar_isobaras(lista, region, ancho_px):
 
 # Prioridad al ralear (cuando dos estaciones se superponen queda la más
 # completa; las del grupo, siempre).
+def ralear(lista, region, radio_km):
+    """Las estaciones que entran en la carta, sin que se pisen: si dos están a
+    menos de radio_km, queda la más completa (La Plata y las de Buenos Aires
+    primero). -> (lista, coordenadas en la proyección)."""
+    import cartopy.crs as ccrs
+    import numpy as np
+    from metpy.calc import reduce_point_density
+    lon0, lon1, lat0, lat1 = region
+    lista = [e for e in lista if lon0 - 1 <= e["lon"] <= lon1 + 1 and lat0 - 1 <= e["lat"] <= lat1 + 1]
+    if not lista:
+        return [], np.empty((0, 2))
+    xy = _proyeccion(region).transform_points(ccrs.PlateCarree(), np.array([e["lon"] for e in lista]),
+                                              np.array([e["lat"] for e in lista]))[:, :2]
+    completitud = np.array([PRIORIDAD.get(e["omm"], 0) + sum(k in e for k in ("T", "Td", "pnm", "viento", "ww", "N"))
+                            for e in lista])
+    quedan = reduce_point_density(xy, radio_km * 1000, priority=completitud)
+    return [e for e, q in zip(lista, quedan) if q], xy[quedan]
+
+
 PRIORIDAD = {"87593": 100, "87576": 90, "87582": 90, "87585": 90}
 
 
 def dibujar_estaciones(lista, region, ancho_px, titulo, radio_km=55):
-    import cartopy.crs as ccrs
     import numpy as np
-    from metpy.calc import reduce_point_density
     from metpy.plots import (StationPlot, current_weather, high_clouds, low_clouds, mid_clouds,
                              pressure_tendency, sky_cover)
     fig, ax = _figura(region, ancho_px)
     proy = ax.projection
-    lon0, lon1, lat0, lat1 = region
-    lista = [e for e in lista if lon0 - 1 <= e["lon"] <= lon1 + 1 and lat0 - 1 <= e["lat"] <= lat1 + 1]
-    if lista:
-        xy = proy.transform_points(ccrs.PlateCarree(), np.array([e["lon"] for e in lista]),
-                                   np.array([e["lat"] for e in lista]))[:, :2]
-        completitud = np.array([PRIORIDAD.get(e["omm"], 0) + sum(k in e for k in ("T", "Td", "pnm", "viento", "ww", "N"))
-                                for e in lista])
-        quedan = reduce_point_density(xy, radio_km * 1000, priority=completitud)
-        lista = [e for e, q in zip(lista, quedan) if q]
-        xy = xy[quedan]
+    lista, xy = ralear(lista, region, radio_km)
     if lista:
         def col(clave, faltante=np.nan):
             return np.array([e.get(clave) if e.get(clave) is not None else faltante for e in lista], dtype=float)
@@ -356,6 +369,42 @@ def dibujar(p, lista, ts):
     region, ancho = tuple(p["region"]), int(p.get("ancho_px") or ANCHO_PX)
     carta = dibujar_estaciones(lista, region, ancho, titulo(ts, p["nombre"]), float(p.get("radio_km", 55)))
     return carta, dibujar_isobaras(lista, region, ancho)
+
+
+def zonas(p, lista):
+    """Dónde quedó cada estación en la imagen y qué dice (para el cartel que
+    aparece al tocarla en el visor): [{"omm", "caja", "nombre", "detalle",
+    "grupos", "mensaje", "enlace"}], la caja en píxeles de la carta."""
+    from . import ogimet, simbolos
+    region, ancho = tuple(float(x) for x in p["region"]), int(p.get("ancho_px") or ANCHO_PX)
+    alto = alto_px(region, ancho)
+    g = georef(region)
+    merc = lambda lat: math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+    nombres = ogimet.nombres_omm()
+    salida = []
+    for e in ralear(lista, region, float(p.get("radio_km", 55)))[0]:
+        x = (g["ax"] * e["lon"] + g["bx"]) * ancho
+        y = (g["ay"] * merc(e["lat"]) + g["by"]) * alto
+        salida.append({
+            "omm": e["omm"], "caja": [round(x - 16), round(y - 16), round(x + 16), round(y + 16)],
+            "nombre": nombres.get(e["omm"]), "altura": e.get("altura"),
+            "texto": " · ".join(f"{f['dato']}: {f['valor']}" for f in simbolos.detalle(e)[:4]),
+            "detalle": simbolos.detalle(e), "grupos": simbolos.grupos(e["mensaje"]), "mensaje": e["mensaje"],
+            "enlace": f"https://www.ogimet.com/cgi-bin/gsynres?ind={e['omm']}&lang=es",
+        })
+    return salida
+
+
+def alto_px(region, ancho_px):
+    """El alto de la carta (el mismo cálculo que _figura)."""
+    import cartopy.crs as ccrs
+    import numpy as np
+    lon0, lon1, lat0, lat1 = region
+    n = 60
+    borde_lon = np.concatenate([np.linspace(lon0, lon1, n), np.full(n, lon1), np.linspace(lon1, lon0, n), np.full(n, lon0)])
+    borde_lat = np.concatenate([np.full(n, lat0), np.linspace(lat0, lat1, n), np.full(n, lat1), np.linspace(lat1, lat0, n)])
+    xy = _proyeccion(region).transform_points(ccrs.PlateCarree(), borde_lon, borde_lat)
+    return round(ancho_px * (xy[:, 1].max() - xy[:, 1].min()) / (xy[:, 0].max() - xy[:, 0].min()))
 
 
 def georef(region):

@@ -1004,3 +1004,15 @@ Cómo se arma (`app/meteo/cartas/ploteo.py`):
 
 La ubicación de las estaciones viene de `estaciones_omm_ubicacion.csv`
 (tabla `sfstns.tbl` de GEMPAK/MetPy, licencia BSD-3).
+
+**Tocar una estación** (con la manito ✋) abre su observación completa en
+castellano: cada dato con su símbolo, la humedad calculada con T y Td, y el
+mensaje SYNOP grupo por grupo. Cada carta guarda dónde quedó cada estación en
+`cartas/_areas/<producto>/…json`. Las cartas que ya estaban dibujadas reciben
+ese archivo en la vuelta siguiente, sin redibujarse.
+
+El botón **❓ Símbolos** abre la leyenda: el modelo de estación de ejemplo con
+cada dato señalado (`/api/cartas/ploteo/ejemplo.png`), cómo leer la presión y
+las tablas de la OMM (ww, nubosidad, CL, CM, CH, tendencia, tiempo pasado),
+en `app/meteo/cartas/simbolos.py`. Los símbolos se dibujan en el navegador con
+la misma fuente que usa MetPy (`/api/cartas/ploteo/simbolos.ttf`).
