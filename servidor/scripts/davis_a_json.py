@@ -10,7 +10,9 @@ Qué arregla respecto del .txt original:
   - si el archivo cambia de columnas (alguien tocó la configuración del
     WeatherLink), se detiene con un error en vez de mezclar variables.
 
-Uso:
+Uso (lo normal: las dos combinadas en una sola estación):
+  python3 davis_a_json.py --torre https://.../davis/torre/downld08.txt --campo https://.../davis/campo/downld08.txt --json fcag.json --csv fcag.csv
+Una sola (para revisar un equipo):
   python3 davis_a_json.py --estacion torre https://.../davis/torre/downld08.txt --json torre.json --csv torre.csv
   python3 davis_a_json.py --estacion campo https://.../davis/campo/downld08.txt --json campo.json --csv campo.csv
 
@@ -59,6 +61,26 @@ ESTACIONES = {
                                ("indice_thw", "°C", "num")] + _P + _GD + _IN + _DIAG,
     },
 }
+# La estación de la FCAG son DOS equipos Davis que se complementan:
+#   torre: anemómetro a 40 m (por encima de los árboles), radiación solar y UV;
+#   campo: temperatura, humedad, lluvia y presión (el abrigo a altura normal).
+# Cada consola igual escribe todas sus columnas: lo que no mide sale "---" o 0
+# (el anemómetro de campo no está: 0 km/h fijo). Eso NO es una falla.
+# Además, los índices que combinan temperatura con viento o sol los calcula cada
+# consola con SUS sensores (en campo, con viento 0; en la torre, sin temperatura):
+# son incorrectos en las dos, así que no se publican.
+NO_MIDE = {
+    "torre": {"temp_out", "temp_max", "temp_min", "hum_out", "punto_rocio", "sensacion_viento", "indice_calor",
+              "indice_thw", "indice_thsw", "grados_dia_calor", "grados_dia_frio", "evapotranspiracion"},
+    "campo": {"viento_vel", "viento_dir", "viento_recorrido", "rafaga_vel", "rafaga_dir",
+              "sensacion_viento", "indice_thw"},
+}
+# Al combinar: de la torre, solo esto; el resto de campo.
+DE_TORRE = ["viento_vel", "viento_dir", "viento_recorrido", "rafaga_vel", "rafaga_dir",
+            "rad_solar", "energia_solar", "rad_solar_max", "uv_indice", "uv_dosis", "uv_max"]
+DE_CAMPO = ["temp_out", "temp_max", "temp_min", "hum_out", "punto_rocio", "indice_calor",
+            "presion", "lluvia", "lluvia_intensidad", "grados_dia_calor", "grados_dia_frio"]
+
 # Variables internas de la consola (sala, no aire exterior) o de diagnóstico:
 # no se comparten salvo que el organismo las pida.
 INTERNAS = {"temp_in", "hum_in", "punto_rocio_in", "indice_calor_in", "emc_in", "densidad_aire_in",
@@ -66,14 +88,18 @@ INTERNAS = {"temp_in", "hum_in", "punto_rocio_in", "indice_calor_in", "emc_in", 
 
 
 def metadatos(est):
+    nombre = "Estación meteorológica FCAG-UNLP (torre + campo)" if est == "combinada" else ESTACIONES[est]["nombre"]
     return {
-        "estacion": ESTACIONES[est]["nombre"],
+        "estacion": nombre,
         "institucion": "Facultad de Ciencias Astronómicas y Geofísicas, Universidad Nacional de La Plata",
         "cita": "Datos: Estación meteorológica de la FCAG-UNLP",
         "latitud": None, "longitud": None, "altura_m": None,          # COMPLETAR con el director
-        "alturas_sensores_m": {"viento": None, "temperatura_humedad": None, "lluvia": None},
+        # El viento es a 40 m, NO a los 10 m estándar de la OMM: a 40 m sopla más fuerte.
+        # Quien lo use tiene que saberlo (no se "baja" a 10 m: eso depende de la rugosidad
+        # del lugar y de la estabilidad, y es una estimación).
+        "alturas_sensores_m": {"viento": 40, "radiacion_uv": None, "temperatura_humedad": None, "lluvia": None},
         "hora": "UTC, fin del intervalo de registro",
-        "fuente": "WeatherLink, archivo de descarga (downld08.txt)",
+        "fuente": "WeatherLink, archivos de descarga (downld08.txt) de la torre y de campo",
     }
 
 
@@ -135,16 +161,30 @@ def convertir(texto, est):
                      "¿Cambió la configuración del WeatherLink? Revisar ESTACIONES antes de seguir.\n" + linea)
         reg = {"fecha_utc": fecha_hora(partes[0], partes[1]).strftime("%Y-%m-%dT%H:%M:%SZ")}
         for (nombre, _, tipo), t in zip(columnas, partes[2:]):
-            if nombre not in INTERNAS:
+            if nombre not in INTERNAS and nombre not in NO_MIDE[est]:
                 reg[nombre] = valor(t, tipo)
-        # La ET la calcula la consola con temperatura y humedad (y radiación):
-        # sin temperatura exterior, el 0.00 que escribe es falso, no "no evaporó".
-        if "evapotranspiracion" in reg and (reg["temp_out"] is None or reg["hum_out"] is None):
-            reg["evapotranspiracion"] = None
         registros.append(reg)
     # Por si el archivo trae repetidos o desordenados.
     unicos = {r["fecha_utc"]: r for r in registros}
     return [unicos[k] for k in sorted(unicos)]
+
+
+def combinar(torre, campo):
+    """Una fila por hora: el viento, la radiación y el UV de la torre; lo demás de campo.
+    Si a una hora le falta una de las dos, esas variables quedan vacías."""
+    t = {r["fecha_utc"]: r for r in torre}
+    c = {r["fecha_utc"]: r for r in campo}
+    salida = []
+    for f in sorted(set(t) | set(c)):
+        reg = {"fecha_utc": f}
+        for v in DE_CAMPO:
+            reg[v] = c.get(f, {}).get(v)
+        for v in DE_TORRE:
+            reg[v] = t.get(f, {}).get(v)
+        reg["recepcion_iss_torre"] = t.get(f, {}).get("recepcion_iss")
+        reg["recepcion_iss_campo"] = c.get(f, {}).get("recepcion_iss")
+        salida.append(reg)
+    return salida
 
 
 def avisos(registros):
@@ -153,9 +193,9 @@ def avisos(registros):
     salida = []
     if not registros:
         return salida
-    horas = len(registros) * (registros[0].get("intervalo") or 5) / 60
+    horas = len(registros) * 5 / 60                     # registros cada 5 min
     for var in registros[0]:
-        if var in ("fecha_utc", "intervalo"):
+        if var == "fecha_utc":
             continue
         valores = [r[var] for r in registros]
         if all(v is None for v in valores):
@@ -169,16 +209,27 @@ def avisos(registros):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("origen", help="downld08.txt (archivo o URL)")
-    ap.add_argument("--estacion", required=True, choices=sorted(ESTACIONES), help="qué estación es (cambia las columnas)")
+    ap.add_argument("origen", nargs="?", help="downld08.txt de UNA estación (archivo o URL), con --estacion")
+    ap.add_argument("--estacion", choices=sorted(ESTACIONES), help="qué estación es (cambia las columnas)")
+    ap.add_argument("--torre", help="downld08.txt de la torre, para combinar (con --campo)")
+    ap.add_argument("--campo", help="downld08.txt de campo, para combinar (con --torre)")
     ap.add_argument("--json", help="archivo JSON de salida")
     ap.add_argument("--csv", help="archivo CSV de salida")
     a = ap.parse_args()
-    registros = convertir(leer(a.origen), a.estacion)
-    unidades = {n: u for n, u, _ in ESTACIONES[a.estacion]["columnas"] if n not in INTERNAS}
+    todas = {n: u for e in ESTACIONES.values() for n, u, _ in e["columnas"]}
+    if a.torre and a.campo:
+        est = "combinada"
+        registros = combinar(convertir(leer(a.torre), "torre"), convertir(leer(a.campo), "campo"))
+    elif a.origen and a.estacion:
+        est = a.estacion
+        registros = convertir(leer(a.origen), est)
+    else:
+        ap.error("usar --torre URL --campo URL (combinada), o --estacion torre|campo URL (una sola)")
+    unidades = {n: todas.get(n.replace("_torre", "").replace("_campo", ""), "") for n in (registros[0] if registros else {})
+                if n != "fecha_utc"}
     problemas = avisos(registros)
     if a.json:
-        salida = {"metadatos": metadatos(a.estacion), "unidades": unidades, "avisos_calidad": problemas,
+        salida = {"metadatos": metadatos(est), "unidades": unidades, "avisos_calidad": problemas,
                   "generado_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                   "registros": registros}
         tmp = a.json + ".tmp"                              # escribir y renombrar: quien lee nunca ve un archivo a medias
