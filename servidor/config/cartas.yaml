@@ -259,6 +259,33 @@ productos:
     sector: ssa
     banda: EXTENT3
 
+  # --- Carta de ploteo de superficie (propia, cartas/ploteo.py) -----------
+  # El modelo de estación de la OMM con los SYNOP de Ogimet, como las cartas
+  # del SMN: temperatura, rocío, presión, tendencia, nubosidad, tiempo
+  # presente, nubes y viento en nudos (barbas del Hemisferio Sur). Las
+  # isobaras (cada 4 hPa) se trazan solas y son una capa aparte: el botón
+  # "Isobaras" del visor las oculta para practicar el trazado a mano.
+  # Cada 3 horas; se dibuja 90 min después de la hora y se redibuja una vez a
+  # las 4 h (llegan SYNOP atrasados). Bloques OMM: 87 Argentina, 86 Uruguay y
+  # Paraguay, 85 Chile y Bolivia, 83 Brasil (un pedido a Ogimet por bloque).
+  # radio_km: dos estaciones más cerca que esto no entran las dos (se superponen).
+  - id: ploteo_superficie
+    nombre: "Carta de ploteo de superficie (SYNOP)"
+    nivel: "Superficie"
+    fuente: ploteo
+    horas_utc: [0, 3, 6, 9, 12, 15, 18, 21]
+    bloques: [87, 86, 85, 83]
+    region: [-76.0, -48.0, -56.0, -21.0]       # lon mín, lon máx, lat mín, lat máx
+    radio_km: 75
+  - id: ploteo_superficie_centro
+    nombre: "Carta de ploteo · centro-este (Buenos Aires, Litoral y Uruguay)"
+    nivel: "Superficie"
+    fuente: ploteo
+    horas_utc: [0, 3, 6, 9, 12, 15, 18, 21]
+    bloques: [87, 86, 85, 83]
+    region: [-66.0, -53.0, -40.0, -29.0]
+    radio_km: 42
+
   # --- Ogimet: mapas de observaciones de superficie ----------------------
   # https://www.ogimet.com/cgi-bin/gsynop?zona=amersurs&... : una consulta
   # trae ~12 mapas de esa hora; "codigo" elige cuál (Te temperatura, Td rocío,

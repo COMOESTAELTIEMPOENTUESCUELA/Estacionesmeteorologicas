@@ -137,6 +137,19 @@ def guardar_areas(raiz, producto, ts, lista):
     _escribir(ruta_areas(raiz, producto, ts), json.dumps(lista, ensure_ascii=False).encode("utf-8"))
 
 
+def ruta_capa(raiz, producto, ts, capa):
+    """Capa transparente de una carta, que el visor pone o saca (ej. las
+    isobaras de la carta de ploteo)."""
+    ts = ts.astimezone(timezone.utc)
+    return Path(raiz) / "cartas" / "_capas" / producto / f"{ts:%Y}" / f"{ts:%m}" / f"{producto}_{ts:%Y%m%d%H}_{capa}.png"
+
+
+def guardar_capa(raiz, producto, ts, capa, datos):
+    if tipo_imagen(datos) != "png":
+        raise ValueError("la capa tiene que ser PNG")
+    _escribir(ruta_capa(raiz, producto, ts, capa), datos)
+
+
 def ruta_fondo(raiz, nombre, ext="png"):
     return Path(raiz) / "cartas" / "_fondos" / f"{nombre}.{ext}"
 

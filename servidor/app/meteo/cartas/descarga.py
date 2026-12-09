@@ -6,6 +6,7 @@ para no cargar los servidores ajenos.
 import fcntl
 import hashlib
 import logging
+import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -81,6 +82,8 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
         if p["fuente"] == "glm":
             nuevas += _correr_rayos(p, raiz, sesion, tuple(p.get("horas_utc", horas)), tormenta)
             continue
+        if p["fuente"] == "ploteo":
+            continue      # se arman abajo, todas juntas (los mismos SYNOP para todas)
         if p["fuente"] in ("gfs", "gfs_pronostico", "gfs_analisis"):
             continue      # se dibujan abajo, todas juntas (un solo archivo del GFS para las cuatro)
         if p["fuente"] != "bentley":
@@ -149,6 +152,11 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
     ahora = datetime.now(timezone.utc) - OGIMET_MARGEN
     desde = ahora - timedelta(hours=OGIMET_HORAS_ATRAS)
     nuevas += _correr_ogimet(cfg, raiz, sesion, desde, ahora)
+    try:
+        nuevas += _correr_ploteo([p for p in activos if p["fuente"] == "ploteo"], raiz, sesion)
+    except Exception as ex:
+        errores.append(f"ploteo: {str(ex)[:150]}")
+        log.warning("cartas: %s", errores[-1])
     # Las archivadas antes de que existieran las miniaturas (o si alguna falló).
     mins = archivo.completar_miniaturas(raiz, [p["id"] for p in activos if p["fuente"] != "gfs_pronostico"])
     log.info("cartas: %d nuevas%s", nuevas, f", {mins} miniaturas completadas" if mins else "")
@@ -634,6 +642,70 @@ def _correr_rayos(p, raiz, sesion, horas_utc, tormenta, desde=None, hasta=None, 
     return nuevas
 
 
+# Carta de ploteo (cartas/ploteo.py): los SYNOP llegan a Ogimet en la hora
+# siguiente; se espera un poco antes de dibujar, y se vuelve a bajar y dibujar
+# UNA vez unas horas después, porque algunas estaciones mandan tarde.
+PLOTEO_ESPERA = timedelta(minutes=90)
+PLOTEO_REDIBUJO = timedelta(hours=4)
+PLOTEO_HORAS_ATRAS = 24
+PLOTEO_HORAS = (0, 3, 6, 9, 12, 15, 18, 21)
+
+
+def _correr_ploteo(productos, raiz, sesion, desde=None, hasta=None, ahora=None):
+    if not productos:
+        return 0
+    from . import ploteo
+    ahora = ahora or datetime.now(timezone.utc)
+    hasta = min(hasta or ahora, ahora - PLOTEO_ESPERA)
+    desde = desde or hasta - timedelta(hours=PLOTEO_HORAS_ATRAS)
+    horas_de = {p["id"]: tuple(p.get("horas_utc", PLOTEO_HORAS)) for p in productos}
+    todas = tuple(sorted({h for hs in horas_de.values() for h in hs}))
+    bloques = sorted({str(b) for p in productos for b in p.get("bloques", (87, 86, 85, 83))})
+    nuevas = 0
+    for ts in horas_sinopticas(desde, hasta, todas):
+        de_esta_hora = [p for p in productos if ts.hour in horas_de[p["id"]]]
+        faltan = [p for p in de_esta_hora if not archivo.existe(raiz, p["id"], ts)]
+        f = ploteo.ruta_synop(raiz, ts)
+        bajado = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc) if f.exists() else None
+        redibujar = bajado is not None and bajado < ts + PLOTEO_REDIBUJO <= ahora
+        if not faltan and not redibujar:
+            continue
+        antes = ploteo.estaciones(f.read_text(encoding="utf-8"), ts) if bajado else []
+        if not bajado or redibujar:
+            texto = ploteo.bajar(ts, bloques, sesion)
+            time.sleep(PAUSA_OGIMET_SEG)
+            lista = ploteo.estaciones(texto, ts)
+            if len(lista) >= max(len(antes), 1):
+                archivo._escribir(f, texto.encode("utf-8"))
+            elif not antes:
+                log.info("ploteo %s: Ogimet no devolvió estaciones; se reintenta en la próxima vuelta", ts)
+                continue
+            else:                       # la segunda bajada trajo menos: se queda la primera
+                lista = antes
+            # La fecha del archivo dice CUÁNDO se bajó (con el mismo "ahora" de la vuelta).
+            os.utime(f, (ahora.timestamp(), ahora.timestamp()))
+            if redibujar and len(lista) > len(antes):
+                faltan = de_esta_hora
+            elif redibujar:
+                continue                # no llegó nada nuevo: no hace falta redibujar
+        else:
+            lista = antes
+        for p in faltan:
+            try:
+                nombre = ploteo.nombre_fondo(p)
+                if not archivo.fondo(raiz, nombre):
+                    archivo.guardar_fondo(raiz, nombre, ploteo.dibujar_fondo(tuple(p["region"]),
+                                                                              int(p.get("ancho_px") or ploteo.ANCHO_PX)))
+                carta, isobaras = ploteo.dibujar(p, lista, ts)
+                archivo.guardar_capa(raiz, p["id"], ts, "isobaras", isobaras)
+                archivo.guardar(raiz, p["id"], ts, carta)          # al final: "existe" = completa
+                nuevas += 1
+                log.info("cartas %s %s: %d estaciones", p["id"], ts, len(lista))
+            except Exception as ex:
+                log.warning("cartas %s %s: %s", p["id"], ts, str(ex)[:200])
+    return nuevas
+
+
 def horas_sinopticas(desde, hasta, horas_utc):
     t = desde.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
     while t <= hasta:
@@ -728,6 +800,10 @@ def correr_historico(cfg, raiz, sesion, desde, hasta, tormenta=None, forzar=Fals
         # Ojo: una consulta "pesada" cada 20 s por IP. Con el servicio corriendo
         # a la vez se cruzan; por eso una_sola_descarga() bloquea la otra.
         salida["ogimet"] = _correr_ogimet(cfg, raiz, sesion, desde, hasta)
+        ploteo_p = [p for p in cfg["productos"] if p.get("activo", True) and p.get("descargar", True)
+                    and p["fuente"] == "ploteo"]
+        if ploteo_p:
+            salida["ploteo"] = _correr_ploteo(ploteo_p, raiz, sesion, desde, hasta)
     return salida
 
 

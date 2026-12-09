@@ -879,6 +879,8 @@ tr.sep-red td { background: var(--plano); font-weight: 600; font-size: 12px; col
 .carta img { width: 100%; height: auto; display: block; border-radius: 6px; border: 1px solid var(--borde); cursor: zoom-in; background: var(--plano); }
 /* Mapas de Ogimet: la imagen es transparente y la geografía va de fondo */
 img.con-fondo { background-color: #fff !important; background-size: 100% 100%; background-repeat: no-repeat; }
+/* Carta de ploteo: botón de las isobaras (prendido = se ven) */
+#c-isobaras[aria-pressed="true"] { background: var(--ins-amarillo, #f5b301); color: #111; border-color: transparent; }
 .carta .falta.chica { aspect-ratio: auto; min-height: 90px; }
 .carta .falta { aspect-ratio: 4 / 3; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; padding: 12px;
   border: 1px dashed var(--eje); border-radius: 6px; color: var(--tenue); font-size: 13px; }
@@ -3166,6 +3168,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <button class="boton" id="c-d-alejar" title="Alejar">−</button>
         <button class="boton" id="c-d-acercar" title="Acercar">+</button>
         <button class="boton" id="c-d-ajustar" title="Ver entera">Entera</button>
+        <button class="boton" id="c-isobaras" hidden aria-pressed="true" title="Mostrar u ocultar las isobaras (trazadas automáticamente con la presión de las estaciones). Ocultas: para practicar el trazado a mano (tecla I)">〰 Isobaras</button>
         <span class="c-rep-l" id="c-rep-l" hidden>
           <button class="boton c-rep-btn" id="c-rep-btn" aria-pressed="false" title="Reportes del grupo: ver en el mapa lo que se publicó con ubicación (📍) cerca de la hora de esta carta" aria-label="Reportes del grupo">📝<b id="c-rep-n"></b></button>
           <select id="c-rep-vent" hidden aria-label="Cuántas horas alrededor de la carta" title="Cuántas horas antes y después de la hora de la carta">
@@ -6308,15 +6311,32 @@ async function iniciarCartas() {
     if (e.key === "ArrowRight") { e.preventDefault(); moverCarta(6); }
     if ($("#c-dialogo").open && e.key === "ArrowUp") { e.preventDefault(); otraCarta(-1); }
     if ($("#c-dialogo").open && e.key === "ArrowDown") { e.preventDefault(); otraCarta(1); }
+    if ($("#c-dialogo").open && (e.key === "i" || e.key === "I") && !$("#c-isobaras").hidden) { e.preventDefault(); alternarIsobaras(); }
   });
   cargarCartas();
 }
 
 let cartasHora = [];        // las cartas que se están mostrando (para el visor grande)
 
+// Capas que van DEBAJO de la imagen de la carta (como fondos CSS apilados: el
+// primero queda arriba). Los mapas de Ogimet traen la geografía de fondo; la
+// carta de ploteo, además, las isobaras como capa aparte que se puede ocultar.
+let verIsobaras = (() => { try { return localStorage.getItem("cartas-isobaras") !== "0"; } catch (_) { return true; } })();
+function capasDebajo(p) {
+  const l = [];
+  if (verIsobaras && p?.capas?.isobaras) l.push(p.capas.isobaras);
+  if (p?.fondo) l.push(p.fondo);
+  return l;
+}
+const cssCapas = (p) => capasDebajo(p).map((u) => `url('${u}')`).join(", ");
+function ponerCapas(img, p) {
+  const hay = capasDebajo(p).length > 0;
+  img.classList.toggle("con-fondo", hay);
+  img.style.backgroundImage = hay ? cssCapas(p) : "";
+}
 function imgCarta(p, extra = "", chica = false) {
   // Los mapas de Ogimet vienen transparentes: la geografía se pone de fondo.
-  const fondo = p.fondo ? ` class="con-fondo" style="background-image:url('${esc(p.fondo)}')"` : "";
+  const fondo = capasDebajo(p).length ? ` class="con-fondo" data-carta-id="${esc(p.id)}" style="background-image:${esc(cssCapas(p))}"` : "";
   // En la placa, la miniatura (5 a 10 veces más liviana); la completa se baja
   // al abrirla en grande para hacer zoom.
   const src = chica && p.miniatura ? p.miniatura : p.url;
@@ -7404,11 +7424,24 @@ function mostrarEnVisor() {
     return;
   }
   img.src = p.url;
-  img.className = p.fondo ? "con-fondo" : "";
-  img.style.backgroundImage = p.fondo ? `url('${p.fondo}')` : "";
+  img.className = "";
+  ponerCapas(img, p);
+  $("#c-isobaras").hidden = !p.capas?.isobaras;
+  $("#c-isobaras").setAttribute("aria-pressed", String(verIsobaras));
   aplicarZoom();          // al cambiar de hora se mantiene el zoom: se compara el mismo lugar
   cargarDibujoVisor(p);
   armarSuperposicion(p);
+}
+function alternarIsobaras() {
+  verIsobaras = !verIsobaras;
+  try { localStorage.setItem("cartas-isobaras", verIsobaras ? "1" : "0"); } catch (_) {}
+  $("#c-isobaras").setAttribute("aria-pressed", String(verIsobaras));
+  const p = cartasVisor().find((c) => c.id === cartaVisor);
+  if (p && !$("#c-vista img").hidden) ponerCapas($("#c-vista img"), animando() ? anim.cuadros[anim.i]?.p : p);
+  document.querySelectorAll("img[data-carta-id]").forEach((im) => {
+    const q = cartasHora.find((c) => c.id === im.dataset.cartaId);
+    if (q) ponerCapas(im, q);
+  });
 }
 function abrirCarta(id) {
   if (typeof salirDibujoGrilla === "function") salirDibujoGrilla();
@@ -7494,6 +7527,7 @@ function iniciarVisor() {
   $("#c-d-acercar").addEventListener("click", () => zoomEn(1.5));
   $("#c-d-alejar").addEventListener("click", () => zoomEn(1 / 1.5));
   $("#c-d-ajustar").addEventListener("click", () => { zoom.s = 1; aplicarZoom(); });
+  $("#c-isobaras").addEventListener("click", alternarIsobaras);
   $("#c-d-ant").addEventListener("click", () => otraCarta(-1));
   $("#c-d-sig").addEventListener("click", () => otraCarta(1));
   $("#c-d-menos").addEventListener("click", () => moverCarta(-6));
@@ -8466,7 +8500,7 @@ async function componerCarta(conDibujo = true) {
   lienzo.width = w; lienzo.height = h + 34;
   const g = lienzo.getContext("2d");
   g.fillStyle = "#fff"; g.fillRect(0, 0, w, h + 34);
-  if (p.fondo) g.drawImage(await cargarImagen(p.fondo), 0, 0, w, h);
+  for (const capa of capasDebajo(p).reverse()) g.drawImage(await cargarImagen(capa), 0, 0, w, h);   // de abajo hacia arriba
   g.drawImage(img, 0, 0, w, h);
   if (conDibujo && (dib.dibujo?.elementos.length || dib.base?.elementos.length || med.lista.length)) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${DIB_ANCHO} ${dib.alto}" preserveAspectRatio="none">${contenidoDibujo(dib.base) + contenidoDibujo(dib.dibujo) + med.lista.map((m) => svgMedida(m)).join("")}</svg>`;
@@ -8584,7 +8618,7 @@ async function prepararAnimacion() {
   const datos = await Promise.all(claves.map((k) => api(`/api/cartas?ts=${encodeURIComponent(k)}`)));
   anim.cuadros = datos.map((r, j) => ({ ts: claves[j], p: r.productos.find((x) => x.id === producto) })).filter((c) => c.p?.url);
   let listos = 0;
-  await Promise.all(anim.cuadros.map((c) => cargarImagen(c.p.url).catch(() => null)
+  await Promise.all(anim.cuadros.map((c) => Promise.all([c.p.url, ...capasDebajo(c.p)].map((u) => cargarImagen(u).catch(() => null)))
     .then(() => { $("#c-anim-estado").textContent = `cargando ${++listos}/${anim.cuadros.length}…`; })));
   const pos = $("#c-anim-pos");
   pos.max = Math.max(0, anim.cuadros.length - 1); pos.disabled = anim.cuadros.length < 2;
@@ -8596,6 +8630,7 @@ function mostrarCuadro(i) {
   $("#c-anim-pos").value = i;
   const img = $("#c-vista img");
   img.src = c.p.url;
+  ponerCapas(img, c.p);
   const t = new Date(c.ts), titulo = fmtCartaTitulo.format(t);
   $("#c-dialogo-titulo").textContent = `${titulo.charAt(0).toUpperCase()}${titulo.slice(1)} · ${String(t.getUTCHours()).padStart(2, "0")} UTC — ${tituloCarta(c.p)}`;
   $("#c-anim-estado").textContent = `${i + 1}/${anim.cuadros.length}`;

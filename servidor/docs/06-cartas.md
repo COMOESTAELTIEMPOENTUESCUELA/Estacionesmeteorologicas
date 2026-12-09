@@ -977,3 +977,30 @@ modelos»**: una columna por día con el semáforo (borde de color), el chip de
 acuerdo, máx y mín (mediana y rango 10–90 %), probabilidad de lluvia de cada
 ensamble, el entorno del WRF, ráfagas, GFS y WRF con su percentil, y las
 etiquetas. La ciudad es la misma que la de las plumas.
+
+## Carta de ploteo de superficie (SYNOP)
+
+Dos productos (`ploteo_superficie` para Sudamérica sur y `ploteo_superficie_centro`
+para Buenos Aires, Litoral y Uruguay) cada 3 h (00, 03 … 21 UTC), armados con
+los mensajes SYNOP que publica Ogimet (bloques OMM 87, 86, 85 y 83).
+
+Cómo se arma (`app/meteo/cartas/ploteo.py`):
+
+1. **Baja** los SYNOP por bloque (Ogimet admite una consulta cada 20 s; se
+   esperan 21 s) y los guarda en `cartas/_synop/AAAA/MM/synop_AAAAMMDDHH.txt`.
+2. **Decodifica** cada mensaje FM-12 al modelo de estación: nubosidad (N),
+   viento (dd, ff en nudos), T, Td, presión al nivel del mar (grupo 4PPPP;
+   el 4a3hhh de estaciones altas se ignora), tendencia (5appp), tiempo
+   presente/pasado (7wwW1W2) y nubes (8NhCLCMCH).
+3. **Dibuja** con MetPy `StationPlot` en Mercator (igual que las demás cartas,
+   así funcionan medir, dibujar y animar). La presión va en el código de 3
+   cifras: 1013,2 hPa → `132`. Las barbas apuntan al revés (`flip_barb`) por ser
+   hemisferio sur.
+4. **Isobaras automáticas** cada 4 hPa: análisis objetivo de Barnes a una
+   grilla de 40 km, apenas suavizado. Se guardan como capa aparte
+   (`cartas/_capas/<producto>/…_isobaras.png`) y en el visor se ocultan con el
+   botón **〰 Isobaras** o la tecla **I**.
+5. **Redibuja** a las 4 h si llegaron más estaciones (los SYNOP tardíos).
+
+La ubicación de las estaciones viene de `estaciones_omm_ubicacion.csv`
+(tabla `sfstns.tbl` de GEMPAK/MetPy, licencia BSD-3).

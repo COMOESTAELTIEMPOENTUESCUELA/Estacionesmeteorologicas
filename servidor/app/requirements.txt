@@ -21,6 +21,10 @@ cartopy==0.24.1
 # Lectura de GRIB2 (análisis del GFS para las cartas de diagnóstico propias):
 # la rueda trae la librería eccodes adentro, no hace falta instalar nada más.
 eccodes==2.41.0
+# Carta de ploteo de superficie: modelo de estación de la OMM (símbolos de
+# tiempo presente, nubes, tendencia y barbas) e isobaras (interpolación de
+# Barnes). Trae scipy y pandas.
+metpy==1.6.3
 # Miniaturas de las cartas (ya venía con matplotlib; se fija por usarla directo)
 pillow==11.0.0
 

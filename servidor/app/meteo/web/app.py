@@ -976,7 +976,8 @@ def _cartas_productos(con_pronosticos=False):
     except FileNotFoundError:
         return []
     horas = cfg.get("horas_utc", [0, 6, 12, 18])
-    return [{**{k: p.get(k) for k in ("id", "nombre", "nivel", "fuente", "zona", "dominio", "solo_con_tormenta", "grupo")},
+    return [{**{k: p.get(k) for k in ("id", "nombre", "nivel", "fuente", "zona", "dominio", "solo_con_tormenta", "grupo",
+                                      "region", "ancho_px")},
              "horas_utc": p.get("horas_utc", horas), "solo_archivo": p.get("descargar", True) is False,
              "pronostico": p.get("pronostico", True)}
             for p in cfg.get("productos", [])
@@ -1129,6 +1130,9 @@ def cartas_georef():
                 salida[p["id"]] = _georef_mercator()
             elif p["fuente"] == "glm" and c.get("region"):
                 salida[p["id"]] = _georef_region(c["region"])
+            elif p["fuente"] == "ploteo" and c.get("region"):
+                from ..cartas import ploteo
+                salida[p["id"]] = ploteo.georef(c["region"])
             elif p["fuente"] == "ogimet":
                 salida[p["id"]] = _georef_ogimet(p["id"]) or compartidas.get(p["id"])
             elif p["fuente"] == "star" and c.get("sector"):
@@ -1171,6 +1175,15 @@ def cartas(ts: datetime):
     for p in _cartas_productos():
         p["dibujo"] = dibujos.get(p["id"])
         f = archivo.fondo(ARCHIVO_DIR, f"ogimet_{p['zona']}") if p["fuente"] == "ogimet" else None
+        p["capas"] = {}
+        if p["fuente"] == "ploteo" and p.get("region"):
+            # Carta de ploteo: la geografía va de fondo y las isobaras son una
+            # capa aparte que el visor muestra u oculta (botón "Isobaras").
+            from ..cartas import ploteo
+            f = archivo.fondo(ARCHIVO_DIR, ploteo.nombre_fondo(p))
+            c = archivo.ruta_capa(ARCHIVO_DIR, p["id"], ts, "isobaras")
+            if c.exists():
+                p["capas"]["isobaras"] = "/cartas-img/" + c.relative_to(raiz).as_posix()
         p["fondo"] = "/cartas-img/" + f.relative_to(raiz).as_posix() if f else None
         m = archivo.ruta_miniatura(ARCHIVO_DIR, p["id"], ts)
         p["miniatura"] = "/cartas-img/" + m.relative_to(raiz).as_posix() if m.exists() else None
