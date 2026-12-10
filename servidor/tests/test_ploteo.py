@@ -244,3 +244,41 @@ def test_web_leyenda_fuente_y_ejemplo(cliente):
     assert f.status_code == 200 and f.headers["content-type"] == "font/ttf"
     img = cliente.get("/api/cartas/ploteo/ejemplo.png")
     assert img.status_code == 200 and img.content[:4] == b"\x89PNG"
+
+
+def _campo_prueba(n_faltan=0):
+    """Estaciones reales (sin las de altura) con una baja en el centro del país."""
+    lista = []
+    for omm, (lat, lon, alt) in ploteo.ubicaciones().items():
+        if omm[:2] in ("87", "86", "85", "83") and alt < 800:
+            lista.append({"omm": omm, "lat": lat, "lon": lon,
+                          "pnm": 1012 - 14 * math.exp(-((lat + 38) ** 2 + (lon + 64) ** 2) / 25)})
+    return lista
+
+
+def test_isobaras_cubren_la_patagonia_y_no_el_mar_abierto():
+    pytest.importorskip("metpy")
+    import numpy as np
+    import cartopy.crs as ccrs
+    region = (-76.0, -48.0, -56.0, -21.0)
+    gx, gy, p, proy = ploteo.campo_presion(_campo_prueba(), region)
+    ll = ccrs.PlateCarree().transform_points(proy, gx.ravel(), gy.ravel())
+    def valor(lon, lat):
+        i = np.argmin((ll[:, 0] - lon) ** 2 + (ll[:, 1] - lat) ** 2)
+        return p.ravel()[i]
+    assert np.isfinite(valor(-68, -47))           # Patagonia (estaciones ralas): antes quedaba vacía
+    assert np.isfinite(valor(-60, -40))           # el golfo, cerca de la costa
+    assert np.isnan(valor(-49, -54))              # mar abierto, lejos de todo
+    assert abs(valor(-64, -38) - 998) < 2         # el centro de la baja (1012 - 14)
+
+
+def test_control_de_calidad_descarta_una_presion_mal_transmitida():
+    pytest.importorskip("metpy")
+    import numpy as np
+    import cartopy.crs as ccrs
+    region = (-66.0, -53.0, -40.0, -29.0)
+    bien = _campo_prueba()
+    mal = bien + [{"omm": "x", "lat": -34.6, "lon": -60.9, "pnm": 1035.0}]
+    _, _, p1, _ = ploteo.campo_presion(bien, region)
+    gx, gy, p2, proy = ploteo.campo_presion(mal, region)
+    assert np.nanmax(np.abs(p1 - p2)) < 0.5      # la de 1035 hPa no armó un "ojo de buey"

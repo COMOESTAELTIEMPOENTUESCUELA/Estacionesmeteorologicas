@@ -248,25 +248,93 @@ def dibujar_fondo(region, ancho_px):
     return _png(fig, transparente=False)
 
 
-def campo_presion(lista, region, paso_km=40):
-    """Presión al nivel del mar en una grilla (Barnes), en coordenadas de la
-    proyección de la carta. Lejos de las estaciones queda vacío (NaN): no se
-    inventan isobaras donde no hay datos (el mar, la cordillera)."""
+# Análisis objetivo de la presión (Barnes de dos pasadas, Koch et al. 1983)
+ALCANCE_KM = 450          # más lejos que esto de toda estación, no se dibuja (mar abierto)
+DESVIO_MAX_HPA = 5.0      # control de calidad: una estación que se aparta tanto de sus vecinas queda afuera
+GAMMA = 0.3               # la segunda pasada usa un radio más chico (gamma * kappa): recupera el detalle
+
+
+def _xyz(lon, lat):
+    """Puntos sobre la esfera (km): la distancia en línea recta entre dos es
+    casi la de verdad, sin la deformación de Mercator (en la Patagonia, 1 cm
+    del mapa son muchos menos km que en el norte)."""
+    import numpy as np
+    lo, la = np.radians(lon), np.radians(lat)
+    return 6371 * np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], axis=-1)
+
+
+def _distancias(a, b):
+    import numpy as np
+    return np.sqrt(np.maximum(((a[:, None, :] - b[None, :, :]) ** 2).sum(-1), 0))
+
+
+def _barnes(d, valores, kappa, gamma=GAMMA):
+    """Dos pasadas: la primera da la forma grande; la segunda corrige con lo que
+    le faltó a la primera en cada estación (los residuos), con pesos más angostos.
+    d: distancias (puntos x estaciones) en km. kappa en km²."""
+    import numpy as np
+    w = np.exp(-d ** 2 / kappa)
+    return (w @ valores) / np.maximum(w.sum(1), 1e-12), w
+
+
+def campo_presion(lista, region, paso_km=30):
+    """Presión al nivel del mar en una grilla que cubre TODA la carta, en
+    coordenadas de la proyección.
+
+    1. Control de calidad: cada estación se compara con lo que dicen sus
+       vecinas (un Barnes sin ella); la que más se aparte, si son más de 5 hPa,
+       se deja afuera (mal transmitida o mal reducida al nivel del mar), y se
+       vuelve a comparar.
+    2. Barnes de dos pasadas. El radio se adapta a la distancia típica entre
+       estaciones (kappa de Koch: 5,052 (2·Δn/π)²).
+    3. Solo queda vacío lo que está a más de ALCANCE_KM de toda estación."""
     import cartopy.crs as ccrs
     import numpy as np
-    from metpy.interpolate import interpolate_to_grid
-    fig, ax = _figura(region, 200)
-    proy = ax.projection
-    import matplotlib.pyplot as plt
-    plt.close(fig)
     con_p = [e for e in lista if e.get("pnm") is not None]
     if len(con_p) < 8:
         return None
-    xy = proy.transform_points(ccrs.PlateCarree(), np.array([e["lon"] for e in con_p]),
-                               np.array([e["lat"] for e in con_p]))
-    gx, gy, p = interpolate_to_grid(xy[:, 0], xy[:, 1], np.array([e["pnm"] for e in con_p]),
-                                    interp_type="barnes", hres=paso_km * 1000, minimum_neighbors=3,
-                                    search_radius=350_000, gamma=0.25)
+    lon = np.array([e["lon"] for e in con_p]); lat = np.array([e["lat"] for e in con_p])
+    pnm = np.array([e["pnm"] for e in con_p], dtype=float)
+    est = _xyz(lon, lat)
+    dd = _distancias(est, est)
+    np.fill_diagonal(dd, np.inf)
+    # Distancia típica entre estaciones vecinas (con un mínimo: no "pegarse" a cada dato).
+    dn = max(float(np.median(dd.min(1))), 80.0)
+    kappa = 5.052 * (2 * dn / math.pi) ** 2
+    # 1. Control de calidad (sin la propia estación: diagonal infinita = peso 0).
+    # De a una, la peor primero: una estación mala también "desvía" a sus
+    # vecinas buenas, que vuelven a estar bien cuando la mala sale.
+    buenas = np.ones(len(pnm), dtype=bool)
+    for _ in range(max(3, len(pnm) // 10)):
+        sub = dd[np.ix_(buenas, buenas)]
+        vecinas, w = _barnes(sub, pnm[buenas], kappa * 2)
+        desvio = np.where(w.sum(1) < 0.05, 0, np.abs(pnm[buenas] - vecinas))   # aislada: no hay con qué comparar
+        if desvio.max() <= DESVIO_MAX_HPA:
+            break
+        buenas[np.flatnonzero(buenas)[desvio.argmax()]] = False
+    est, pnm, dd_b = est[buenas], pnm[buenas], dd[np.ix_(buenas, buenas)]
+    np.fill_diagonal(dd_b, 0)
+    # 2. Grilla de toda la carta (en metros de la proyección)
+    proy = _proyeccion(region)
+    lon0, lon1, lat0, lat1 = region
+    n = 60
+    borde = proy.transform_points(ccrs.PlateCarree(),
+                                  np.concatenate([np.linspace(lon0, lon1, n), np.full(n, lon1), np.linspace(lon1, lon0, n), np.full(n, lon0)]),
+                                  np.concatenate([np.full(n, lat0), np.linspace(lat0, lat1, n), np.full(n, lat1), np.linspace(lat1, lat0, n)]))
+    x0, x1, y0, y1 = borde[:, 0].min(), borde[:, 0].max(), borde[:, 1].min(), borde[:, 1].max()
+    # El paso de la grilla en metros de Mercator, para que en el centro de la carta sea ~paso_km.
+    escala = 1 / math.cos(math.radians((lat0 + lat1) / 2))
+    paso = paso_km * 1000 * escala
+    gx, gy = np.meshgrid(np.arange(x0 - paso, x1 + 2 * paso, paso), np.arange(y0 - paso, y1 + 2 * paso, paso))
+    ll = ccrs.PlateCarree().transform_points(proy, gx.ravel(), gy.ravel())
+    puntos = _xyz(ll[:, 0], ll[:, 1])
+    d = _distancias(puntos, est)
+    # 3. Primera pasada en la grilla y en las estaciones; segunda con los residuos.
+    p1, _ = _barnes(d, pnm, kappa)
+    p1_est, _ = _barnes(dd_b, pnm, kappa)
+    p2, _ = _barnes(d, pnm - p1_est, kappa * GAMMA)
+    p = (p1 + p2).reshape(gx.shape)
+    p[d.min(1).reshape(gx.shape) > ALCANCE_KM] = np.nan
     return gx, gy, p, proy
 
 
@@ -277,9 +345,11 @@ def dibujar_isobaras(lista, region, ancho_px):
     campo = campo_presion(lista, region)
     if campo is not None:
         gx, gy, p, proy = campo
-        # Un suavizado leve: el Barnes deja "serruchos" donde las estaciones son ralas.
+        # Suavizado leve que respeta los huecos (convolución normalizada: el
+        # borde del área con datos no se "hunde" hacia el promedio).
         hueco = np.isnan(p)
-        p_s = gaussian_filter(np.where(hueco, np.nanmean(p), p), 1.0)
+        m = (~hueco).astype(float)
+        p_s = gaussian_filter(np.where(hueco, 0, p), 1.0) / np.maximum(gaussian_filter(m, 1.0), 1e-6)
         p_s[hueco] = np.nan
         lo, hi = np.nanmin(p_s), np.nanmax(p_s)
         if np.isfinite(lo) and np.isfinite(hi):

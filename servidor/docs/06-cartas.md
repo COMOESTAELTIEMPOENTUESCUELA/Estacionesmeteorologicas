@@ -996,8 +996,13 @@ Cómo se arma (`app/meteo/cartas/ploteo.py`):
    así funcionan medir, dibujar y animar). La presión va en el código de 3
    cifras: 1013,2 hPa → `132`. Las barbas apuntan al revés (`flip_barb`) por ser
    hemisferio sur.
-4. **Isobaras automáticas** cada 4 hPa: análisis objetivo de Barnes a una
-   grilla de 40 km, apenas suavizado. Se guardan como capa aparte
+4. **Isobaras automáticas** cada 4 hPa: análisis objetivo de Barnes de dos
+   pasadas (Koch et al., 1983) en una grilla de 30 km que cubre toda la carta.
+   El radio se adapta a la distancia típica entre estaciones; las distancias
+   se miden sobre la esfera (no en el mapa de Mercator). Antes, un control de
+   calidad deja afuera, de a una, las estaciones que se apartan más de 5 hPa
+   de sus vecinas. Solo queda sin isobaras lo que está a más de 450 km de toda
+   estación (mar abierto). Se guardan como capa aparte
    (`cartas/_capas/<producto>/…_isobaras.png`) y en el visor se ocultan con el
    botón **〰 Isobaras** o la tecla **I**.
 5. **Redibuja** a las 4 h si llegaron más estaciones (los SYNOP tardíos).
