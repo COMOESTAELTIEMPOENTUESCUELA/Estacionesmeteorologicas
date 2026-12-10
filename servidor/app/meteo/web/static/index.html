@@ -8865,14 +8865,21 @@ async function cargarLluviaPeriodos() {
   if (!d.estaciones.length) { $("#lp-tabla").innerHTML = `<tr><td class="tenue">Ninguna estación registró lluvia ${d.hoy ? "hoy (por ahora)" : "ese día"}.</td></tr>`; return; }
   const n = (v) => v ? num(v) : '<span class="tenue">0</span>';
   const hora = (t) => t ? new Date(t).toLocaleTimeString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit" }) : "";
+  // Cuándo fue: la ventana que terminó en ese dato (ej. "de 15:20 a 16:20").
+  // Con datos cada hora (o más espaciados), la ventana es la hora que termina ahí.
+  const cuandoLluvia = (hasta, min, cada) => {
+    if (!hasta) return "";
+    const fin = new Date(hasta), ini = new Date(fin.getTime() - Math.max(min, cada || 0) * 60e3);
+    return `<br><small class="tenue" title="La ventana de ${min} min en la que más llovió (hora argentina)">de ${hora(ini)} a ${hora(fin)}</small>`;
+  };
   $("#lp-tabla").innerHTML = `<tr><th>Estación</th><th title="Madrugada">00-06</th><th title="Mañana">06-12</th><th title="Tarde">12-18</th><th title="Noche">18-24</th>
       <th>Total</th>${d.hoy ? '<th title="Lo que llovió en los últimos 60 minutos">Última hora</th>' : ""}<th title="Lo más que llovió en una hora seguida (mm/h)">Máx. en 1 h</th>
       <th title="Lo caído en 10 minutos ×6 (mm/h), en estaciones con dato cada 15 min o menos">Pico (10 min)</th><th title="Cada cuántos minutos informa la estación">Dato cada</th></tr>`
     + d.estaciones.map((e) => `<tr><td style="text-align:left"><b>${esc(e.nombre)}</b>${e.red === "municipio" ? ' <small class="tenue">municipal</small>' : ""}</td>
       ${e.periodos.map((p) => `<td>${n(p)}</td>`).join("")}<td><b>${num(e.total)}</b></td>
       ${d.hoy ? `<td>${e.ultima_hora ? `<b>${num(e.ultima_hora)}</b>` : '<span class="tenue">–</span>'}</td>` : ""}
-      <td title="Hasta las ${esc(hora(e.max_1h_hasta))}">${num(e.max_1h)} ${chipIntensidad(e.categoria)}</td>
-      <td>${e.pico_10min !== null ? `${num(e.pico_10min)} ${chipIntensidad(e.categoria_pico)}` : '<span class="tenue" title="La estación informa cada hora (o con huecos): no se puede medir un pico de 10 minutos">–</span>'}</td>
+      <td>${num(e.max_1h)} ${chipIntensidad(e.categoria)}${cuandoLluvia(e.max_1h_hasta, 60, e.cada_min)}</td>
+      <td>${e.pico_10min !== null ? `${num(e.pico_10min)} ${chipIntensidad(e.categoria_pico)}${cuandoLluvia(e.pico_10min_hasta, 10, e.cada_min)}` : '<span class="tenue" title="La estación informa cada hora (o con huecos): no se puede medir un pico de 10 minutos">–</span>'}</td>
       <td class="tenue">${e.cada_min ? `${e.cada_min} min` : "–"}</td></tr>`).join("");
 }
 $("#lp-dia").addEventListener("change", cargarLluviaPeriodos);
@@ -13239,15 +13246,29 @@ addEventListener("popstate", (e) => {
 // Cada paso: { sel: selector o lista de selectores (se usa el primero visible), titulo, texto,
 //              antes: () => { navegar a donde está }, si: () => condición para mostrarlo }.
 // Si el elemento no existe o no se ve (sin sesión, copia pública, celular), el paso se saltea.
+// Los pronosticadores entran por la copia pública: ven Análisis, Pronóstico y
+// (con su usuario) Grupo; no ven Ahora (EMAs, mapa de estaciones), ni
+// Verificación. Su tutorial muestra solo eso. Un administrador o coordinador
+// que "ve como pronosticador" (👁) ve el mismo tutorial que ellos.
+const tutorialPronosticador = () => MODO_WEB === "cartas" || !!YO?.rol_real;
+const tutorialCompleto = () => !tutorialPronosticador();
+const tituloRec = (R) => (tutorialPronosticador() && R.tituloPron) || R.titulo;
+const descRec = (R) => (tutorialPronosticador() && R.descPron) || R.desc;
+const recorridoDisponible = (R) => !(R.completa && tutorialPronosticador());
+
 const RECORRIDOS = {
   primeros: {
     titulo: "Primeros pasos", dura: "1 min",
     desc: "Las secciones, cómo moverse y las opciones de arriba.",
     pasos: [
-      { sel: "#nav-principal", antes: () => irGrupo("ahora"), titulo: "Las secciones",
+      { sel: "#nav-principal", si: tutorialCompleto, antes: () => irGrupo("ahora"), titulo: "Las secciones",
         texto: "Arriba están las secciones: <b>Ahora</b> (lo que pasa en este momento), <b>Análisis</b> (cartas, satélite y observaciones de una hora), <b>Pronóstico</b> (el modelo GFS y lo que pronosticamos), <b>Verificación</b> (cómo nos fue) y <b>Grupo</b> (cuando ingresás)." },
-      { sel: "#subnav", titulo: "Las partes de cada sección",
+      { sel: "#nav-principal", si: tutorialPronosticador, antes: () => irGrupo("analisis"), titulo: "Las secciones",
+        texto: "Arriba están las secciones: <b>Análisis</b> (cartas, satélite, rayos y observaciones de una hora), <b>Pronóstico</b> (el modelo GFS y lo que pronosticamos) y <b>Grupo</b> (cuando ingresás con tu usuario)." },
+      { sel: "#subnav", si: tutorialCompleto, titulo: "Las partes de cada sección",
         texto: "Algunas secciones tienen partes. En <b>Ahora</b>: el mapa, las estaciones automáticas, las del SMN, la lluvia del día, comparar estaciones y el estado de cada una." },
+      { sel: "#subnav", si: tutorialPronosticador, antes: () => irGrupo("pronostico"), titulo: "Las partes de Pronóstico",
+        texto: "<b>Portada</b>: el último pronóstico de cada ciudad sobre el mapa. <b>Modelo (GFS)</b>: las cartas de +0 a +192 h y el meteograma. <b>Lo que pronosticamos</b>: los pronósticos del grupo contra lo observado." },
       { sel: ".switch-modo", titulo: "Modo Análisis",
         texto: "Prendido muestra las herramientas completas: tablas, más cartas y atajos de teclado. Apagado, la página queda más simple. Se recuerda en este navegador." },
       { sel: ".letra", titulo: "Tamaño de la letra", texto: "Agrandá o achicá toda la página. También queda guardado." },
@@ -13261,7 +13282,7 @@ const RECORRIDOS = {
     ],
   },
   ahora: {
-    titulo: "Qué está pasando ahora", dura: "2 min",
+    titulo: "Qué está pasando ahora", dura: "2 min", completa: true,     // las EMAs y el mapa: solo en el visor completo
     desc: "El mapa de estaciones, los meteogramas, la lluvia y el estado de la red.",
     pasos: [
       { sel: ".mapa-var-barra", antes: () => irGrupo("ahora", "mapa"), titulo: "Qué variable ver en el mapa",
@@ -13304,6 +13325,7 @@ const RECORRIDOS = {
   pronostico: {
     titulo: "Pronóstico y verificación", dura: "2 min",
     desc: "Las cartas del GFS, los plazos y cómo nos fue con los pronósticos.",
+    tituloPron: "El pronóstico del modelo", descPron: "Las cartas del GFS, los plazos y el meteograma de cada ciudad.",
     pasos: [
       { sel: "#cpr-corrida", antes: () => irGrupo("pronostico", "pron"), titulo: "La corrida del modelo",
         texto: "El GFS corre 4 veces por día. Elegí cuál mirar; por defecto, la última." },
@@ -13314,9 +13336,9 @@ const RECORRIDOS = {
       { sel: "#cpr-grid", titulo: "Las cartas",
         texto: "Con sesión podés dibujar encima y compartirlo, y ver el dibujo de la corrida anterior para la misma hora." },
       { sel: "#cpm-titulo", titulo: "El meteograma del modelo", texto: "Lo que pronostica el GFS para cada ciudad, hora por hora." },
-      { sel: ["#v-temp", "#tab-verif .tarjeta"], antes: () => irGrupo("verif"), titulo: "Cómo nos fue",
+      { sel: ["#v-temp", "#tab-verif .tarjeta"], si: tutorialCompleto, antes: () => irGrupo("verif"), titulo: "Cómo nos fue",
         texto: "El error de cada pronóstico de temperatura contra lo observado (sesgo y error medio), comparado con la persistencia («mañana igual que hoy»)." },
-      { sel: "#v-pp", titulo: "La lluvia", texto: "Aciertos, falsas alarmas y sorpresas al pronosticar lluvia." },
+      { sel: "#v-pp", si: tutorialCompleto, titulo: "La lluvia", texto: "Aciertos, falsas alarmas y sorpresas al pronosticar lluvia." },
     ],
   },
   grupo: {
@@ -13350,13 +13372,13 @@ function buscarPaso(p) {
   return null;
 }
 function empezarRecorrido(id) {
-  const R = RECORRIDOS[id]; if (!R) return;
+  const R = RECORRIDOS[id]; if (!R || !recorridoDisponible(R)) return;
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   if (R.sesion && !YO) { avisoRecorrido("Para este recorrido tenés que ingresar con tu usuario."); return; }
   $("#tour-invita").hidden = true;                          // si estaba la invitación, ya no hace falta
   try { localStorage.setItem("recorridos-invitado", "1"); } catch (_) {}
   Object.assign(tour, { id, i: 0, dir: 1, el: null });
-  $("#tour-paso").textContent = R.titulo; $("#tour-tit").textContent = "…"; $("#tour-txt").textContent = "";   // sin restos del anterior
+  $("#tour-paso").textContent = tituloRec(R); $("#tour-tit").textContent = "…"; $("#tour-txt").textContent = "";   // sin restos del anterior
   $("#tour").hidden = false;
   document.body.classList.add("en-recorrido");
   irPaso(0);
@@ -13381,12 +13403,14 @@ async function irPaso(i) {
     i += tour.dir;
   }
   if (i < 0) return irPaso(0);
-  if (i >= R.pasos.length) { terminarRecorrido(true); avisoRecorrido(`Terminaste «${R.titulo}». Hay más recorridos en ❓ Ayuda.`); return; }
+  if (i >= R.pasos.length) { terminarRecorrido(true); avisoRecorrido(`Terminaste «${tituloRec(R)}». Hay más recorridos en ❓ Ayuda.`); return; }
   const p = R.pasos[tour.i];
   // block: la página; inline: las filas que se deslizan de costado (en el celular, la de publicar)
   tour.el.scrollIntoView({ block: "center", inline: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const ultimo = !R.pasos.slice(tour.i + 1).some((q) => !q.si || q.si());
-  $("#tour-paso").textContent = `${R.titulo} · paso ${tour.i + 1} de ${R.pasos.length}`;
+  // "paso 2 de 7" contando solo los pasos de esta vista (los de la otra no existen para quien mira)
+  const pasosVista = R.pasos.filter((q) => !q.si || q.si());
+  $("#tour-paso").textContent = `${tituloRec(R)} · paso ${pasosVista.indexOf(p) + 1} de ${pasosVista.length}`;
   $("#tour-tit").textContent = p.titulo;
   $("#tour-txt").innerHTML = p.texto;
   $("#tour-ant").disabled = tour.i === 0;
@@ -13428,9 +13452,9 @@ addEventListener("keydown", (e) => {
 // La lista de recorridos, adentro de la ayuda (❓)
 function pintarRecorridos() {
   const hechos = recorridosHechos();
-  $("#ay-recorridos").innerHTML = Object.entries(RECORRIDOS).map(([id, R]) =>
+  $("#ay-recorridos").innerHTML = Object.entries(RECORRIDOS).filter(([, R]) => recorridoDisponible(R)).map(([id, R]) =>
     `<button type="button" class="rec-btn" data-recorrido="${id}"${R.sesion && !YO ? ' title="Hay que ingresar para hacerlo"' : ""}>
-      <b>${hechos.has(id) ? "✓ " : ""}${esc(R.titulo)}</b><span>${esc(R.desc)}</span><small>${R.dura}${R.sesion ? " · con sesión" : ""}</small></button>`).join("");
+      <b>${hechos.has(id) ? "✓ " : ""}${esc(tituloRec(R))}</b><span>${esc(descRec(R))}</span><small>${R.dura}${R.sesion ? " · con sesión" : ""}</small></button>`).join("");
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-recorrido]"); if (b) { e.preventDefault(); empezarRecorrido(b.dataset.recorrido); } });
 $("#ayuda-btn").addEventListener("click", () => setTimeout(pintarRecorridos, 0));

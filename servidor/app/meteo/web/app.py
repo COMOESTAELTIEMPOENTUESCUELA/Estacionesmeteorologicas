@@ -423,8 +423,9 @@ def lluvia_periodos(dia: date | None = None):
                sum(valor) FILTER (WHERE ts > lim.t0 AND h >= 12 AND h < 18) AS p3, sum(valor) FILTER (WHERE ts > lim.t0 AND h >= 18) AS p4,
                sum(valor) FILTER (WHERE ts > lim.t0) AS total,
                max(en_1h) FILTER (WHERE ts > lim.t0) AS max_1h,
-               (array_agg(ts ORDER BY en_1h DESC) FILTER (WHERE ts > lim.t0))[1] AS max_1h_hasta,
+               (array_agg(ts ORDER BY en_1h DESC, ts) FILTER (WHERE ts > lim.t0))[1] AS max_1h_hasta,
                max(en_10min) FILTER (WHERE ts > lim.t0) AS max_10min,
+               (array_agg(ts ORDER BY en_10min DESC, ts) FILTER (WHERE ts > lim.t0))[1] AS max_10min_hasta,
                sum(valor) FILTER (WHERE ts > now() - interval '1 hour') AS ultima_hora,
                max(ts) AS ultimo
         FROM pp JOIN estacion e ON e.id = pp.estacion_id CROSS JOIN lim LEFT JOIN cada c ON c.estacion_id = pp.estacion_id
@@ -442,6 +443,7 @@ def lluvia_periodos(dia: date | None = None):
                        "total": r(f["total"]), "max_1h": r(f["max_1h"]), "max_1h_hasta": _iso(f["max_1h_hasta"]),
                        "categoria": categoria_intensidad(r(f["max_1h"])), "pico_10min": pico,
                        "categoria_pico": categoria_intensidad(pico), "cada_min": cada,
+                       "pico_10min_hasta": _iso(f["max_10min_hasta"]) if pico is not None else None,
                        "ultima_hora": r(f["ultima_hora"]) if dia == hoy else None, "ultimo": _iso(f["ultimo"])})
     return {"dia": dia, "hoy": dia == hoy, "umbrales": [[t if t != float("inf") else None, n] for t, n in INTENSIDAD_PP],
             "estaciones": salida}

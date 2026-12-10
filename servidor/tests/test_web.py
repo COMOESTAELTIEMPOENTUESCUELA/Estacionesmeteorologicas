@@ -724,8 +724,11 @@ def test_lluvia_por_periodos_e_intensidad(cliente):
             assert a["periodos"] == [1.0, 0, 20.0, 0] and a["total"] == 21.0
             assert a["max_1h"] == 20.0 and a["categoria"] == "fuerte" and a["cada_min"] == 10
             assert a["pico_10min"] == 30.0 and a["categoria_pico"] == "fuerte"
+            # Cuándo: la primera ventana con el máximo (empatan 15:40, 15:50 y 16:00; 15:40 = 18:40 UTC).
+            assert a["max_1h_hasta"].startswith("2026-03-10T18:40") and a["pico_10min_hasta"].startswith("2026-03-10T18:10")
             assert b["periodos"] == [0, 0, 0, 16.0] and b["total"] == 16.0 and b["max_1h"] == 8.0 and b["categoria"] == "moderada"
             assert b["pico_10min"] is None and b["cada_min"] == 60             # cada hora: sin pico de 10 min
+            assert b["max_1h_hasta"].startswith("2026-03-10T23:00") and b["pico_10min_hasta"] is None   # 20 hs
             assert d["hoy"] is False and a["ultima_hora"] is None
             assert cliente.get("/api/lluvia/periodos", params={"dia": "2020-01-01"}).status_code == 400
         finally:
