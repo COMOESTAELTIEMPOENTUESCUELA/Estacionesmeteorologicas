@@ -758,6 +758,10 @@ img.avatar { object-fit: cover; background: var(--plano); display: inline-block;
 .horas-c button span { font-weight: 400; font-size: 11px; color: var(--tenue); }
 .horas-c button:hover { background: var(--plano); }
 .horas-c button[aria-pressed="true"] { background: var(--acento); color: #fff; }
+/* Horas intermedias (03, 09, 15, 21 UTC): solo algunas cartas (ploteo, satélite) */
+.horas-c button.intermedia { padding: 4px 7px; font-weight: 500; font-size: 13px; }
+.horas-c button.intermedia small { display: none; }
+@media (max-width: 640px) { .horas-c button { padding: 4px 6px; } .horas-c button span { display: none; } }
 .horas-c button[aria-pressed="true"] small, .horas-c button[aria-pressed="true"] span { color: rgba(255,255,255,.85); }
 .chip-f { border: 1px solid var(--borde); background: var(--superficie); color: var(--tinta-2); border-radius: 99px; padding: 2px 10px;
   font: inherit; font-size: 12.5px; cursor: pointer; }
@@ -3067,13 +3071,17 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
              lee y escribe el resto del código (los botones solo lo manejan). -->
         <div class="horas-c" role="group" aria-label="Hora de las cartas" id="f-c-horas">
           <button type="button" data-h="0" title="21 hs del día anterior (hora argentina)"><b>00 <small>UTC</small></b><span>21 hs ant.</span></button>
+          <button type="button" data-h="3" class="intermedia" title="03 UTC = 00 hs (hora argentina). Hora intermedia: solo está la carta de ploteo"><b>03</b><span>00 hs</span></button>
           <button type="button" data-h="6" title="03 hs (hora argentina)"><b>06 <small>UTC</small></b><span>03 hs</span></button>
+          <button type="button" data-h="9" class="intermedia" title="09 UTC = 06 hs (hora argentina). Hora intermedia: solo está la carta de ploteo"><b>09</b><span>06 hs</span></button>
           <button type="button" data-h="12" title="09 hs (hora argentina)"><b>12 <small>UTC</small></b><span>09 hs</span></button>
+          <button type="button" data-h="15" class="intermedia" title="15 UTC = 12 hs (hora argentina). Hora intermedia: solo está la carta de ploteo"><b>15</b><span>12 hs</span></button>
           <button type="button" data-h="18" title="15 hs (hora argentina)"><b>18 <small>UTC</small></b><span>15 hs</span></button>
+          <button type="button" data-h="21" class="intermedia" title="21 UTC = 18 hs (hora argentina). Hora intermedia: solo está la carta de ploteo"><b>21</b><span>18 hs</span></button>
         </div>
         <select id="f-c-hora" hidden aria-hidden="true" tabindex="-1">
-          <option value="0">00 UTC</option><option value="6">06 UTC</option>
-          <option value="12" selected>12 UTC</option><option value="18">18 UTC</option>
+          <option value="0">00 UTC</option><option value="3">03 UTC</option><option value="6">06 UTC</option><option value="9">09 UTC</option>
+          <option value="12" selected>12 UTC</option><option value="15">15 UTC</option><option value="18">18 UTC</option><option value="21">21 UTC</option>
         </select>
         <button class="boton" id="c-menos-dia" title="Un día antes">« −1 día</button>
         <button class="boton" id="c-menos" title="6 horas antes (flecha izquierda)">‹ −6 h</button>
@@ -3106,7 +3114,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <label class="c-grupo"><input type="checkbox" value="modelo" checked> Modelo <span class="tenue">(análisis del GFS y de Bentley)</span></label>
         <label class="c-grupo"><input type="checkbox" value="satelite" checked> Satélite</label>
         <label class="c-grupo"><input type="checkbox" value="rayos" checked> Rayos (GLM)</label>
-        <label class="c-grupo"><input type="checkbox" value="synop" checked> SYNOP <span class="tenue">(mapas de Ogimet)</span></label>
+        <label class="c-grupo"><input type="checkbox" value="synop" checked> SYNOP <span class="tenue">(carta de ploteo y mapas de Ogimet)</span></label>
       </div>
       <h2 id="c-titulo" style="margin:4px 0 2px; font-size:20px"></h2>
       <p class="ayuda" id="c-nota"></p>
@@ -6374,8 +6382,9 @@ async function iniciarCartas() {
     if (teclaGFS(e)) return;            // el teclado lo está usando el pronóstico GFS
     if ($("#tab-cartas").hidden || ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
     if ($("#c-analisis").classList.contains("cv-oculta") && !$("#c-dialogo").open) return;   // las flechas mueven las cartas solo en Diagnóstico
-    if (e.key === "ArrowLeft") { e.preventDefault(); moverCarta(-6); }
-    if (e.key === "ArrowRight") { e.preventDefault(); moverCarta(6); }
+    const paso = $("#c-dialogo").open ? pasoVisor() : 6;
+    if (e.key === "ArrowLeft") { e.preventDefault(); moverCarta(-paso); }
+    if (e.key === "ArrowRight") { e.preventDefault(); moverCarta(paso); }
     if ($("#c-dialogo").open && e.key === "ArrowUp") { e.preventDefault(); otraCarta(-1); }
     if ($("#c-dialogo").open && e.key === "ArrowDown") { e.preventDefault(); otraCarta(1); }
     if ($("#c-dialogo").open && (e.key === "i" || e.key === "I") && !$("#c-isobaras").hidden) { e.preventDefault(); alternarIsobaras(); }
@@ -6422,9 +6431,10 @@ const ORIGEN_CARTAS = {
   star: { clave: "star", tipo: "externa", titulo: "Satélite GOES-19", texto: "Imágenes de NOAA (STAR)." },
   glm: { clave: "glm", tipo: "propia", titulo: "Rayos", texto: "Generados en el servidor con el GLM del GOES-19 (NOAA)." },
   ogimet: { clave: "ogimet", tipo: "externa", titulo: "Observaciones SYNOP", texto: "Mapas descargados de Ogimet." },
+  ploteo: { clave: "ploteo", tipo: "propia", titulo: "Carta de ploteo", texto: "Dibujada en el servidor con los SYNOP de Ogimet, cada 3 h. Tocá una estación para ver su observación; ❓ Símbolos explica cada dato." },
 };
 // Grupos de cartas que se pueden mostrar u ocultar (casilleros "Mostrar:").
-const GRUPOS_FUENTE = { bentley: "modelo", gfs_analisis: "modelo", gfs: "modelo", star: "satelite", glm: "rayos", ogimet: "synop" };
+const GRUPOS_FUENTE = { bentley: "modelo", gfs_analisis: "modelo", gfs: "modelo", star: "satelite", glm: "rayos", ogimet: "synop", ploteo: "synop" };
 function gruposVisibles() {
   return new Set([...document.querySelectorAll("#c-grupos input:checked")].map((c) => c.value));
 }
@@ -6461,7 +6471,8 @@ async function cargarCartas() {
   $("#c-nota").textContent = !r.productos.length ? "No hay cartas configuradas (config/cartas.yaml)."
     : !claves.length ? "Todavía no hay cartas archivadas. El servidor las baja solo cada hora: en la primera vuelta trae los últimos 14 días."
     : `${cartasHora.length} de ${deLaHora.length} cartas para esta hora (en Argentina: ${fmtHora.format(t)} hs). Archivo: del ${claves[0].slice(0, 10)} al ${claves[claves.length - 1].slice(0, 10)}.`
-      + (placa && otras.length ? ` ${otras.map((p) => p.nombre.replace(/ \(observaciones\)/, "")).join(", ")}: solo a las 12 UTC.` : "");
+      + (t.getUTCHours() % 6 ? " Hora intermedia: solo se guarda la carta de ploteo (las demás cartas son cada 6 h)."
+         : placa && otras.length ? ` ${otras.map((p) => p.nombre.replace(/ \(observaciones\)/, "")).join(", ")}: solo a las 12 UTC.` : "");
   // En la placa no se ocupa lugar con las cartas que no corresponden a esta hora.
   // Las que ya no se bajan (ej. Bentley) aparecen solo donde hay algo archivado.
   const mostrar = (placa ? deLaHora : r.productos).filter((p) => (p.url || !p.solo_archivo) && cartaVisible(p, visibles));
@@ -7496,9 +7507,22 @@ function mostrarEnVisor() {
   $("#c-isobaras").hidden = !p.capas?.isobaras;
   $("#c-isobaras").setAttribute("aria-pressed", String(verIsobaras));
   $("#c-simbolos").hidden = p.fuente !== "ploteo";
+  etiquetasPasoVisor();
   aplicarZoom();          // al cambiar de hora se mantiene el zoom: se compara el mismo lugar
   cargarDibujoVisor(p);
   armarSuperposicion(p);
+}
+// En el visor, las cartas que se guardan cada 3 h (la de ploteo) avanzan de a
+// 3 h; las demás, de a 6 (no hay nada a las horas intermedias).
+function pasoVisor() {
+  if (visorPron) return 6;
+  const p = cartasVisor().find((c) => c.id === cartaVisor);
+  return p?.horas_utc?.some((h) => h % 6) ? 3 : 6;
+}
+function etiquetasPasoVisor() {
+  const h = pasoVisor();
+  $("#c-d-menos").textContent = `‹ −${h} h`; $("#c-d-menos").title = `${h} horas antes (←)`;
+  $("#c-d-mas").textContent = `+${h} h ›`; $("#c-d-mas").title = `${h} horas después (→)`;
 }
 function alternarIsobaras() {
   verIsobaras = !verIsobaras;
@@ -7607,8 +7631,8 @@ function iniciarVisor() {
   });
   $("#c-d-ant").addEventListener("click", () => otraCarta(-1));
   $("#c-d-sig").addEventListener("click", () => otraCarta(1));
-  $("#c-d-menos").addEventListener("click", () => moverCarta(-6));
-  $("#c-d-mas").addEventListener("click", () => moverCarta(6));
+  $("#c-d-menos").addEventListener("click", () => moverCarta(-pasoVisor()));
+  $("#c-d-mas").addEventListener("click", () => moverCarta(pasoVisor()));
   iniciarHerramientas();
   iniciarAnimacion();
   $("#c-super-sel").addEventListener("change", aplicarSuperposicion);
