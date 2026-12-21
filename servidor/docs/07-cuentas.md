@@ -399,17 +399,25 @@ Datos: NOAA GOES-19 GLM.
    *Aplicación web*. En **URI de redireccionamiento autorizados** poner,
    exacto:
 
-       https://tifon-to-be-filled-by-o-e-m.tail6408fd.ts.net/auth/google/volver
+       https://meteo-fcag.tail6408fd.ts.net/auth/google/volver
 
 4. Copiar el **ID de cliente** y el **secreto** al `.env` del servidor:
 
        GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
        GOOGLE_CLIENT_SECRET=xxxxxxxx
-       URL_PUBLICA=https://tifon-to-be-filled-by-o-e-m.tail6408fd.ts.net
+       URL_PUBLICA=https://meteo-fcag.tail6408fd.ts.net
 
    (El secreto no se comparte ni se sube a GitHub: `.env` no está en el repo.)
 
 5. `docker compose up -d` (para que la web lea el `.env`).
+
+**Si cambia la dirección** (por ejemplo, al renombrar la máquina en Tailscale
+el 21/12/2026: `tifon-to-be-filled-by-o-e-m` → `meteo-fcag`), hay que
+actualizar las dos cosas a la vez: la URI de redirección en Google Cloud
+(se puede dejar también la vieja un tiempo) y `URL_PUBLICA` en `.env`,
+y después `docker compose up -d web web-cartas`. Las sesiones, la app
+instalada y los avisos push quedan atados a la dirección vieja: cada
+usuario vuelve a entrar y, si los usaba, reinstala la app y reactiva los avisos.
 
 ### 2. Dar de alta a los pronosticadores
 
