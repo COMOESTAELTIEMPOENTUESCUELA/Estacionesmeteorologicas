@@ -249,6 +249,32 @@ def test_correccion_de_un_valor_mal_tipeado(conn):
         conn.commit()
 
 
+def test_correccion_de_autor(conn):
+    """Firmado "Equipo FCAG" por error: pasa a la persona en el lugar (columna y
+    JSON), queda anotado quién figuraba, no se repite y no se duplica."""
+    from meteo.ingesta import correcciones
+    from meteo.ingesta.fuentes import pronosticos
+    p = {"city": "Ciudad Test", "forecast_date": "2026-12-09", "emission_time": "08:00:00", "publicado_por": "Equipo FCAG",
+         "daily_forecasts": [{"date": "2026-12-09", "temp_min": 15, "temp_max": 27}]}
+    otra = {**p, "city": "Ciudad Test 2"}              # otra ciudad, mismo día: no se toca
+    assert pronosticos.guardar(conn, [p, otra]) == 2
+    c = [{"ciudad": "Ciudad Test", "fecha_guardada": "2026-12-09", "publicado_por": "Equipo FCAG",
+          "nuevo_autor": "Narela", "motivo": "por error"}]
+    try:
+        assert correcciones.aplicar(conn, c) == ["Ciudad Test 2026-12-09 (Equipo FCAG → Narela): corregido (1 emisión)"]
+        assert correcciones.aplicar(conn, c) == ["Ciudad Test 2026-12-09 (Equipo FCAG → Narela): ya estaba corregido"]
+        assert pronosticos.guardar(conn, [p]) == 0                 # la versión con el nombre equivocado no vuelve a entrar
+        filas = consulta(conn, """SELECT ciudad, publicado_por, contenido ->> 'publicado_por', contenido -> 'correccion_autor' ->> 'antes'
+                                  FROM pronostico_emision WHERE ciudad LIKE 'Ciudad Test%%' ORDER BY 1""")
+        assert filas == [("Ciudad Test", "Narela", "Narela", "Equipo FCAG"), ("Ciudad Test 2", "Equipo FCAG", "Equipo FCAG", None)]
+        sin = [{**c[0], "fecha_guardada": "2026-12-10"}]
+        assert correcciones.aplicar(conn, sin) == ["Ciudad Test 2026-12-10 (Equipo FCAG → Narela): no está en el servidor"]
+    finally:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM pronostico_emision WHERE ciudad LIKE 'Ciudad Test%%'")
+        conn.commit()
+
+
 def test_importar_hoja_pronosticos_completa(conn, tmp_path, monkeypatch):
     """Hoja "Pronosticos": no duplica lo capturado, corrige lo anotado, avisa
     lo sospechoso, reemplaza lo resumido y no guarda la clave del equipo."""

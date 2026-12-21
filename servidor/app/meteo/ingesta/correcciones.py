@@ -1,6 +1,7 @@
 """
-Correcciones a mano de pronósticos: publicados con la fecha equivocada, o
-con un valor mal tipeado (ver CAMPOS y corregir_valores, más abajo).
+Correcciones a mano de pronósticos: publicados con la fecha equivocada, con
+un valor mal tipeado (ver CAMPOS y corregir_valores, más abajo) o con el
+autor equivocado (ver corregir_autor).
 
 Caso típico: el pronóstico del día publicado a la mañana con la casilla
 "CREAR PARA MAÑANA (Turno noche)" tildada. Queda guardado como del día
@@ -91,6 +92,40 @@ def corregir_valores(cur, c):
     return f"{etiqueta}: corregido {c['valores']}"
 
 
+def corregir_autor(cur, c):
+    """Firmado con otro nombre (ej. "Equipo FCAG", la primera opción del formulario,
+    en vez de la persona). En el YAML:
+        {ciudad, fecha_guardada, publicado_por, nuevo_autor, motivo}
+    (y hora_emision o huella, opcionales, si ese día hubo más de una emisión con
+    el mismo nombre y no todas son de la misma persona). Se cambia EN EL LUGAR
+    (columna publicado_por y JSON) y se anota en "correccion_autor" quién figuraba
+    antes. La huella no cambia: si el Apps Script vuelve a mandar la versión con
+    el nombre equivocado, se reconoce como ya guardada; y si entra por otro lado
+    (ej. importando la hoja), esta corrección se vuelve a aplicar sola."""
+    fecha = date.fromisoformat(str(c["fecha_guardada"]))
+    etiqueta = f"{c['ciudad']} {fecha} ({c['publicado_por']} → {c['nuevo_autor']})"
+    cur.execute("""SELECT id, contenido FROM pronostico_emision
+                   WHERE ciudad = %s AND fecha_pronostico = %s AND publicado_por = %s
+                     AND (hora_emision IS NULL OR %s::text IS NULL OR hora_emision = %s::text)
+                     AND (%s::text IS NULL OR huella = %s::text)""",
+                (c["ciudad"], fecha, c["publicado_por"], c.get("hora_emision"), c.get("hora_emision"),
+                 c.get("huella"), c.get("huella")))
+    filas = cur.fetchall()
+    if not filas:
+        cur.execute("""SELECT 1 FROM pronostico_emision WHERE ciudad = %s AND fecha_pronostico = %s
+                       AND publicado_por = %s AND contenido ? 'correccion_autor'""",
+                    (c["ciudad"], fecha, c["nuevo_autor"]))
+        return f"{etiqueta}: {'ya estaba corregido' if cur.fetchone() else 'no está en el servidor'}"
+    for id_, contenido in filas:
+        if "publicado_por" in contenido:
+            contenido["publicado_por"] = c["nuevo_autor"]
+        contenido["correccion_autor"] = {"antes": c["publicado_por"], "despues": c["nuevo_autor"],
+                                         "motivo": c.get("motivo", "")}
+        cur.execute("UPDATE pronostico_emision SET publicado_por = %s, contenido = %s WHERE id = %s",
+                    (c["nuevo_autor"], Jsonb(contenido), id_))
+    return f"{etiqueta}: corregido ({len(filas)} {'emisión' if len(filas) == 1 else 'emisiones'})"
+
+
 def aplicar(conn, correcciones):
     """Aplica las que todavía no se aplicaron. Devuelve una línea por corrección."""
     salida = []
@@ -98,6 +133,9 @@ def aplicar(conn, correcciones):
         for c in correcciones:
             if "valores" in c:
                 salida.append(corregir_valores(cur, c))
+                continue
+            if "nuevo_autor" in c:
+                salida.append(corregir_autor(cur, c))
                 continue
             fecha = date.fromisoformat(str(c["fecha_guardada"]))
             dias = int(c["mover_dias"])

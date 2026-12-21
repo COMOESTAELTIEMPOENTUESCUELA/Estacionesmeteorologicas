@@ -1,7 +1,8 @@
 # =====================================================================
 # Correcciones a mano de pronósticos (ver ingesta/correcciones.py)
 # =====================================================================
-# Dos tipos: FECHA equivocada ("mover_dias") y VALOR mal tipeado ("valores").
+# Tres tipos: FECHA equivocada ("mover_dias"), VALOR mal tipeado ("valores")
+# y AUTOR equivocado ("nuevo_autor").
 #
 # --- Fecha equivocada ---
 # Cada una: la emisión de esa ciudad, guardada con "fecha_guardada", de
@@ -46,3 +47,13 @@ correcciones:
   # columna json_completo, no las columnas sueltas): se corrige acá.
   - {ciudad: Mar del Plata, fecha_guardada: 2026-10-28, publicado_por: Mate, dia: 2026-10-28,
      valores: {temp_min: 4}, motivo: "tipeó 14 en vez de 4 (avisado el 29/10)"}
+
+  # --- Autor equivocado ---
+  # Firmado con otro nombre (casi siempre "Equipo FCAG", la primera opción de
+  # "Publicado por" en el formulario). Se cambia en el lugar y se anota quién
+  # figuraba antes. "nuevo_autor" se escribe EXACTO como en la lista del
+  # formulario (así suma a las métricas de esa persona). Si ese día hubo más de
+  # una emisión con el mismo nombre y no todas son de la misma persona, agregar
+  # hora_emision o huella. No hace falta tocar la hoja "Pronosticos".
+  - {ciudad: La Plata, fecha_guardada: 2026-12-09, publicado_por: Equipo FCAG, nuevo_autor: Narela,
+     motivo: "lo publicó Narela con 'Equipo FCAG' por error (avisado el 21/12)"}
