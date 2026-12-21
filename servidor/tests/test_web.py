@@ -800,3 +800,38 @@ def test_estaciones_dice_cuales_miden_lluvia(cliente):
             conn.execute("DELETE FROM observacion WHERE estacion_id IN ('test_conpluvio', 'test_sinpluvio')")
             conn.execute("DELETE FROM estacion WHERE id IN ('test_conpluvio', 'test_sinpluvio')")
             conn.commit()
+
+
+def test_lluvia_de_hoy_dia_civil_y_pluviometrico(cliente):
+    """La lluvia de hoy sale de dos formas: desde las 9 h (día pluviométrico:
+    lluvia_hoy / lluvia_desde_9) y desde las 0 h (día civil: lluvia_civil /
+    lluvia_desde_0). La página deja elegir cuál mostrar."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from meteo.web.app import pool_escritura
+    ar = ZoneInfo("America/Argentina/Buenos_Aires")
+    ahora = datetime.now(timezone.utc).replace(microsecond=0)
+    medianoche = ahora.astimezone(ar).replace(hour=0, minute=0, second=0)
+    nueve = ahora.replace(hour=12, minute=0, second=0)          # 09 h de Argentina = 12 UTC
+    if nueve >= ahora:
+        nueve -= timedelta(days=1)
+    # Mediciones repartidas en las últimas 30 h (1, 2, 4, 8, 16 mm: cada suma es única).
+    datos = [(ahora - timedelta(minutes=m), mm) for m, mm in ((3, 1.0), (300, 2.0), (610, 4.0), (1210, 8.0), (1800, 16.0))]
+    civil = sum(mm for t, mm in datos if t >= medianoche)
+    pluvio = sum(mm for t, mm in datos if t > nueve)
+    with pool_escritura.connection() as conn:
+        conn.execute("INSERT INTO estacion (id, nombre, tipo, fuente, lat, lon) VALUES ('test_dias', 'test_dias', 'ema', 'manual', -34.9, -57.9) ON CONFLICT (id) DO NOTHING")
+        conn.execute("DELETE FROM observacion WHERE estacion_id = 'test_dias'")
+        for t, mm in datos:
+            conn.execute("INSERT INTO observacion (ts, estacion_id, variable, valor) VALUES (%s, 'test_dias', 'precip', %s)", (t, mm))
+        conn.commit()
+    try:
+        e = {x["id"]: x for x in cliente.get("/api/estaciones").json()}["test_dias"]
+        assert (e["lluvia_civil"] or 0) == civil and (e["lluvia_hoy"] or 0) == pluvio
+        f = {x["id"]: x for x in cliente.get("/api/emas/resumen").json()}["test_dias"]
+        assert (f["lluvia_desde_0"] or 0) == civil and (f["lluvia_desde_9"] or 0) == pluvio
+    finally:
+        with pool_escritura.connection() as conn:
+            conn.execute("DELETE FROM observacion WHERE estacion_id = 'test_dias'")
+            conn.execute("DELETE FROM estacion WHERE id = 'test_dias'")
+            conn.commit()

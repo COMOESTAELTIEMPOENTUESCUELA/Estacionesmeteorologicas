@@ -234,7 +234,8 @@ VARIABLES_RESUMEN = ("temp", "hum", "td", "pres_est", "pnm", "viento_vel", "vien
 
 @app.get("/api/estaciones")
 def estaciones():
-    """Metadatos de cada estación + últimos valores + lluvia desde las 9."""
+    """Metadatos de cada estación + últimos valores + lluvia de hoy: desde las 9
+    (día pluviométrico, `lluvia_hoy`) y desde las 0 (día civil, `lluvia_civil`)."""
     est = consultar("""
         SELECT id, nombre, tipo, red, fuente, institucion, localidad, lat, lon,
                elevacion_m, omm, activa, notas
@@ -249,11 +250,13 @@ def estaciones():
         SELECT estacion_id, max(ts) AS ts FROM observacion
         WHERE ts > now() - interval '30 days' GROUP BY 1""")
     # Lluvia del día pluviométrico en curso (desde las 9 hora argentina).
-    lluvia = consultar("""
-        SELECT estacion_id, round(sum(valor)::numeric, 1)::float AS mm
+    # Y la del día civil en curso (desde las 0 hora argentina): la página deja elegir.
+    lluvia = consultar(f"""
+        SELECT estacion_id,
+               round((sum(valor) FILTER (WHERE dia_pluviometrico(ts) = dia_pluviometrico(now())))::numeric, 1)::float AS mm,
+               round((sum(valor) FILTER (WHERE ts >= date_trunc('day', now() AT TIME ZONE '{TZ_AR}') AT TIME ZONE '{TZ_AR}'))::numeric, 1)::float AS mm_civil
         FROM observacion
-        WHERE variable = 'precip' AND qc <> 4
-          AND dia_pluviometrico(ts) = dia_pluviometrico(now())
+        WHERE variable = 'precip' AND qc <> 4 AND ts > now() - interval '34 hours'
         GROUP BY 1""")
 
     # Las que midieron lluvia en los últimos 3 días (para promediar por cuenca: las
@@ -261,7 +264,7 @@ def estaciones():
     con_lluvia = {f["estacion_id"] for f in consultar("""
         SELECT DISTINCT estacion_id FROM observacion
         WHERE variable = 'precip' AND ts > now() - interval '3 days'""")}
-    por_est = {e["id"]: {**e, "ultimo": None, "valores": {}, "lluvia_hoy": None, "mide_lluvia": e["id"] in con_lluvia} for e in est}
+    por_est = {e["id"]: {**e, "ultimo": None, "valores": {}, "lluvia_hoy": None, "lluvia_civil": None, "mide_lluvia": e["id"] in con_lluvia} for e in est}
     for f in ultimo_ts:
         if f["estacion_id"] in por_est:
             por_est[f["estacion_id"]]["ultimo"] = _iso(f["ts"])
@@ -271,6 +274,7 @@ def estaciones():
     for f in lluvia:
         if f["estacion_id"] in por_est:
             por_est[f["estacion_id"]]["lluvia_hoy"] = f["mm"]
+            por_est[f["estacion_id"]]["lluvia_civil"] = f["mm_civil"]
     return list(por_est.values())
 
 
@@ -538,7 +542,7 @@ def meteograma(estacion_id: str, dias: float = 2, desde: datetime | None = None,
 @app.get("/api/emas/resumen")
 def resumen_emas():
     """Hoy en cada EMA: último dato, máxima y mínima del día civil, lluvia
-    desde las 9 (día pluviométrico en curso) y, si hay, lo anotado en la
+    desde las 9 (día pluviométrico en curso) y desde las 0 (día civil) y, si hay, lo anotado en la
     bitácora que está pasando ahora (ej. "corte de internet")."""
     filas = _json(consultar(f"""
         WITH hoy AS (
@@ -551,7 +555,8 @@ def resumen_emas():
                max(o.valor) FILTER (WHERE o.variable = 'temp' AND o.ts >= hoy.inicio) AS tmax_hoy,
                min(o.valor) FILTER (WHERE o.variable = 'temp' AND o.ts >= hoy.inicio) AS tmin_hoy,
                round(sum(o.valor) FILTER (WHERE o.variable = 'precip'
-                       AND dia_pluviometrico(o.ts) = dia_pluviometrico(now()))::numeric, 1)::float AS lluvia_desde_9
+                       AND dia_pluviometrico(o.ts) = dia_pluviometrico(now()))::numeric, 1)::float AS lluvia_desde_9,
+               round(sum(o.valor) FILTER (WHERE o.variable = 'precip' AND o.ts >= hoy.inicio)::numeric, 1)::float AS lluvia_desde_0
         FROM estacion e
         CROSS JOIN hoy
         LEFT JOIN observacion o ON o.estacion_id = e.id AND o.qc <> 4 AND o.ts > now() - interval '30 hours'
