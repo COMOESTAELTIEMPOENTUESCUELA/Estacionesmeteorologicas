@@ -5102,7 +5102,7 @@ async function cargarResumenEmas() {
       const mun = esMunicipal(ESTACIONES.find((e) => e.id === f.id));
       const sep = mun && (i === 0 || !esMunicipal(ESTACIONES.find((e) => e.id === todas[i - 1].id)))
         ? `<tr class="sep-red"><td colspan="7"><span class="simbolo mun"></span>${RED_MUNICIPAL} · Municipalidad de La Plata</td></tr>` : "";
-      const st = estadoDe({ ultimo: f.ultimo, tipo: "ema" });
+      const st = estadoDe({ ultimo: f.ultimo, tipo: "ema", red: mun ? "municipio" : "" });
       const inc = f.incidente ? ` ${chipCausa(f.incidente.causa)}` : "";
       return sep + `<tr class="fila-click ${f.id === emaElegida ? "fila-activa" : ""}" data-id="${esc(f.id)}"
           title="${esc(f.incidente?.descripcion || "")}">
