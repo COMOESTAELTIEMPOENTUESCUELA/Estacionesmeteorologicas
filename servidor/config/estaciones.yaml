@@ -220,7 +220,12 @@ estaciones:
       # 0,0 en las columnas de viento: no son calma, son "sin sensor".
       ignorar_variables: [viento_vel, racha, viento_dir]
       unidad_viento: km/h
-      presion_es: pnm             # "Bar" de WeatherLink suele estar reducida al nivel del mar
+      # La presión de esta consola es A NIVEL DE ESTACIÓN (15 m), no reducida al
+      # nivel del mar (seguramente tiene altura 0 cargada en el WeatherLink).
+      # Comprobado el 21/12/2026 contra La Plata Aero (oct-dic 2026, ~1300 horas):
+      # Davis − PNM del Aero = −1,5 a −1,7 hPa y Davis − presión de estación del
+      # Aero (23 m) = +1,0 hPa, con desvío de 0,2 hPa: lo esperable para 15 m.
+      presion_es: pres_est
 
   # ------------- EMAs de la Municipalidad de La Plata ---------------
   # https://clima.laplata.gob.ar/pub (API pública, solo el último valor: ver
