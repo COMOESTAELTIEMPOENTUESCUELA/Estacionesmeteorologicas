@@ -1,6 +1,6 @@
 """Seguimiento de celdas con rayos del GLM (app/meteo/cartas/celdas_glm.py):
 agrupar, seguir, la velocidad de celdas sintéticas con movimiento conocido, y
-que la API sea solo para administradores."""
+que la API sea solo para coordinadores y administradores."""
 import json
 import math
 import random
@@ -70,7 +70,7 @@ def test_celda_que_aparece_y_muere():
 
 
 @pytest.mark.skipif(not DSN, reason="sin TEST_DATABASE_URL")
-def test_api_solo_admin(cliente, cuentas, monkeypatch, tmp_path):  # noqa: F811
+def test_api_solo_coordinadores_y_admin(cliente, cuentas, monkeypatch, tmp_path):  # noqa: F811
     from meteo.cartas import celdas_glm as g
     m = cuentas
     monkeypatch.setattr(m, "ARCHIVO_DIR", str(tmp_path))
@@ -78,16 +78,26 @@ def test_api_solo_admin(cliente, cuentas, monkeypatch, tmp_path):  # noqa: F811
     try:
         cliente.cookies.clear()
         assert cliente.get("/api/yo/admin/celdas-glm").status_code in (401, 403)          # sin cuenta
-        ingresar(cliente, cuentas, monkeypatch, "coord@gmail.com")
-        assert cliente.get("/api/yo/admin/celdas-glm").status_code == 403                  # coordinador: no
+        ingresar(cliente, cuentas, monkeypatch, "beto@gmail.com")
+        assert cliente.get("/api/yo/admin/celdas-glm").status_code == 403                  # pronosticador: no
         assert cliente.post("/api/yo/admin/celdas-glm", json={"minutos": 60}, headers=X).status_code == 403
         cliente.cookies.clear()
-        ingresar(cliente, cuentas, monkeypatch, "jefa@gmail.com")
-        # Sin bajar nada: un análisis ya guardado.
+        # Sin bajar nada: análisis ya guardados (la clave es la hora final en UTC y los minutos).
         d = g.carpeta(tmp_path); d.mkdir(parents=True)
-        (d / "202612082100_60.json").write_text(json.dumps({"desde": "a", "hasta": "b", "n_destellos": 5, "resumen": {"confiables": 0}}))
+        for clave in ("202612082100_60", "202612090200_120", "202612091400_90"):
+            (d / f"{clave}.json").write_text(json.dumps({"desde": "a", "hasta": "b", "n_destellos": 5, "resumen": {"confiables": 0}}))
+        ingresar(cliente, cuentas, monkeypatch, "coord@gmail.com")                         # coordinador: sí
         r = cliente.get("/api/yo/admin/celdas-glm").json()
-        assert r["analisis"][0]["clave"] == "202612082100_60" and r["estado"]["corriendo"] is False
+        assert r["analisis"][0]["clave"] == "202612091400_90" and r["estado"]["corriendo"] is False
+        # El caso de un día (hora argentina): 08/12 va de 03 UTC del 8 a 03 UTC del 9.
+        dia = lambda f: [a["clave"] for a in cliente.get("/api/yo/admin/celdas-glm", params={"dia": f}).json()["analisis"]]
+        assert dia("2026-12-08") == ["202612082100_60", "202612090200_120"]               # 18-21 h y 21-23 h del 8
+        assert dia("2026-12-09") == ["202612091400_90"]                                   # 09:30-11 h del 9
+        assert dia("2026-12-10") == []
+        assert cliente.get("/api/yo/admin/celdas-glm", params={"dia": "nada"}).status_code == 422
+        cliente.cookies.clear()
+        ingresar(cliente, cuentas, monkeypatch, "jefa@gmail.com")
+        assert cliente.get("/api/yo/admin/celdas-glm").status_code == 200
         assert cliente.get("/api/yo/admin/celdas-glm/202612082100_60").json()["n_destellos"] == 5
         assert cliente.get("/api/yo/admin/celdas-glm/..%2F..%2Fetc").status_code == 404
         assert cliente.post("/api/yo/admin/celdas-glm", json={"minutos": 999}, headers=X).status_code == 400

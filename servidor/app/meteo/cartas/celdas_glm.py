@@ -1,5 +1,6 @@
 """
-SEGUIMIENTO DE CELDAS DE TORMENTA CON RAYOS (GLM del GOES-19) · EXPERIMENTAL, solo admin.
+SEGUIMIENTO DE CELDAS DE TORMENTA CON RAYOS (GLM del GOES-19) · EXPERIMENTAL, solo
+coordinadores y administradores.
 
 Sin radar: los destellos del GLM marcan bastante bien los NÚCLEOS convectivos
 (donde hay rayos hay corriente ascendente fuerte). Si se agrupan los destellos
@@ -282,9 +283,24 @@ def lanzar(raiz, hasta, minutos, sesion_fabrica):
     return clave
 
 
-def listar(raiz):
+def _periodo(clave):
+    """'202612082100_60' -> (desde, hasta) en UTC, sin abrir el archivo."""
+    hasta = datetime.strptime(clave[:12], "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+    return hasta - timedelta(minutes=int(clave.split("_")[1])), hasta
+
+
+def listar(raiz, dia=None):
+    """Los últimos 30 análisis guardados, o (con `dia`, una fecha) todos los que
+    tocan ese día en hora argentina (00 a 24 h), del más viejo al más nuevo."""
+    archivos = sorted((f for f in carpeta(raiz).glob("*.json") if CLAVE.match(f.stem)), reverse=True)
+    if dia is None:
+        archivos = archivos[:30]
+    else:
+        ini = datetime(dia.year, dia.month, dia.day, tzinfo=timezone(timedelta(hours=-3)))
+        fin = ini + timedelta(days=1)
+        archivos = [f for f in reversed(archivos) if _periodo(f.stem)[0] < fin and _periodo(f.stem)[1] > ini]
     salida = []
-    for f in sorted(carpeta(raiz).glob("*.json"), reverse=True)[:30]:
+    for f in archivos:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):

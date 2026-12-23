@@ -1932,6 +1932,13 @@ def requiere_admin(request):
     return u
 
 
+def requiere_coordinador(request):
+    u = requiere_usuario(request)
+    if not es_coordinador(u):
+        raise HTTPException(403, "Solo coordinadores y administradores")
+    return u
+
+
 def registrar_visita(request: Request):
     """Una visita por persona, por día y por copia (la página la anuncia al
     cargar, con /api/modo). Sin cuenta, se cuenta igual, con una huella de la IP
@@ -1967,20 +1974,22 @@ def _dispositivo(agente):
 
 
 # Seguimiento de celdas de tormenta con rayos del GLM (cartas/celdas_glm.py):
-# EXPERIMENTAL y SOLO ADMIN. A pedido: baja los rayos del período, agrupa,
+# EXPERIMENTAL, solo COORDINADORES y ADMINISTRADORES. A pedido: baja los rayos del período, agrupa,
 # sigue las celdas y calcula su velocidad. Se guarda en ARCHIVO_DIR/privado
 # (fuera de /cartas-img, que es público).
 @router.get("/api/yo/admin/celdas-glm")
-def admin_celdas_glm(request: Request):
-    requiere_admin(request)
+def admin_celdas_glm(request: Request, dia: date | None = None):
+    """El estado y los análisis guardados: los últimos 30, o los de un día
+    (hora argentina) con ?dia=AAAA-MM-DD (Verificación → ⚡ el caso del día)."""
+    requiere_coordinador(request)
     from ..cartas import celdas_glm
-    return {"estado": celdas_glm.estado(), "analisis": celdas_glm.listar(ARCHIVO_DIR)}
+    return {"estado": celdas_glm.estado(), "analisis": celdas_glm.listar(ARCHIVO_DIR, dia)}
 
 
 @router.post("/api/yo/admin/celdas-glm")
 async def admin_celdas_glm_lanzar(request: Request):
     """{"hasta": ISO (UTC) o null = ahora, "minutos": 30 a 180}"""
-    requiere_admin(request)
+    requiere_coordinador(request)
     from ..cartas import celdas_glm
     from ..ingesta.base import sesion_http
     d = await request.json()
@@ -2008,7 +2017,7 @@ async def admin_celdas_glm_lanzar(request: Request):
 
 @router.get("/api/yo/admin/celdas-glm/{clave}")
 def admin_celdas_glm_ver(request: Request, clave: str):
-    requiere_admin(request)
+    requiere_coordinador(request)
     from ..cartas import celdas_glm
     d = celdas_glm.leer(ARCHIVO_DIR, clave)
     if d is None:
