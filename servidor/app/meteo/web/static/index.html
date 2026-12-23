@@ -2716,6 +2716,31 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <div class="tabla-scroll" style="max-height:480px"><table class="verif" id="v-dias"></table></div>
     </div>
 
+    <!-- Todos los pronósticos del grupo, celda por celda (coordinadores y admin) -->
+    <div class="tarjeta" id="v-todos" hidden style="margin-top:16px">
+      <h3 style="margin:0 0 4px">📋 Todos los pronósticos del grupo <span class="tenue" style="font-weight:400">(cada celda y dato)</span></h3>
+      <p class="ayuda">🔒 Coordinadores y administradores. Una fila por emisión, día pronosticado y período (mañana, tarde, noche),
+        con <b>todos</b> los campos que se cargaron en el formulario. Usa las fechas de arriba (días pronosticados).
+        Tocá el número de una emisión para verla completa, tal cual llegó.</p>
+      <div class="filtros">
+        <label>Ciudad <select id="vt-ciudad"><option value="">Todas</option></select></label>
+        <label>Versión <select id="vt-version">
+          <option value="final" selected>Final (con correcciones)</option>
+          <option value="original">Original (lo primero publicado)</option>
+          <option value="todas">Todas las versiones</option></select></label>
+        <input type="search" id="vt-buscar" placeholder="Buscar (quién, cielo, viento…)" style="flex:1 1 160px">
+        <button class="boton" id="vt-ver">Ver</button>
+        <a class="boton" id="vt-csv" href="#">⬇️ Descargar CSV</a>
+      </div>
+      <p class="tenue" id="vt-nota"></p>
+      <div class="tabla-scroll" style="max-height:560px"><table class="pron-tabla" id="vt-tabla"></table></div>
+      <p style="text-align:center"><button class="boton" id="vt-mas" hidden>Mostrar más</button></p>
+      <dialog id="vt-dialogo" class="d-chico" style="max-width:min(760px,95vw)">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b id="vt-d-titulo"></b><button class="boton chico" data-cerrar>✕</button></div>
+        <pre id="vt-d-json" style="white-space:pre-wrap;font-size:12.5px;max-height:70vh;overflow:auto"></pre>
+      </dialog>
+    </div>
+
 
     <div class="tarjeta como" id="v-como" style="margin-top:16px">
       <h2 style="margin:0 0 4px; font-size:18px">Cómo funciona esta verificación</h2>
@@ -5398,6 +5423,8 @@ async function iniciarVerif() {
   const ciudades = await api("/api/verificacion/ciudades");
   $("#f-v-ciudad").innerHTML = (ciudades.length ? ciudades : ["La Plata"]).map((c) => `<option>${esc(c)}</option>`).join("");
   if (ciudades.includes("La Plata")) $("#f-v-ciudad").value = "La Plata";
+  $("#vt-ciudad").insertAdjacentHTML("beforeend", ciudades.map((c) => `<option>${esc(c)}</option>`).join(""));
+  ["#f-v-desde", "#f-v-hasta"].forEach((s) => $(s).addEventListener("change", () => { if (VT.columnas.length && !$("#v-todos").hidden) cargarTodos(); }));
   const ayer = new Date(Date.now() - 86400e3);
   const iso = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
   $("#f-v-hasta").value = iso(ayer);
@@ -5406,6 +5433,54 @@ async function iniciarVerif() {
   ["#f-v-plazo", "#f-v-ambito", "#f-v-orden"].forEach((s) => $(s).addEventListener("change", dibujarVerifDias));
   cargarVerif();
 }
+
+// ----- 📋 Todos los pronósticos del grupo, celda por celda (coordinadores y admin) -----
+const VT = { filas: [], columnas: [], vistas: 0, POR_PAGINA: 300 };
+function vtParams(formato) {
+  const q = new URLSearchParams({ desde: $("#f-v-desde").value, hasta: $("#f-v-hasta").value,
+                                  ciudad: $("#vt-ciudad").value, version: $("#vt-version").value });
+  if (formato) q.set("formato", formato);
+  return q;
+}
+async function cargarTodos() {
+  $("#vt-csv").href = `/api/yo/pronosticos/todos?${vtParams("csv")}`;
+  $("#vt-nota").textContent = "Cargando…";
+  try { const d = await api(`/api/yo/pronosticos/todos?${vtParams()}`); VT.filas = d.filas; VT.columnas = d.columnas; }
+  catch (err) { $("#vt-nota").textContent = "No se pudo cargar: " + err.message; return; }
+  VT.vistas = VT.POR_PAGINA;
+  dibujarTodos();
+}
+function vtFiltradas() {
+  const b = $("#vt-buscar").value.trim().toLowerCase();
+  return b ? VT.filas.filter((f) => Object.values(f).some((v) => v !== null && String(v).toLowerCase().includes(b))) : VT.filas;
+}
+function dibujarTodos() {
+  const filas = vtFiltradas(), cols = VT.columnas;
+  const emisiones = new Set(filas.map((f) => f.emision_id)).size;
+  $("#vt-nota").textContent = `${filas.length.toLocaleString("es-AR")} filas · ${emisiones} emisiones` + (filas.length > VT.vistas ? ` (se muestran ${VT.vistas})` : "");
+  const val = (c, v) => v === null || v === undefined || v === "" ? '<span class="tenue">–</span>'
+    : c === "emision_id" ? `<button class="boton chico" data-vt-em="${v}" title="Ver la emisión completa">#${v}</button>`
+    : c === "capturado" ? esc(fmtEscrita.format(new Date(v))) : typeof v === "boolean" ? (v ? "sí" : "no") : esc(String(v));
+  $("#vt-tabla").innerHTML = cols.length ? `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>` +
+    filas.slice(0, VT.vistas).map((f) => `<tr>${cols.map((c) => `<td>${val(c, f[c])}</td>`).join("")}</tr>`).join("")
+    : '<tr><td class="tenue">Sin pronósticos en el período.</td></tr>';
+  $("#vt-mas").hidden = filas.length <= VT.vistas;
+}
+$("#vt-ver")?.addEventListener("click", cargarTodos);
+["#vt-ciudad", "#vt-version"].forEach((x) => $(x)?.addEventListener("change", () => VT.columnas.length && cargarTodos()));
+$("#vt-buscar")?.addEventListener("input", () => { VT.vistas = VT.POR_PAGINA; dibujarTodos(); });
+$("#vt-mas")?.addEventListener("click", () => { VT.vistas += VT.POR_PAGINA; dibujarTodos(); });
+$("#vt-csv")?.addEventListener("click", () => { $("#vt-csv").href = `/api/yo/pronosticos/todos?${vtParams("csv")}`; });
+$("#vt-tabla")?.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-vt-em]"); if (!b) return;
+  try {
+    const em = await api(`/api/yo/pronosticos/emision/${b.dataset.vtEm}`);
+    $("#vt-d-titulo").textContent = `Emisión #${em.id} · ${em.ciudad} · ${em.fecha_pronostico} · ${em.publicado_por || "?"}${em.es_correccion ? " · corrección" : ""}`;
+    $("#vt-d-json").textContent = JSON.stringify(em.contenido, null, 2);
+    $("#vt-dialogo").showModal();
+  } catch (err) { alert("No se pudo: " + err.message); }
+});
+$("#vt-dialogo [data-cerrar]")?.addEventListener("click", () => $("#vt-dialogo").close());
 
 async function cargarVerif() {
   const q = new URLSearchParams({ ciudad: $("#f-v-ciudad").value, desde: $("#f-v-desde").value,
@@ -9690,6 +9765,8 @@ async function cargarCuenta() {
       && $("#f-c-fecha")?.value && !isNaN(tsCarta())) cargarCartas();
   if (YO && typeof cpr !== "undefined" && cpr.plazos.length) mostrarPlazoGFS();      // el ✏️ y los dibujos del pronóstico
   $("#diag-b-celdas").hidden = !(YO && esCoord());                                    // ⚡ Celdas: coordinadores y admin
+  if (MODO_WEB === "cartas") $('#nav-principal [data-grupo="verif"]').hidden = !(YO && esCoord());   // Verificación, también en la pública
+  $("#v-todos").hidden = !(YO && esCoord());                                          // 📋 todos los pronósticos del grupo
   if (YO && esCoord()) { let ds = ""; try { ds = localStorage.getItem("diag-seccion"); } catch (_) {} if (ds === "celdas") verDiag("celdas"); }
   const c = $("#cuenta");
   if (YO) {

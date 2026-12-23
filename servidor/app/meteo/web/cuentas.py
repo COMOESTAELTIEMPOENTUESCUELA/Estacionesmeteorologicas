@@ -503,6 +503,99 @@ def pronosticos_del_grupo(request: Request, desde: date | None = None, hasta: da
     return {"desde": desde, "hasta": hasta, "pronosticadores": salida}
 
 
+# Todos los pronósticos del grupo, celda por celda (Verificación → 📋, coordinadores y admin):
+# una fila por emisión, día pronosticado y período, con TODOS los campos que
+# cargó el formulario (los que haya: no hay una lista fija). Se ve en una tabla
+# y se baja en CSV. Lo que parezca una clave no sale nunca.
+_NO_SALE = ("pass", "clave", "token", "secret")
+_FIJOS_EMISION = {"city", "forecast_date", "emission_time", "publicado_por", "daily_forecasts"}
+
+
+def _sale(k):
+    return not any(x in str(k).lower() for x in _NO_SALE)
+
+
+def _limpio(x):
+    """Copia sin nada que parezca una clave, a cualquier profundidad."""
+    if isinstance(x, dict):
+        return {k: _limpio(v) for k, v in x.items() if _sale(k)}
+    if isinstance(x, list):
+        return [_limpio(v) for v in x]
+    return x
+
+
+def _celda(v):
+    import json
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+
+
+@router.get("/api/yo/pronosticos/todos")
+def pronosticos_todos(request: Request, desde: date | None = None, hasta: date | None = None,
+                      ciudad: str = "", version: str = "final", formato: str = "json"):
+    """Coordinadores y admin. Días pronosticados entre `desde` y `hasta`; `version`:
+    final (la última corrección de cada emisión), original (lo primero publicado)
+    o todas (cada versión capturada, una por una)."""
+    from ..verificacion import puntajes
+    requiere_coordinador(request)
+    if version not in ("final", "original", "todas"):
+        raise HTTPException(400, "version: final, original o todas")
+    desde, hasta = _rango(desde, hasta)
+    dias = _leer("""
+        SELECT e.id AS emision_id, e.ciudad, e.fecha_pronostico, e.hora_emision, e.publicado_por, e.es_correccion,
+               e.capturado, e.contenido, d.fecha, d.plazo_dias, d.temp_min, d.temp_max,
+               d.temp_min_suburbana, d.temp_max_suburbana, d.periodos
+        FROM pronostico_dia d JOIN pronostico_emision e ON e.id = d.emision_id
+        WHERE d.fecha BETWEEN %s AND %s AND (%s = '' OR e.ciudad = %s)
+        ORDER BY d.fecha, e.ciudad, d.plazo_dias, e.capturado""", (desde, hasta, ciudad, ciudad))
+    if version != "todas":
+        dias = puntajes.elegir_emisiones(dias, version)
+    filas, extras_em, extras_per = [], [], []
+    for d in dias:
+        cont = d.pop("contenido") or {}
+        base = {"emision_id": d["emision_id"], "ciudad": d["ciudad"], "emitido": d["fecha_pronostico"],
+                "hora_emision": d["hora_emision"], "publicado_por": d["publicado_por"],
+                "correccion": bool(d["es_correccion"]), "capturado": d["capturado"],
+                "dia": d["fecha"], "plazo": d["plazo_dias"],
+                "tmin_urbana": d["temp_min"], "tmax_urbana": d["temp_max"],
+                "tmin_suburbana": d["temp_min_suburbana"], "tmax_suburbana": d["temp_max_suburbana"]}
+        for k, v in cont.items():                    # lo demás de la emisión (comentarios, avisos…)
+            if k not in _FIJOS_EMISION and _sale(k):
+                col = f"emision_{k}"
+                base[col] = _celda(_limpio(v))
+                if col not in extras_em:
+                    extras_em.append(col)
+        periodos = [p for p in (d["periodos"] or []) if isinstance(p, dict)] or [{}]
+        for p in periodos:
+            fila = dict(base, periodo=p.get("period"))
+            for k, v in p.items():
+                if k != "period" and _sale(k):
+                    fila[k] = _celda(_limpio(v))
+                    if k not in extras_per:
+                        extras_per.append(k)
+            filas.append(fila)
+    columnas = ["emision_id", "ciudad", "emitido", "hora_emision", "publicado_por", "correccion", "capturado",
+                "dia", "plazo", "tmin_urbana", "tmax_urbana", "tmin_suburbana", "tmax_suburbana",
+                "periodo"] + extras_per + extras_em
+    filas = [{c: f.get(c) for c in columnas} for f in filas]
+    if formato == "csv":
+        from .app import _csv
+        return _csv(filas, f"pronosticos_grupo_{version}_{desde}_{hasta}", columnas)
+    return {"desde": desde, "hasta": hasta, "version": version, "columnas": columnas, "filas": filas}
+
+
+@router.get("/api/yo/pronosticos/emision/{emision_id}")
+def pronostico_emision(request: Request, emision_id: int):
+    """Coordinadores y admin: una emisión completa, tal cual llegó (sin claves)."""
+    requiere_coordinador(request)
+    filas = _leer("""SELECT id, ciudad, fecha_pronostico, hora_emision, publicado_por, es_correccion, capturado, contenido
+                     FROM pronostico_emision WHERE id = %s""", (emision_id,))
+    if not filas:
+        raise HTTPException(404, "No existe esa emisión")
+    f = filas[0]
+    f["contenido"] = _limpio(f["contenido"])
+    return f
+
+
 @router.get("/api/yo/usuarios")
 def usuarios(request: Request):
     """Para los coordinadores: quiénes están (para ver sus métricas)."""

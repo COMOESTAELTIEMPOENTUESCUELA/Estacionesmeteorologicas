@@ -152,6 +152,9 @@ PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/ap
 # Lo único que se puede MODIFICAR en la copia pública: el ingreso y lo
 # personal de cada pronosticador (con sesión; ver cuentas.py).
 CUENTAS = ("/auth/", "/api/yo")
+# La pestaña Verificación entera, en la copia pública: solo con sesión de
+# coordinador o administrador (para mirar; se decide en cada pedido).
+SOLO_COORDINADORES_EN_CARTAS = ("/api/verificacion",)
 
 
 def permitido(ruta):
@@ -173,9 +176,18 @@ async def guardar_cartas_en_el_navegador(request, siguiente):
     return r
 
 
+def _es_coordinador(request):
+    try:
+        u = cuentas.usuario_actual(request)
+    except Exception:
+        return False
+    return bool(u) and cuentas.es_coordinador(u)
+
+
 @app.middleware("http")
 async def solo_lo_permitido(request, siguiente):
-    if not permitido(request.url.path):
+    ruta = request.url.path
+    if not permitido(ruta) and not (ruta.startswith(SOLO_COORDINADORES_EN_CARTAS) and _es_coordinador(request)):
         return Response("No disponible.", status_code=404)
     if WEB_MODO == "cartas" and request.method not in ("GET", "HEAD") and not request.url.path.startswith(CUENTAS):
         return Response("La copia pública es solo para mirar.", status_code=405)

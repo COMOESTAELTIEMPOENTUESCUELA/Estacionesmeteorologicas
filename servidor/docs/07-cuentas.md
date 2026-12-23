@@ -330,11 +330,10 @@ de los rayos del GLM (GOES-19), sin radar. Código:
    confianza no pasa de media.
 8. Se extrapola dónde estaría la celda en 30 minutos si sigue igual.
 
-**Uso:** elegir «hasta» (ahora o una fecha, en hora argentina) y el período
-(30 a 180 min), y apretar ⚡ Analizar. Corre en segundo plano, de a uno por
-vez. Los resultados quedan en `ARCHIVO_DIR/privado/celdas_glm/<clave>.json`,
-**fuera** de `/cartas-img`, así que no se pueden ver sin cuenta de
-administrador. Se listan los últimos 30.
+**Uso:** en Análisis → Diagnóstico, elegir la fecha y la hora arriba y abrir
+⚡ Celdas: muestra los análisis guardados de ese día (hora argentina). Para uno
+nuevo, elegir hasta qué hora y el período (60 a 180 min) y apretar ⚡ Analizar.
+Corre en segundo plano, de a uno por vez.
 
 **Instalación (una vez).** El contenedor `web` monta el archivo en solo
 lectura; `privado/` es la única subcarpeta que se monta con escritura
@@ -371,6 +370,21 @@ API (todo con `requiere_coordinador`: coordinador o admin):
 - La precisión del GLM es de ~8–10 km.
 
 Datos: NOAA GOES-19 GLM.
+
+## Verificación para coordinadores y administradores
+
+- **En la copia pública** (la del link de Funnel), la pestaña Verificación
+  aparece entera si se entró con una cuenta de coordinador o administrador.
+  El servidor la abre pedido por pedido (`/api/verificacion…`) solo con esa
+  sesión: sin cuenta o con una de pronosticador sigue dando 404.
+- **📋 Todos los pronósticos del grupo** (al final de Verificación): una fila
+  por emisión, día pronosticado y período, con TODOS los campos que cargó el
+  formulario (no hay lista fija: si el formulario suma un campo, aparece solo).
+  Versión final, original o todas las versiones; buscar; bajar en CSV; y tocar
+  el número de una emisión para verla completa, tal cual llegó. Nada que
+  parezca una clave (`pass`, `clave`, `token`, `secret`) sale nunca.
+  API: `GET /api/yo/pronosticos/todos?desde&hasta&ciudad&version&formato=csv`
+  y `GET /api/yo/pronosticos/emision/{id}`.
 
 ## Seguridad
 
