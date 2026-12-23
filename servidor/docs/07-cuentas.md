@@ -301,10 +301,11 @@ En los logs de la copia pública aparece la IP real de cada visitante (no
 `172.19.0.1`): `web-cartas` corre con `--forwarded-allow-ips "*"` y toma la
 que agrega Funnel; es seguro porque solo escucha en 127.0.0.1.
 
-## Administración → ⚡ Celdas GLM (experimental)
+## Análisis → Diagnóstico → ⚡ Celdas GLM (experimental)
 
 Coordinadores y administradores (desde el 23/12/2026; antes, solo administradores).
-Los coordinadores ven en Administración solo esta parte. Velocidad y dirección de las celdas de tormenta a partir
+Está en Análisis → Diagnóstico → ⚡ Celdas (antes, en Administración) y usa el día
+(hora argentina) de la fecha y hora elegidas arriba. Velocidad y dirección de las celdas de tormenta a partir
 de los rayos del GLM (GOES-19), sin radar. Código:
 `app/meteo/cartas/celdas_glm.py`.
 
@@ -349,10 +350,10 @@ docker compose up -d web
 
 Si falta, el botón ⚡ Analizar avisa en vez de bajar los datos.
 
-**El caso de un día, desde Verificación.** En «Día por día», cada día tiene un
-botón ⚡ (solo para coordinadores y administradores) que abre, debajo de la
-tabla, los análisis guardados que tocan ese día (00 a 24 h, hora argentina) y
-deja analizar ese día hasta la hora que se elija (3 h de período por omisión).
+**Desde Verificación.** En «Día por día», cada día tiene un botón ⚡ (solo
+para coordinadores y administradores) que lleva a Análisis → ⚡ Celdas de ese
+día: los análisis guardados que lo tocan y la opción de analizarlo hasta la
+hora que se elija (3 h de período por omisión).
 
 API (todo con `requiere_coordinador`: coordinador o admin):
 
