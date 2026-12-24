@@ -11848,9 +11848,11 @@ document.addEventListener("click", (e) => {
 // El día (hora argentina) y la hora local de la carta elegida en Análisis.
 const fmtDiaAr = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" });
 const fmtHoraAr = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-function cargarCeldasDia() {
+function cargarCeldasDia(intento = 0) {
   const t = tsCarta();
-  if (isNaN(t)) return;
+  // Al entrar directo a ⚡ Celdas (recordada), la fecha de la carta todavía no
+  // está puesta (las cartas cargan después): se reintenta hasta que esté.
+  if (isNaN(t)) { if (intento < 40) setTimeout(() => cargarCeldasDia(intento + 1), 500); return; }
   const V = glmV("glm"), dia = fmtDiaAr.format(t);
   if (V.dia !== dia) { V.dia = dia; V.datos = null; $("#glm-lista").value = ""; }
   if (!$("#glm-hora").dataset.tocada) $("#glm-hora").value = fmtHoraAr.format(t);
