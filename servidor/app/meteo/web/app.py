@@ -695,17 +695,22 @@ ORIGEN_RECUPERADOS = "imagen WhatsApp"
 @app.get("/api/verificacion")
 def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: date | None = None,
                  version: str = "final", publicacion: str = "todas", etiqueta: str = "",
-                 recuperados: str = "si", formato: str = "json"):
+                 recuperados: str = "si", formato: str = "json", tabla: str = "pares", ambito: str = "ambas"):
     """Pronóstico vs. observado, día por día, y las medidas de error por
     plazo. version=final usa la última corrección de cada emisión;
     version=original, lo primero que se publicó. recuperados=no deja afuera
-    los pronósticos recuperados de las imágenes de WhatsApp."""
+    los pronósticos recuperados de las imágenes de WhatsApp.
+    Con formato=csv: tabla=pares (pronóstico y observado juntos), pronostico u
+    observado (cada uno por separado, para hacer las cuentas a mano), y
+    ambito=urbana, suburbana o ambas (qué temperaturas salen)."""
     if version not in ("final", "original"):
         raise HTTPException(400, "version: final u original")
     if publicacion not in puntajes.PUBLICACIONES:
         raise HTTPException(400, "publicacion: todas, en_el_dia o noche_anterior")
     if recuperados not in ("si", "no"):
         raise HTTPException(400, "recuperados: si o no")
+    if tabla not in ("pares", "pronostico", "observado") or ambito not in ("urbana", "suburbana", "ambas"):
+        raise HTTPException(400, "tabla: pares, pronostico u observado; ambito: urbana, suburbana o ambas")
     if etiqueta and etiqueta not in ETIQUETAS:
         raise HTTPException(400, f"etiqueta: una de {', '.join(ETIQUETAS)}")
     hasta = hasta or datetime.now(timezone(timedelta(hours=-3))).date() - timedelta(days=1)
@@ -747,23 +752,57 @@ def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: dat
         f["placa"] = {"objeto": f"emision|{f['emision_id']}" if f.get("emision_id") else None,
                       "originales": originales.get(f["fecha_emision"], [])}
     if formato == "csv":
-        planas = []
-        for f in filas:
-            p = {k: f[k] for k in ("ciudad", "fecha", "plazo", "fecha_emision", "publicado_el",
-                                   "anticipado", "pronosticador")}
-            for el in (*puntajes.TEMPERATURAS, "pp", "viento_int"):
-                p[f"{el}_pron"], p[f"{el}_obs"] = f[el]["pron"], f[el]["obs"]
-            p["viento_dir_pron"] = " ".join(f["viento_dir"]["pron"])
-            p["viento_dir_obs"] = f["viento_dir"]["obs"]
-            p["viento_kmh_obs"] = f["viento_int"]["obs_kmh"]
-            p["etiquetas"] = " ".join(f["etiquetas"] or [])
-            planas.append(p)
-        return _csv(planas, f"verificacion_{ciudad}_{desde}_{hasta}")
+        return _csv_verificacion(filas, observado, ciudad, desde, hasta, tabla, ambito)
     return {"ciudad": ciudad, "desde": desde, "hasta": hasta, "version": version, "publicacion": publicacion,
             "recuperados": recuperados, "resumen": puntajes.resumen(filas), "dias": filas,
             "minimas": puntajes.minimas_nocturnas(filas, observado, desde, hasta),
             "etiqueta": etiqueta, "situaciones": situaciones,
             "etiquetas_def": ETIQUETAS, "umbrales": UMBRALES}
+
+
+def _csv_verificacion(filas, observado, ciudad, desde, hasta, tabla, ambito):
+    """Las tablas para bajar: pronóstico y observado juntos (un renglón por día
+    y plazo), o cada uno por separado. Las temperaturas, del ámbito elegido."""
+    ambitos = ("urbana", "suburbana") if ambito == "ambas" else (ambito,)
+    temps = [f"{t}_{a}" for a in ambitos for t in ("tmax", "tmin")]
+    nombre = f"verificacion_{tabla}_{ambito}_{ciudad}_{desde}_{hasta}"
+    if tabla == "observado":
+        # Un renglón por día civil, haya o no pronóstico (con la estación de cada valor).
+        planas, dia = [], desde
+        while dia <= hasta:
+            o = lambda el: observado.get((ciudad, dia, el)) or {}
+            p = {"ciudad": ciudad, "fecha": dia}
+            for el in temps:
+                p[el], p[f"{el}_estacion"] = o(el).get("valor"), o(el).get("estacion_id")
+                if el.startswith("tmin"):
+                    p[f"{el}_cuando"] = o(el).get("categoria")          # madrugada, noche...
+            p["pp_mm"], p["pp"], p["pp_estacion"] = o("pp").get("valor"), o("pp").get("categoria"), o("pp").get("estacion_id")
+            p["viento_dir"], p["viento_max_kmh"] = o("viento_dir").get("categoria"), o("viento_int").get("valor")
+            p["viento_int"], p["viento_estacion"] = o("viento_int").get("categoria"), o("viento_dir").get("estacion_id")
+            p["etiquetas"] = (o("etiquetas").get("categoria") or "").replace(",", " ")
+            planas.append(p)
+            dia += timedelta(days=1)
+        return _csv(planas, nombre)
+    planas = []
+    for f in filas:
+        p = {k: f[k] for k in ("ciudad", "fecha", "plazo", "fecha_emision", "publicado_el", "anticipado", "pronosticador")}
+        for el in temps:
+            if tabla == "pronostico":
+                p[el] = f[el]["pron"]
+            else:
+                p[f"{el}_pron"], p[f"{el}_obs"] = f[el]["pron"], f[el]["obs"]
+        if tabla == "pronostico":
+            p["pp"], p["pp_tipo"] = f["pp"]["pron"], f["pp"]["tipo"]
+            p["viento_dir"], p["viento_int"] = " ".join(f["viento_dir"]["pron"]), f["viento_int"]["pron"]
+        else:
+            for el in ("pp", "viento_int"):
+                p[f"{el}_pron"], p[f"{el}_obs"] = f[el]["pron"], f[el]["obs"]
+            p["viento_dir_pron"] = " ".join(f["viento_dir"]["pron"])
+            p["viento_dir_obs"] = f["viento_dir"]["obs"]
+            p["viento_kmh_obs"] = f["viento_int"]["obs_kmh"]
+            p["etiquetas"] = " ".join(f["etiquetas"] or [])
+        planas.append(p)
+    return _csv(planas, nombre)
 
 
 # Ubicación y estación SYNOP de cada ciudad: en meteo/ciudades.py (los usa

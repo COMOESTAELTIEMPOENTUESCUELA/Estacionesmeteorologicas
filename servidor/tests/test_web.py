@@ -105,6 +105,16 @@ def test_verificacion(cliente):
     csv = cliente.get("/api/verificacion", params={"ciudad": "Tandil", "desde": "2026-10-01",
                                                     "hasta": "2026-10-11", "formato": "csv"})
     assert csv.text.startswith("ciudad,fecha,plazo")
+    # Para las cuentas a mano: pronóstico y observado por separado, por ámbito.
+    q = {"ciudad": "Tandil", "desde": "2026-10-01", "hasta": "2026-10-11", "formato": "csv"}
+    pron = cliente.get("/api/verificacion", params={**q, "tabla": "pronostico", "ambito": "urbana"}).text.splitlines()
+    assert pron[0].split(",")[:9] == ["ciudad", "fecha", "plazo", "fecha_emision", "publicado_el", "anticipado",
+                                      "pronosticador", "tmax_urbana", "tmin_urbana"] and "suburbana" not in pron[0]
+    assert len(pron) == 2 and ",Ana,19.0,11.0," in pron[1]
+    obs = cliente.get("/api/verificacion", params={**q, "tabla": "observado", "ambito": "suburbana"}).text.splitlines()
+    assert obs[0].startswith("ciudad,fecha,tmax_suburbana,tmax_suburbana_estacion") and "urbana," not in obs[0].replace("suburbana", "")
+    assert len(obs) == 12                                    # un renglón por día del 1 al 11, haya o no pronóstico
+    assert cliente.get("/api/verificacion", params={**q, "tabla": "otra"}).status_code == 400
     assert cliente.get("/api/verificacion", params={"version": "otra"}).status_code == 400
 
 

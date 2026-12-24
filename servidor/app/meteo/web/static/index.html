@@ -2658,7 +2658,17 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <label>Situación
           <select id="f-v-etiqueta"><option value="">Todos los días</option></select>
         </label>
-        <a class="boton" id="f-v-csv" href="#">Descargar CSV</a>
+        <span class="v-descargas" title="Para hacer las cuentas a mano (en una planilla): las mismas fechas, ciudad y filtros de arriba">
+          <b>⬇️ CSV</b>
+          <select id="f-v-csv-amb" aria-label="Qué temperaturas bajar">
+            <option value="ambas">urbana y suburbana</option>
+            <option value="urbana">solo urbana</option>
+            <option value="suburbana">solo suburbana</option>
+          </select>
+          <a class="boton" id="f-v-csv" data-v-csv="pares" href="#" title="Un renglón por día y plazo: lo pronosticado y lo observado, uno al lado del otro">Pronóstico y observado</a>
+          <a class="boton" data-v-csv="pronostico" href="#" title="Solo lo pronosticado: un renglón por día y plazo, con quién lo hizo y cuándo">Solo pronóstico</a>
+          <a class="boton" data-v-csv="observado" href="#" title="Solo lo observado: un renglón por día, con la estación de cada valor (haya o no pronóstico)">Solo observado</a>
+        </span>
       </div>
       <p class="ayuda">Pronósticos de Pronóstico UNLP contra lo observado en las estaciones. El día es el día civil
         (00 a 24 hs), también para la mínima (se puede cambiar a 21 a 21 hs, como se verificaba antes, en Administración). Un día entra en la cuenta solo si hay pronóstico
@@ -5564,12 +5574,23 @@ $("#vt-tabla")?.addEventListener("click", async (e) => {
 });
 $("#vt-dialogo [data-cerrar]")?.addEventListener("click", () => $("#vt-dialogo").close());
 
+// Los botones de descarga: pares, solo pronóstico o solo observado, con el ámbito elegido.
+function vCsvLinks(q) {
+  if (q) vCsvLinks.q = q;
+  const base = vCsvLinks.q || new URLSearchParams();
+  document.querySelectorAll("[data-v-csv]").forEach((a) => {
+    const x = new URLSearchParams(base);
+    x.set("formato", "csv"); x.set("tabla", a.dataset.vCsv); x.set("ambito", $("#f-v-csv-amb").value);
+    a.href = `/api/verificacion?${x}`;
+  });
+}
+$("#f-v-csv-amb")?.addEventListener("change", () => vCsvLinks());
 async function cargarVerif() {
   const q = new URLSearchParams({ ciudad: $("#f-v-ciudad").value, desde: $("#f-v-desde").value,
                                   hasta: $("#f-v-hasta").value, version: $("#f-v-version").value,
                                   publicacion: $("#f-v-publicacion").value, etiqueta: $("#f-v-etiqueta").value,
                                   recuperados: $("#f-v-recuperados").value });
-  $("#f-v-csv").href = `/api/verificacion?${q}&formato=csv`;
+  vCsvLinks(q);
   verifDatos = await api(`/api/verificacion?${q}`);
   // Opciones del filtro de situación (una vez) y evidencias por día.
   const sel = $("#f-v-etiqueta");
