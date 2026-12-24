@@ -45,6 +45,12 @@ Uso (dentro del contenedor, o con DATABASE_URL apuntando a la base):
         reemplaza lo resumido que vino de la hoja de verificación.
         docker compose exec -T ingesta python -m meteo.ingesta importar-pronosticos - < archivo.csv
 
+    python -m meteo.ingesta importar-recuperados recuperados.jsonl    (o "-")
+        Carga pronósticos leídos de las imágenes del grupo de WhatsApp (una
+        emisión JSON por línea, formato del formulario). Quedan marcados con
+        origen "imagen WhatsApp" y no pisan un día que ya tenga pronóstico.
+        docker compose exec -T ingesta python -m meteo.ingesta importar-recuperados - < recuperados.jsonl
+
     python -m meteo.ingesta aplicar-correcciones
         Aplica config/correcciones_pronosticos.yaml (pronósticos publicados
         con la fecha equivocada) a lo ya guardado. Se puede repetir.
@@ -74,7 +80,8 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m meteo.ingesta")
     ap.add_argument("comando", choices=["servicio", "una", "historico", "estaciones", "importar-hoja", "reprocesar-synop",
                                          "diagnostico-ogimet", "importar-emision",
-                                         "aplicar-correcciones", "importar-pronosticos"])
+                                         "aplicar-correcciones", "importar-pronosticos",
+                                         "importar-recuperados"])
     ap.add_argument("tarea", nargs="?")
     ap.add_argument("--config", default=os.environ.get("ESTACIONES_CONFIG", "/config/estaciones.yaml"))
     ap.add_argument("--desde", type=fecha_utc)
@@ -116,6 +123,19 @@ def main():
             print("OJO, publicadas a la mañana para el día siguiente y SIN corrección anotada"
                   " (¿'para mañana' por error? revisar y agregar a config/correcciones_pronosticos.yaml):")
             print("\n".join("  " + s for s in r["sospechosas_sin_corregir"]))
+        return
+    if args.comando == "importar-recuperados":
+        import sys
+        from .fuentes import recuperados
+        if not args.tarea:
+            ap.error("falta el archivo (una emisión JSON por línea, o - para leerlo de la entrada)")
+        texto = sys.stdin.read() if args.tarea == "-" else open(args.tarea, encoding="utf-8").read()
+        r = recuperados.importar(conn, texto)
+        print(f"{r['leidas']} pronósticos recuperados de imagen leídos.")
+        print(f"  {r['nuevas']} cargados; {r['ya_estaban']} ya estaban cargados de antes.")
+        if r["salteadas"]:
+            print("  No cargados porque ese día ya tiene el pronóstico publicado en la página:")
+            print("\n".join("    " + s for s in r["salteadas"]))
         return
     if args.comando == "aplicar-correcciones":
         from . import correcciones

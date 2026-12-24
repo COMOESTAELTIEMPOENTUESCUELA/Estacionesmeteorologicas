@@ -684,17 +684,25 @@ def verificacion_situaciones():
             "ciudades": [{"ciudad": r["ciudad"], "estacion": r["nombre"], "omm": r["omm"]} for r in est]}
 
 
+# Pronósticos que no capturó el servidor y se recuperaron leyendo las
+# imágenes que se mandaron al grupo de WhatsApp (ver ingesta importar-recuperados).
+ORIGEN_RECUPERADOS = "imagen WhatsApp"
+
+
 @app.get("/api/verificacion")
 def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: date | None = None,
                  version: str = "final", publicacion: str = "todas", etiqueta: str = "",
-                 formato: str = "json"):
+                 recuperados: str = "si", formato: str = "json"):
     """Pronóstico vs. observado, día por día, y las medidas de error por
     plazo. version=final usa la última corrección de cada emisión;
-    version=original, lo primero que se publicó."""
+    version=original, lo primero que se publicó. recuperados=no deja afuera
+    los pronósticos recuperados de las imágenes de WhatsApp."""
     if version not in ("final", "original"):
         raise HTTPException(400, "version: final u original")
     if publicacion not in puntajes.PUBLICACIONES:
         raise HTTPException(400, "publicacion: todas, en_el_dia o noche_anterior")
+    if recuperados not in ("si", "no"):
+        raise HTTPException(400, "recuperados: si o no")
     if etiqueta and etiqueta not in ETIQUETAS:
         raise HTTPException(400, f"etiqueta: una de {', '.join(ETIQUETAS)}")
     hasta = hasta or datetime.now(timezone(timedelta(hours=-3))).date() - timedelta(days=1)
@@ -710,7 +718,9 @@ def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: dat
                d.fecha, d.plazo_dias, d.temp_min, d.temp_max, d.temp_min_suburbana,
                d.temp_max_suburbana, d.periodos
         FROM pronostico_dia d JOIN pronostico_emision e ON e.id = d.emision_id
-        WHERE e.ciudad = %s AND d.fecha BETWEEN %s AND %s""", (ciudad, desde, hasta))
+        WHERE e.ciudad = %s AND d.fecha BETWEEN %s AND %s
+          AND (%s OR e.contenido ->> 'origen' IS DISTINCT FROM %s)""",
+        (ciudad, desde, hasta, recuperados == "si", ORIGEN_RECUPERADOS))
     observado = {(r["ciudad"], r["fecha"], r["elemento"]): r for r in consultar("""
         SELECT ciudad, fecha, elemento, valor, categoria, estacion_id, detalle FROM verif_observado
         WHERE ciudad = %s AND fecha BETWEEN %s AND %s""", (ciudad, desde - timedelta(days=5), hasta))}
@@ -735,7 +745,7 @@ def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: dat
             planas.append(p)
         return _csv(planas, f"verificacion_{ciudad}_{desde}_{hasta}")
     return {"ciudad": ciudad, "desde": desde, "hasta": hasta, "version": version, "publicacion": publicacion,
-            "resumen": puntajes.resumen(filas), "dias": filas,
+            "recuperados": recuperados, "resumen": puntajes.resumen(filas), "dias": filas,
             "minimas": puntajes.minimas_nocturnas(filas, observado, desde, hasta),
             "etiqueta": etiqueta, "situaciones": situaciones,
             "etiquetas_def": ETIQUETAS, "umbrales": UMBRALES}
