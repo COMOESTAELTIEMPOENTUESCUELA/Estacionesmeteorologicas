@@ -55,4 +55,6 @@ def test_verificacion_los_deja_afuera(conn, cliente):
     fechas = lambda **k: sorted(str(d["fecha"]) for d in cliente.get("/api/verificacion", params={**q, **k}).json()["dias"])
     assert fechas() == ["2026-07-19", "2026-07-20"]
     assert fechas(recuperados="no") == ["2026-07-20"]
+    d = cliente.get("/api/verificacion", params=q).json()["dias"]
+    assert all(f["placa"]["objeto"].startswith("emision|") and f["placa"]["originales"] == [] for f in d)
     assert cliente.get("/api/verificacion", params={**q, "recuperados": "x"}).status_code == 400

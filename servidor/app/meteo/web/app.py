@@ -713,7 +713,7 @@ def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: dat
     if desde > hasta or (hasta - desde).days > 3 * 366:
         raise HTTPException(400, "Rango de fechas inválido (máximo 3 años)")
     dias = consultar("""
-        SELECT e.ciudad, e.fecha_pronostico, e.capturado, e.publicado_por, e.es_correccion, e.hora_emision,
+        SELECT e.id AS emision_id, e.ciudad, e.fecha_pronostico, e.capturado, e.publicado_por, e.es_correccion, e.hora_emision,
                -- Día en que se publicó: el que trae la hoja importada, o el
                -- día (hora argentina) en que el servidor lo vio por primera vez.
                COALESCE((e.contenido -> 'publicado_el' ->> 0)::date,
@@ -734,6 +734,18 @@ def verificacion(ciudad: str = "La Plata", desde: date | None = None, hasta: dat
     # contra qué comparar); el resto de la página, con el filtro de etiqueta.
     situaciones = puntajes.resumen_situaciones(filas)
     filas = puntajes.filtrar_etiqueta(filas, etiqueta)
+    # La placa de cada pronóstico (redibujada; y la original, si se subió).
+    try:
+        originales = {}
+        for r in consultar("""SELECT id, fecha_pronostico, pagina FROM placa_imagen
+                              WHERE ciudad = %s AND fecha_pronostico BETWEEN %s AND %s ORDER BY pagina, id""",
+                           (ciudad, desde - timedelta(days=7), hasta)):
+            originales.setdefault(r["fecha_pronostico"], []).append({"id": r["id"], "pagina": r["pagina"]})
+    except Exception:
+        originales = {}
+    for f in filas:
+        f["placa"] = {"objeto": f"emision|{f['emision_id']}" if f.get("emision_id") else None,
+                      "originales": originales.get(f["fecha_emision"], [])}
     if formato == "csv":
         planas = []
         for f in filas:

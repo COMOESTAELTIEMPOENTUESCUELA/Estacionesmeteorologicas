@@ -103,6 +103,7 @@ def armar_pares(dias, observado):
             # un día más: se marca para poder separarlos.
             "anticipado": publicado < d["fecha_pronostico"],
             "pronosticador": d.get("publicado_por"), "es_correccion": d.get("es_correccion"),
+            "emision_id": d.get("emision_id"),
             # None = no hay datos para etiquetar ese día; [] = día sin nada especial.
             "etiquetas": ((obs("etiquetas").get("detalle") or {}).get("etiquetas")
                           if obs("etiquetas") else None),
