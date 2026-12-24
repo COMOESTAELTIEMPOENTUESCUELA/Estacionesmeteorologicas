@@ -2717,6 +2717,16 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
             <option value="pp">Fallos de precipitación primero</option>
           </select>
         </label>
+        <label title="Ver en la tabla un solo plazo o todos: para cada día, lo que se pronosticó el mismo día, 1, 2 y 3 días antes">Plazos en la tabla
+          <select id="f-v-dias-plazo">
+            <option value="elegido" selected>El elegido arriba</option>
+            <option value="0">0 (mismo día)</option>
+            <option value="1">1 día</option>
+            <option value="2">2 días</option>
+            <option value="3">3 días</option>
+            <option value="todos">Todos (0 a 3 días)</option>
+          </select>
+        </label>
       </div>
       <div class="panel-titulo">Día por día <span class="tenue">(pasá el mouse por un valor observado para ver de qué estación es, o por una etiqueta para ver por qué se puso)</span></div>
       <div class="tabla-scroll" style="max-height:480px"><table class="verif" id="v-dias"></table></div>
@@ -2726,7 +2736,8 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
     <div class="tarjeta" id="v-todos" hidden style="margin-top:16px">
       <h3 style="margin:0 0 4px">📋 Todos los pronósticos del grupo <span class="tenue" style="font-weight:400">(cada celda y dato)</span></h3>
       <p class="ayuda">🔒 Coordinadores y administradores. Una fila por emisión, día pronosticado y período (mañana, tarde, noche),
-        con <b>todos</b> los campos que se cargaron en el formulario. Usa las fechas de arriba (días pronosticados).
+        con <b>todos</b> los campos que se cargaron en el formulario; o, en la vista «por emisión», cada pronóstico con sus 4 días en una fila.
+        Usa las fechas de arriba (fechas de emisión: cada pronóstico sale completo, con todos sus días).
         Tocá el número de una emisión para verla completa, tal cual llegó.</p>
       <div class="filtros">
         <label>Ciudad <select id="vt-ciudad"><option value="">Todas</option></select></label>
@@ -2734,6 +2745,9 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
           <option value="final" selected>Final (con correcciones)</option>
           <option value="original">Original (lo primero publicado)</option>
           <option value="todas">Todas las versiones</option></select></label>
+        <label>Vista <select id="vt-vista">
+          <option value="emision" selected>Por emisión (los 4 días en una fila)</option>
+          <option value="celda">Celda por celda (cada período)</option></select></label>
         <input type="search" id="vt-buscar" placeholder="Buscar (quién, cielo, viento…)" style="flex:1 1 160px">
         <button class="boton" id="vt-ver">Ver</button>
         <a class="boton" id="vt-csv" href="#">⬇️ Descargar CSV</a>
@@ -5461,7 +5475,7 @@ async function iniciarVerif() {
   $("#f-v-hasta").value = iso(ayer);
   $("#f-v-desde").value = iso(new Date(ayer.getTime() - 60 * 86400e3));
   ["#f-v-ciudad", "#f-v-desde", "#f-v-hasta", "#f-v-version", "#f-v-publicacion", "#f-v-recuperados", "#f-v-etiqueta"].forEach((s) => $(s).addEventListener("change", cargarVerif));
-  ["#f-v-plazo", "#f-v-ambito", "#f-v-orden"].forEach((s) => $(s).addEventListener("change", dibujarVerifDias));
+  ["#f-v-plazo", "#f-v-ambito", "#f-v-orden", "#f-v-dias-plazo"].forEach((s) => $(s).addEventListener("change", dibujarVerifDias));
   cargarVerif();
 }
 
@@ -5485,8 +5499,42 @@ function vtFiltradas() {
   const b = $("#vt-buscar").value.trim().toLowerCase();
   return b ? VT.filas.filter((f) => Object.values(f).some((v) => v !== null && String(v).toLowerCase().includes(b))) : VT.filas;
 }
+// Vista «por emisión»: una fila por pronóstico y una columna por día pronosticado.
+function vtPorEmision(filas) {
+  const em = new Map();
+  for (const f of filas) {
+    const k = f.emision_id;
+    if (!em.has(k)) em.set(k, { f, dias: new Map() });
+    const ds = em.get(k).dias;
+    if (!ds.has(f.dia)) ds.set(f.dia, { f, per: [] });
+    if (f.periodo) ds.get(f.dia).per.push(f);
+  }
+  return [...em.values()];
+}
+function vtCeldaDia(x) {
+  if (!x) return '<span class="tenue">–</span>';
+  const f = x.f, t = (a, b) => `${a ?? "–"}/${b ?? "–"}`;
+  const tiempo = (p) => [p.precipitation_description ? `${p.precipitation_description}${p.probability_of_precipitation ? ` ${p.probability_of_precipitation}` : ""}` : p.sky_condition,
+                         p.wind_gusts ? `ráf. ${p.wind_gusts}` : [p.wind_intensity, p.wind_direction].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return `<b>${esc(diaCorto(f.dia))}</b> ${esc(t(f.tmin_urbana, f.tmax_urbana))} <span class="tenue" title="suburbana">(${esc(t(f.tmin_suburbana, f.tmax_suburbana))})</span>` +
+    (x.per.length ? `<br><small>${x.per.map((p) => `<span title="${esc(p.periodo)}">${esc((p.periodo || "").slice(0, 3))}: ${esc(tiempo(p) || "–")}</span>`).join("<br>")}</small>` : "");
+}
 function dibujarTodos() {
   const filas = vtFiltradas(), cols = VT.columnas;
+  if ($("#vt-vista").value === "emision") {
+    const ems = vtPorEmision(filas), max = Math.max(1, ...ems.map((e) => e.dias.size));
+    $("#vt-nota").textContent = `${ems.length} emisiones` + (ems.length > VT.vistas ? ` (se muestran ${VT.vistas})` : "");
+    $("#vt-tabla").innerHTML = ems.length ? `<tr><th>#</th><th>Ciudad</th><th>Emitido</th><th>Hora</th><th>Firma</th>${Array.from({ length: max }, (_, i) => `<th>Día ${i + 1}</th>`).join("")}</tr>` +
+      ems.slice(0, VT.vistas).map(({ f, dias }) => { const ds = [...dias.keys()].sort();
+        return `<tr><td><button class="boton chico" data-vt-em="${f.emision_id}" title="Ver la emisión completa">#${f.emision_id}</button>
+          <button class="boton chico" data-placa="emision|${f.emision_id}" title="Ver la placa">🖼️</button></td>
+          <td>${esc(f.ciudad)}</td><td><b>${esc(diaCorto(f.emitido))}</b>${f.correccion ? '<br><span class="chip">corrección</span>' : ""}</td>
+          <td>${esc(String(f.hora_emision || "–").slice(0, 5))}</td><td>${esc(f.publicado_por || "–")}</td>
+          ${Array.from({ length: max }, (_, i) => `<td style="vertical-align:top">${vtCeldaDia(dias.get(ds[i]))}</td>`).join("")}</tr>`; }).join("")
+      : '<tr><td class="tenue">Sin pronósticos en el período.</td></tr>';
+    $("#vt-mas").hidden = ems.length <= VT.vistas;
+    return;
+  }
   const emisiones = new Set(filas.map((f) => f.emision_id)).size;
   $("#vt-nota").textContent = `${filas.length.toLocaleString("es-AR")} filas · ${emisiones} emisiones` + (filas.length > VT.vistas ? ` (se muestran ${VT.vistas})` : "");
   const val = (c, v) => v === null || v === undefined || v === "" ? '<span class="tenue">–</span>'
@@ -5498,11 +5546,14 @@ function dibujarTodos() {
   $("#vt-mas").hidden = filas.length <= VT.vistas;
 }
 $("#vt-ver")?.addEventListener("click", cargarTodos);
+$("#vt-vista")?.addEventListener("change", () => { VT.vistas = VT.POR_PAGINA; VT.columnas.length && dibujarTodos(); });
 ["#vt-ciudad", "#vt-version"].forEach((x) => $(x)?.addEventListener("change", () => VT.columnas.length && cargarTodos()));
 $("#vt-buscar")?.addEventListener("input", () => { VT.vistas = VT.POR_PAGINA; dibujarTodos(); });
 $("#vt-mas")?.addEventListener("click", () => { VT.vistas += VT.POR_PAGINA; dibujarTodos(); });
 $("#vt-csv")?.addEventListener("click", () => { $("#vt-csv").href = `/api/yo/pronosticos/todos?${vtParams("csv")}`; });
 $("#vt-tabla")?.addEventListener("click", async (e) => {
+  const pl = e.target.closest("[data-placa]");
+  if (pl) { abrirPlaca(pl.dataset.placa); return; }
   const b = e.target.closest("[data-vt-em]"); if (!b) return;
   try {
     const em = await api(`/api/yo/pronosticos/emision/${b.dataset.vtEm}`);
@@ -5589,7 +5640,7 @@ async function cargarVerif() {
   dibujarVerifDias();
 }
 
-function ordenarDias(dias, amb) {
+function ordenarDias(dias, amb, porPlazo = false) {
   const orden = $("#f-v-orden").value;
   const err = (o) => (o.pron === null || o.obs === null) ? -1 : Math.abs(o.pron - o.obs);
   const fallo = (d) => d.pp.obs === null ? -1 : d.pp.pron === d.pp.obs ? 0 : 1;
@@ -5597,7 +5648,8 @@ function ordenarDias(dias, amb) {
   if (orden === "tmax") return copia.sort((a, b) => err(b[`tmax_${amb}`]) - err(a[`tmax_${amb}`]));
   if (orden === "tmin") return copia.sort((a, b) => err(b[`tmin_${amb}`]) - err(a[`tmin_${amb}`]));
   if (orden === "pp") return copia.sort((a, b) => fallo(b) - fallo(a) || (a.fecha < b.fecha ? 1 : -1));
-  return copia.reverse();
+  // Fecha más reciente primero; con todos los plazos, en cada día del más cercano (0) al más lejano.
+  return porPlazo ? copia.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : a.plazo - b.plazo)) : copia.reverse();
 }
 
 function dibujarSituaciones(plazo, amb) {
@@ -5658,6 +5710,10 @@ function dibujarVerifDias() {
   if (!verifDatos) return;
   const plazo = Number($("#f-v-plazo").value), amb = $("#f-v-ambito").value;
   const dias = verifDatos.dias.filter((d) => d.plazo === plazo);
+  // La tabla puede mostrar otro plazo, o todos (cada día con sus 4 pronósticos, del más cercano al más lejano).
+  const selTabla = $("#f-v-dias-plazo").value, todosPlazos = selTabla === "todos";
+  const diasTabla = selTabla === "elegido" ? dias
+    : verifDatos.dias.filter((d) => todosPlazos ? d.plazo <= 3 : d.plazo === Number(selTabla));
   dibujarSituaciones(plazo, amb);
   // El eje arranca en el primer día con datos (no en "desde", que puede ser antes de que existan).
   const primero = verifDatos.dias.length ? verifDatos.dias[0].fecha : verifDatos.desde;
@@ -5682,19 +5738,19 @@ function dibujarVerifDias() {
   const sn = (v) => v === null ? "–" : v ? "sí" : "no";
   $("#v-dias").innerHTML = `<tr><th>Día</th><th>Pronosticó</th><th>Máx. pron / obs</th><th>Mín. pron / obs</th>
       <th>Precip. pron / obs</th><th>Viento pron / obs</th><th>Intensidad pron / obs</th></tr>` +
-    (dias.length ? ordenarDias(dias, amb).map((d) => {
+    (diasTabla.length ? ordenarDias(diasTabla, amb, todosPlazos).map((d) => {
       const pp = d.pp, vd = d.viento_dir, vi = d.viento_int;
       const tmin = d[`tmin_${amb}`];
       const nocturna = d.tmin_periodo.obs === "noche" ? ' <span class="chip" title="La mínima observada fue entre las 18 y las 21 hs">nocturna</span>' : "";
       return `<tr>
-        <td>${fmtFecha.format(new Date(t(d)))}${YO && esCoord() ? ` <button class="boton chico" data-v-glm="${esc(d.fecha)}" title="Ver las celdas de tormenta de este día con los rayos del GLM (en Análisis → ⚡ Celdas)">⚡</button>` : ""}<br>${linksOgimet([d[`tmax_${amb}`].estacion, tmin.estacion, pp.estacion, vd.estacion], d.fecha)}</td>
+        <td>${fmtFecha.format(new Date(t(d)))}${todosPlazos ? ` <span class="chip" title="Pronosticado ${d.plazo} día(s) antes (su Día ${d.plazo + 1})">plazo ${d.plazo}</span>` : ""}${YO && esCoord() ? ` <button class="boton chico" data-v-glm="${esc(d.fecha)}" title="Ver las celdas de tormenta de este día con los rayos del GLM (en Análisis → ⚡ Celdas)">⚡</button>` : ""}<br>${linksOgimet([d[`tmax_${amb}`].estacion, tmin.estacion, pp.estacion, vd.estacion], d.fecha)}</td>
         <td>${esc(d.pronosticador || "–")}${d.plazo > 0 ? ` <span class="tenue" title="Con plazo ${d.plazo}, cada fila es el pronóstico hecho ${d.plazo} día(s) antes">(emitió el ${esc(diaCorto(d.fecha_emision))})</span>` : ""}${YO && d.placa?.objeto ? ` <button class="boton chico" data-placa="${esc(d.placa.objeto)}" title="Ver la placa de este pronóstico (emitido el ${esc(d.fecha_emision)})">🖼️</button>` : ""}${YO ? (d.placa?.originales || []).map((o) => ` <a class="boton chico" href="/api/yo/placas/original/${o.id}" target="_blank" rel="noopener" title="La imagen original que se mandó al grupo (página ${o.pagina})">orig. ${o.pagina}</a>`).join("") : ""}<br>${chipsEtiquetas(d)}${d.anticipado ? ' <span class="chip" title="Publicado la noche anterior (' + esc(d.publicado_el) + ')">noche ant.</span>' : ""}</td>
         <td class="num">${temp(d[`tmax_${amb}`])}</td>
         <td class="num">${temp(tmin)}${nocturna}</td>
         <td title="${esc(pp.tipo || "")}">${sn(pp.pron)} / ${sn(pp.obs)}${marca(pp.obs === null ? null : pp.pron === pp.obs)}</td>
         <td>${vd.pron.length ? vd.pron.join(" ") : "–"} / ${vd.obs || "–"}${marca(vd.obs && vd.pron.length ? vd.pron.includes(vd.obs) : null)}</td>
         <td>${(vi.pron || "–").toLowerCase()} / ${(vi.obs || "–").toLowerCase()}${vi.obs_kmh !== null ? ` <span class="tenue">(${num(vi.obs_kmh, 0)} km/h)</span>` : ""}${marca(vi.obs && vi.pron ? vi.pron === vi.obs : null)}</td></tr>`;
-    }).join("") : `<tr><td colspan="7" class="tenue">Sin pronósticos a ${plazo} día(s) en el período.</td></tr>`);
+    }).join("") : `<tr><td colspan="7" class="tenue">Sin pronósticos ${todosPlazos ? "" : `a ${selTabla === "elegido" ? plazo : selTabla} día(s) `}en el período.</td></tr>`);
 }
 
 // ======================================================================

@@ -532,7 +532,7 @@ def _celda(v):
 @router.get("/api/yo/pronosticos/todos")
 def pronosticos_todos(request: Request, desde: date | None = None, hasta: date | None = None,
                       ciudad: str = "", version: str = "final", formato: str = "json"):
-    """Coordinadores y admin. Días pronosticados entre `desde` y `hasta`; `version`:
+    """Coordinadores y admin. Emisiones entre `desde` y `hasta` (con todos sus días); `version`:
     final (la última corrección de cada emisión), original (lo primero publicado)
     o todas (cada versión capturada, una por una)."""
     from ..verificacion import puntajes
@@ -545,7 +545,7 @@ def pronosticos_todos(request: Request, desde: date | None = None, hasta: date |
                e.capturado, e.contenido, d.fecha, d.plazo_dias, d.temp_min, d.temp_max,
                d.temp_min_suburbana, d.temp_max_suburbana, d.periodos
         FROM pronostico_dia d JOIN pronostico_emision e ON e.id = d.emision_id
-        WHERE d.fecha BETWEEN %s AND %s AND (%s = '' OR e.ciudad = %s)
+        WHERE e.fecha_pronostico BETWEEN %s AND %s AND (%s = '' OR e.ciudad = %s)   -- cada emisión completa
         -- Como se lee una planilla: la emisión más nueva arriba, y de cada una
         -- sus días en orden (Día 1, 2, 3, 4) y los períodos en el orden del formulario.
         ORDER BY e.fecha_pronostico DESC, e.ciudad, e.capturado DESC, d.fecha""", (desde, hasta, ciudad, ciudad))
