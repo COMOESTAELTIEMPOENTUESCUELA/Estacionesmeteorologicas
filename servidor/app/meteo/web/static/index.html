@@ -3194,6 +3194,19 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <span class="err e-ok">≤2</span> <span class="err e-medio">≤4</span> <span class="err e-mal">&gt;4 °C</span>;
         ▲ hizo más calor de lo pronosticado, ▼ más frío. Tocá una ciudad para ver el pronóstico por período; "Ogimet ↗" abre los SYNOP de su aeropuerto para ese día (horas en UTC: el día civil va de las 03 UTC a las 03 UTC del día siguiente; la lluvia de 24 h y los extremos están en el parte de las 12 UTC del día siguiente).</p>
     </div>
+    <div class="tarjeta" id="pl-archivo" data-cvista="grupo" hidden>
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">🖼️ Archivo de placas</h2>
+        <label>Ciudad <select id="pl-ciudad"><option value="">todas</option></select></label>
+        <label>Desde <input type="date" id="pl-desde"></label>
+        <label>Hasta <input type="date" id="pl-hasta"></label>
+        <button class="boton" id="pl-buscar">Buscar</button>
+      </div>
+      <p class="ayuda">Cada pronóstico guardado, con su placa <b>redibujada</b> con el diseño del formulario (la última versión, si hubo correcciones)
+        y, cuando se subió, la imagen <b>original</b> tal cual se mandó al grupo, para comparar.
+        <span class="tenue">«recuperado»: cargado leyendo la imagen de WhatsApp.</span></p>
+      <div class="tabla-scroll" style="max-height:60vh"><table id="pl-tabla"></table></div>
+    </div>
     <div class="tarjeta" id="cmd" data-cvista="diag" data-dsec="ciudad">
       <div class="filtros">
         <h2 style="margin:0; font-size:18px; flex:1 1 280px">Diagnóstico por ciudad <span class="tenue" style="font-weight:400">(lo que pasó: superficie medida y GFS en altura)</span></h2>
@@ -6443,6 +6456,7 @@ function verSeccionCartas(v) {
   if (typeof marcarNav === "function") setTimeout(marcarNav, 0);
   if (cargadas.cartas) actualizarIndices();
   if (v === "grupo" && cpMapa) setTimeout(() => cpMapa.invalidateSize(), 50);
+  if (v === "grupo") { try { iniciarPlacas(); } catch (_) {} }
   if (v === "portada" && typeof cargarProv === "function") cargarProv();
   // La sección experimental (ensambles y WRF) se carga recién al abrirla: ver #exp-ens.
 }
@@ -9783,6 +9797,7 @@ document.querySelectorAll(".d-chico [data-cerrar]").forEach((b) => b.addEventLis
 async function cargarCuenta() {
   try { CUENTA = await api("/api/yo"); } catch (_) { return; }
   YO = CUENTA.usuario;
+  try { if (YO && !$("#pl-archivo").classList.contains("cv-oculta")) iniciarPlacas(); } catch (_) {}
   FOTOS = CUENTA.fotos || {};
   // Si las cartas se cargaron antes de saber quién es: volver a cargarlas con sus capas.
   // (solo si ya hay una fecha elegida: si no, las cartas todavía están arrancando y van a cargar las capas solas).
@@ -11388,6 +11403,34 @@ function dibujarDia() {
 // gráfico (se pide una vez y queda guardado en pronEmbeds).
 const chat = { convs: [], abierta: null, mensajes: [], ultimo: 0, adjunto: null, reloj: null };
 const pronEmbeds = new Map();
+// ----- Archivo de placas: buscar por ciudad y fecha (redibujada y original) -----
+let plIniciado = false;
+async function cargarPlacas() {
+  const q = new URLSearchParams({ ciudad: $("#pl-ciudad").value, desde: $("#pl-desde").value, hasta: $("#pl-hasta").value });
+  $("#pl-tabla").innerHTML = '<tr><td class="tenue">Buscando…</td></tr>';
+  try {
+    const d = await api(`/api/yo/placas?${q}`);
+    const sel = $("#pl-ciudad");
+    if (sel.options.length <= 1) d.ciudades.forEach((c) => sel.add(new Option(c, c)));
+    if (!$("#pl-desde").value) { $("#pl-desde").value = d.desde; $("#pl-hasta").value = d.hasta; }
+    $("#pl-tabla").innerHTML = d.placas.length ? `<tr><th>Emitido</th><th>Ciudad</th><th>Hora</th><th>Firma</th><th>Placa</th><th>Original</th></tr>` +
+      d.placas.map((p) => `<tr><td><b>${esc(diaCorto(p.fecha))}</b></td><td>${esc(p.ciudad)}</td><td>${esc(p.hora || "–")}</td>
+        <td>${esc(p.firma || "–")}${p.origen === "imagen WhatsApp" ? ' <span class="tenue">(recuperado)</span>' : ""}${p.versiones > 1 ? ` <span class="tenue" title="Se corrigió: se muestra la última versión">(${p.versiones} versiones)</span>` : ""}</td>
+        <td>${p.objeto ? `<button class="boton chico" data-placa="${esc(p.objeto)}">🖼️ Ver</button>` : '<span class="tenue">sin datos</span>'}</td>
+        <td>${p.originales.length ? p.originales.map((o) => `<a class="boton chico" href="/api/yo/placas/original/${o.id}" target="_blank" rel="noopener">pág. ${o.pagina}</a>`).join(" ") : '<span class="tenue">–</span>'}</td></tr>`).join("")
+      : '<tr><td class="tenue">No hay pronósticos en ese período.</td></tr>';
+  } catch (e) { $("#pl-tabla").innerHTML = `<tr><td>Error: ${esc(e.message)}</td></tr>`; }
+}
+function iniciarPlacas() {
+  const t = $("#pl-archivo");
+  t.hidden = !YO;
+  if (!YO || plIniciado) return;
+  plIniciado = true;
+  $("#pl-buscar").addEventListener("click", cargarPlacas);
+  $("#pl-tabla").addEventListener("click", (e) => { const b = e.target.closest("[data-placa]"); if (b) abrirPlaca(b.dataset.placa); });
+  $("#pl-ciudad").addEventListener("change", cargarPlacas);
+  cargarPlacas();
+}
 // La placa (imagen para redes) de un pronóstico publicado, en un diálogo.
 function abrirPlaca(obj) {
   const url = `/placa.html?objeto=${encodeURIComponent(obj)}`;

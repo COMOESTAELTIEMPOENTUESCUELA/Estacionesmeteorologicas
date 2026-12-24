@@ -546,7 +546,9 @@ def pronosticos_todos(request: Request, desde: date | None = None, hasta: date |
                d.temp_min_suburbana, d.temp_max_suburbana, d.periodos
         FROM pronostico_dia d JOIN pronostico_emision e ON e.id = d.emision_id
         WHERE d.fecha BETWEEN %s AND %s AND (%s = '' OR e.ciudad = %s)
-        ORDER BY d.fecha, e.ciudad, d.plazo_dias, e.capturado""", (desde, hasta, ciudad, ciudad))
+        -- Como se lee una planilla: la emisión más nueva arriba, y de cada una
+        -- sus días en orden (Día 1, 2, 3, 4) y los períodos en el orden del formulario.
+        ORDER BY e.fecha_pronostico DESC, e.ciudad, e.capturado DESC, d.fecha""", (desde, hasta, ciudad, ciudad))
     if version != "todas":
         dias = puntajes.elegir_emisiones(dias, version)
     filas, extras_em, extras_per = [], [], []
@@ -1111,6 +1113,11 @@ def placa_pronostico(request: Request, objeto: str):
     cual lo armó el formulario de Pronóstico-UNLP, para redibujar su placa.
     Si hubo correcciones, la última versión."""
     requiere_usuario(request)
+    if objeto.startswith("emision|"):              # del archivo de placas: una emisión exacta
+        from .placas import emision_por_id
+        c = emision_por_id(objeto)
+        c.pop("team_password", None)
+        return c
     partes = objeto.split("|")
     if len(partes) != 4 or partes[0] != "pron":
         raise HTTPException(400, "objeto inválido")

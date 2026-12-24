@@ -71,7 +71,7 @@ pool_escritura = ConnectionPool(
 )
 # Tablas que crea la propia web al arrancar (si no existen).
 TABLAS_PROPIAS = [Path(__file__).parent / "dibujos.sql", Path(__file__).parent / "incidentes.sql",
-                  Path(__file__).parent / "cuentas.sql"]
+                  Path(__file__).parent / "cuentas.sql", Path(__file__).parent / "placas.sql"]
 
 
 @asynccontextmanager
@@ -101,6 +101,9 @@ app.include_router(cuentas.router)
 from . import avisos  # noqa: E402  (la 🔔 y los avisos al celular)
 
 app.include_router(avisos.router)
+from . import placas  # noqa: E402  (archivo de placas: redibujadas y originales)
+
+app.include_router(placas.router)
 
 
 # ---------------------------------------------------------------------------
