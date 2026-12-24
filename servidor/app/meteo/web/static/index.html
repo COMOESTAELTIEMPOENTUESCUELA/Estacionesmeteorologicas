@@ -6386,12 +6386,13 @@ function verDiag(sec) {
   // un error que frena todo el script (página en blanco). Por eso el try.
   let coord = false;
   try { coord = !!(YO && esCoord()); } catch (_) {}
-  if (!["cartas", "ciudad", "hora", "dia", "celdas"].includes(sec) || (sec === "celdas" && !coord)) sec = "cartas";
+  const sinPermisoTodavia = sec === "celdas" && !coord;      // al arrancar: se recuerda igual, por si después resulta coordinador
+  if (!["cartas", "ciudad", "hora", "dia", "celdas"].includes(sec) || sinPermisoTodavia) sec = "cartas";
   document.querySelectorAll("#tab-cartas [data-dsec]").forEach((el) => {
     if (el.closest("#diag-nav")) el.setAttribute("aria-selected", String(el.dataset.dsec === sec));
     else el.classList.toggle("ds-oculta", el.dataset.dsec !== sec);
   });
-  try { localStorage.setItem("diag-seccion", sec); } catch (_) {}
+  if (!sinPermisoTodavia) try { localStorage.setItem("diag-seccion", sec); } catch (_) {}
   if (sec === "celdas") cargarCeldasDia();
   if (typeof anotarLugar === "function") setTimeout(() => anotarLugar(), 0);
   // Los gráficos dibujados mientras estaban ocultos se reacomodan al aparecer.
