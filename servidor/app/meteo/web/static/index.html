@@ -3245,7 +3245,14 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
                 <button class="boton" id="glm-correr">⚡ Analizar</button>
               </div>
               <p class="tenue" id="glm-estado"></p>
-              <div id="glm-mapa" style="height:520px;border-radius:10px;margin-top:8px"></div>
+              <div class="filtros" style="margin-top:8px">
+                <span>📍 <b>¿Cuánto tarda en llegar?</b> Tocá un punto del mapa, o:</span>
+                <button class="boton chico" data-glm-punto="-34.9214,-57.9545,Plaza Moreno">La Plata</button>
+                <button class="boton chico" data-glm-punto="-34.9067,-57.9320,Observatorio">Observatorio</button>
+                <button class="boton chico" id="glm-punto-x" hidden>✕ Quitar punto</button>
+              </div>
+              <div id="glm-mapa" style="height:520px;border-radius:10px;margin-top:4px"></div>
+              <div id="glm-llegada"></div>
               <div class="glm-ley" id="glm-ley"></div>
               <div id="glm-tabla"></div>
               <details class="glm-como"><summary>📖 Cómo se calcula y limitaciones</summary>
@@ -3265,6 +3272,11 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
                   un sistema grande (🌀, radio de más de 25 km) queda como una sola «celda» y su centro se corre también porque
                   <b>crece</b> (núcleos nuevos de un lado): su velocidad mezcla desplazamiento y crecimiento, y su confianza no pasa de media.
                   «En 30 min» es una extrapolación, no un pronóstico.</p>
+                <p><b>📍 Llegada a un punto:</b> con la recta de cada celda se separa el camino hasta el punto en dos partes:
+                  <i>a lo largo</i> de la trayectoria (cuánto tiene que avanzar: eso dividido la velocidad es el tiempo) y <i>de costado</i>
+                  (a qué distancia pasa). Si pasa a menos de su radio más el error, «pasa por encima». El rango sale del error de la
+                  recta (la velocidad y la dirección no se conocen exactas, y el error crece con la distancia, como un cono).
+                  Es <b>extrapolación</b>: supone que la celda sigue igual. Más de ~1 h no es confiable (una celda vive típicamente 30 a 60 min).</p>
                 <p class="tenue">Datos: NOAA/NESDIS, GOES-19 GLM L2 LCFA.</p>
               </details>
     </div>
@@ -11654,6 +11666,8 @@ async function cargarCeldasGlm(elegir, p = "glm") {
     V.mapa = L.map(`${p}-mapa`, { preferCanvas: true }).fitBounds([[-41.3, -64], [-30, -53]]);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 11, attribution: "© OpenStreetMap · Rayos: NOAA GOES-19 GLM" }).addTo(V.mapa);
     V.capa = L.layerGroup().addTo(V.mapa);
+    V.capaLleg = L.layerGroup().addTo(V.mapa);
+    V.mapa.on("click", (e) => elegirPuntoGlm(p, e.latlng.lat, e.latlng.lng, "Punto elegido"));
   } else setTimeout(() => V.mapa.invalidateSize(), 50);
   let d;
   try { d = await api("/api/yo/admin/celdas-glm" + (V.dia ? `?dia=${V.dia}` : "")); } catch (err) { q("estado").textContent = "No se pudo cargar: " + err.message; return; }
@@ -11697,7 +11711,8 @@ async function verCeldasGlm(clave, p = "glm") {
     L.marker(fin, { icon: L.divIcon({ className: "glm-etq", html: `<b>${tr.id}</b>${tr.sistema ? "🌀" : ""} ${Math.round(tr.vel.kmh)} km/h`, iconSize: null }) }).addTo(V.capa);
     filas.push(tr);
   }
-  if (d.destellos.length) V.mapa.fitBounds(d.destellos.map((x) => [x[1], x[2]]), { maxZoom: 9, padding: [20, 20] });
+  if (d.destellos.length && !V.punto) V.mapa.fitBounds(d.destellos.map((x) => [x[1], x[2]]), { maxZoom: 9, padding: [20, 20] });
+  dibujarLlegada(p);
   q("ley").innerHTML = `<span><i style="background:hsl(270,90%,45%)"></i>rayo de hace ${Math.round(total)} min</span><span><i style="background:hsl(50,90%,60%)"></i>rayo reciente</span>
     <span>Trayectoria: confianza <b style="color:${CONF_COLOR.alta}">alta</b> · <b style="color:${CONF_COLOR.media}">media</b> · <b style="color:${CONF_COLOR.baja}">baja</b> · gris: sin velocidad (menos de 20 min)</span>
     <span>- - ▲ dónde estaría en 30 min si sigue igual</span><span>🌀 sistema grande (radio &gt; 25 km): la velocidad incluye su crecimiento</span>`;
@@ -11712,6 +11727,124 @@ async function verCeldasGlm(clave, p = "glm") {
       <td>${dur(tr)} min</td><td>${tr.destellos}</td><td><small>${esc(fmtGlm.format(new Date(+desde + tr.puntos[tr.puntos.length - 1][0] * 60000)))}</small></td></tr>`).join("")}</table></div>`
       : '<p class="tenue">Ninguna celda duró lo suficiente (20 min) para medir su velocidad.</p>');
 }
+// ----- 📍 ¿Cuánto tarda en llegar una celda a un punto? -----
+// Con la recta de cada trayectoria (posición contra tiempo) se mide, desde la
+// última posición AJUSTADA, el camino hasta el punto en dos partes: a lo largo
+// del movimiento (s) y de costado (c). Tiempo = s / velocidad. El error de la
+// recta (rms) da el error de la velocidad, de la dirección y de la posición:
+// con eso sale un rango de tiempo y un «cono» de paso. Todo en km, en el plano
+// tangente a la última posición (como celdas_glm.py). Es una extrapolación.
+const KM_LAT_GLM = 111.32;
+function llegadaGlm(tr, lat, lon, desdeMs) {
+  if (!tr.vel || tr.puntos.length < 3) return null;
+  const [mU, la0, lo0] = tr.puntos[tr.puntos.length - 1];
+  const kx = KM_LAT_GLM * Math.cos(la0 * Math.PI / 180);
+  const km = (la, lo) => [(lo - lo0) * kx, (la - la0) * KM_LAT_GLM];
+  // Recta otra vez (para tener la posición ajustada y el error de la pendiente).
+  const t = tr.puntos.map((q) => q[0] / 60), xy = tr.puntos.map((q) => km(q[1], q[2])), n = t.length;
+  const tm = t.reduce((a, b) => a + b) / n, sxx = t.reduce((a, b) => a + (b - tm) ** 2, 0);
+  const recta = (k) => { const ym = xy.reduce((a, q) => a + q[k], 0) / n, m = t.reduce((a, ti, i) => a + (ti - tm) * (xy[i][k] - ym), 0) / sxx; return [m, ym - m * tm]; };
+  const [u, x0] = recta(0), [v, y0] = recta(1), V = Math.hypot(u, v);
+  if (!(V > 1)) return null;                                          // casi quieta: no hay «llegada»
+  const res = Math.sqrt(xy.reduce((a, q, i) => a + (q[0] - (u * t[i] + x0)) ** 2 + (q[1] - (v * t[i] + y0)) ** 2, 0) / n);
+  const sig = Math.max(res, 1) / Math.SQRT2 * Math.sqrt(n / Math.max(1, n - 2));   // error de cada coordenada (km)
+  const tU = t[n - 1], sigV = sig / Math.sqrt(sxx);                   // error de la velocidad (km/h)
+  const sigPos = sig * Math.sqrt(1 / n + (tU - tm) ** 2 / sxx);       // error de la posición ajustada (km)
+  const ax = u * tU + x0, ay = v * tU + y0;                           // última posición ajustada
+  const [px, py] = km(lat, lon), dx = px - ax, dy = py - ay;
+  const ex = u / V, ey = v / V;
+  const s = dx * ex + dy * ey;                                        // a lo largo (km; negativo: ya pasó)
+  const c = ex * dy - ey * dx;                                        // de costado (km)
+  const sigC = Math.hypot(sigPos, Math.max(s, 0) * sigV / V);         // el cono se abre con la distancia
+  const radio = tr.radio_km || 5, horas = s / V;
+  const tUltMs = desdeMs + mU * 60000;
+  const lento = V - sigV;
+  const tMin = Math.max(0, (s - sigPos) / (V + sigV)), tMax = lento > 0.5 ? (s + sigPos) / lento : Infinity;
+  // Dónde queda el punto respecto de la trayectoria (para «pasa a 18 km al N»).
+  // Hacia qué lado del punto pasa la CELDA (del punto al paso más cercano).
+  const lado = rumboTxt(Math.atan2(s * ex - dx, s * ey - dy) * 180 / Math.PI);
+  const qLat = la0 + (ay + s * ey) / KM_LAT_GLM, qLon = lo0 + (ax + s * ex) / kx;   // punto de paso más cercano
+  const aLat = la0 + ay / KM_LAT_GLM, aLon = lo0 + ax / kx;
+  const encima = Math.abs(c) <= radio + sigC, cerca = !encima && Math.abs(c) - sigC <= radio + 10;
+  const tipo = s < -radio ? "aleja" : s < 0 ? (encima ? "encima" : "aleja") : encima ? "llega" : cerca ? "cerca" : "costado";
+  return { id: tr.id, tipo, s, c: Math.abs(c), sigC, lado, V, sigV, horas, tMin, tMax, cuandoMs: tUltMs + horas * 3600e3,
+           tUltMs, radio, desde: [aLat, aLon], paso: [qLat, qLon], conf: tr.vel.confianza, sistema: tr.sistema };
+}
+const rumboTxt = (g) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"][Math.round((((g % 360) + 360) % 360) / 22.5) % 16];
+const durTxt = (h) => !isFinite(h) ? "?" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+function elegirPuntoGlm(p, lat, lon, nombre) {
+  const V = glmV(p);
+  V.punto = { lat, lon, nombre };
+  dibujarLlegada(p);
+}
+function dibujarLlegada(p) {
+  const V = glmV(p), q = (x) => $(`#${p}-${x}`);
+  if (!V.capaLleg) return;
+  V.capaLleg.clearLayers();
+  q("punto-x").hidden = !V.punto;
+  if (!V.punto) { q("llegada").innerHTML = ""; return; }
+  const { lat, lon, nombre } = V.punto;
+  L.marker([lat, lon], { icon: L.divIcon({ className: "glm-etq", html: "📍", iconSize: null }) }).bindTooltip(nombre).addTo(V.capaLleg);
+  if (!V.datos) { q("llegada").innerHTML = '<p class="tenue">Elegí un análisis guardado para calcular la llegada.</p>'; return; }
+  const d = V.datos, desdeMs = Date.parse(d.desde), hastaMs = Date.parse(d.hasta);
+  const ahora = Date.now() - hastaMs < 45 * 60000;                    // análisis de recién: se habla en «dentro de»
+  const ref = ahora ? Date.now() : hastaMs;
+  const res = d.trayectorias.map((tr) => llegadaGlm(tr, lat, lon, desdeMs)).filter(Boolean);
+  const orden = { encima: 0, llega: 1, cerca: 2, costado: 3, aleja: 4 };
+  res.sort((a, b) => orden[a.tipo] - orden[b.tipo] || a.horas - b.horas);
+  // Las celdas sin velocidad cerca del punto (no se sabe adónde van).
+  const sinVel = d.trayectorias.filter((tr) => !tr.vel).map((tr) => {
+    const u = tr.puntos[tr.puntos.length - 1];
+    return { id: tr.id, km: L.latLng(lat, lon).distanceTo([u[1], u[2]]) / 1000 };
+  }).filter((x) => x.km < 40).sort((a, b) => a.km - b.km);
+  for (const r of res) {
+    if (r.tipo === "llega" || r.tipo === "cerca") {
+      const c = CONF_COLOR[r.conf];
+      L.polyline([r.desde, r.paso], { color: c, weight: 2, dashArray: "2 6", opacity: 0.9 }).addTo(V.capaLleg);
+      if (r.tipo === "cerca") L.polyline([r.paso, [lat, lon]], { color: "#64748b", weight: 1, dashArray: "2 4" }).addTo(V.capaLleg);
+    }
+  }
+  const km = (x) => `${Math.round(x)} km`;
+  const avisos = (r) => [
+    r.horas > 1.5 && "más de 1 h 30: poco confiable (la celda puede disiparse antes)",
+    r.horas > 1 && r.horas <= 1.5 && "más de 1 h: tomalo con cuidado",
+    r.conf === "baja" && "trayectoria de confianza baja",
+    r.sistema && "🌀 sistema: su centro se corre también porque crece",
+    hastaMs - r.tUltMs > 25 * 60000 && `dejó de dar rayos ${Math.round((hastaMs - r.tUltMs) / 60000)} min antes del final del análisis (¿se disipó?)`,
+    !isFinite(r.tMax) && "la velocidad tiene mucho error",
+  ].filter(Boolean);
+  const cuando = (r) => {
+    const falta = (r.cuandoMs - ref) / 3600e3;
+    const rango = `entre ${durTxt(Math.max(0, r.tMin - (ref - r.tUltMs) / 3600e3))} y ${isFinite(r.tMax) ? durTxt(r.tMax - (ref - r.tUltMs) / 3600e3) : "?"}`;
+    return falta <= 0 ? `a eso de las <b>${esc(fmtHoraAr.format(r.cuandoMs))}</b> (ya pasó${ahora ? "" : " respecto del final del análisis"})`
+      : `${ahora ? "en" : `<span class="tenue">(desde las ${esc(fmtHoraAr.format(hastaMs))})</span>`} <b>~${durTxt(falta)}</b> <small>(${rango})</small> · a eso de las <b>${esc(fmtHoraAr.format(r.cuandoMs))}</b>`;
+  };
+  const linea = (r) => {
+    const c = CONF_COLOR[r.conf], nom = `<b style="color:${c}">Celda ${r.id}</b>${r.sistema ? " 🌀" : ""} <small class="tenue">${Math.round(r.V)} ± ${Math.round(r.sigV)} km/h</small>`;
+    const txt = r.tipo === "encima" ? "⛈️ <b>ya está encima</b>"
+      : r.tipo === "llega" ? `⛈️ <b>pasa por encima</b> ${cuando(r)} <small class="tenue">(a ${km(r.c)} ± ${km(r.sigC)} del centro)</small>`
+      : r.tipo === "cerca" ? `⚠️ pasa <b>cerca</b>: a ${km(r.c)} ± ${km(r.sigC)} al ${r.lado} del punto, ${cuando(r)}`
+      : r.tipo === "costado" ? `pasa lejos: a ${km(r.c)} al ${r.lado}`
+      : `se aleja`;
+    const av = r.tipo === "aleja" || r.tipo === "costado" ? [] : avisos(r);
+    return `<li>${nom}: ${txt}${av.length ? `<br><small style="color:#b45309">⚠️ ${av.map(esc).join(" · ")}</small>` : ""}</li>`;
+  };
+  const importan = res.filter((r) => r.tipo !== "aleja" && r.tipo !== "costado"), resto = res.filter((r) => !importan.includes(r));
+  q("llegada").innerHTML = `<div class="tarjeta glm-lleg" style="margin-top:8px">
+      <p style="margin:0 0 6px">📍 <b>${esc(nombre)}</b> <small class="tenue">${lat.toFixed(3)}, ${lon.toFixed(3)}</small>
+        ${ahora ? "" : ` · <span class="tenue">análisis hasta las ${esc(fmtHoraAr.format(hastaMs))}: es un caso pasado, los tiempos se cuentan desde ahí</span>`}</p>
+      ${importan.length ? `<ul style="margin:0;padding-left:18px">${importan.map(linea).join("")}</ul>`
+        : `<p style="margin:0">Ninguna celda con velocidad viene hacia este punto${res.length ? "" : " (ninguna tiene velocidad en este análisis)"}.</p>`}
+      ${resto.length ? `<details style="margin-top:4px"><summary class="tenue">${resto.length === 1 ? "La otra celda" : `Las otras ${resto.length} celdas`}</summary><ul style="margin:0;padding-left:18px">${resto.map(linea).join("")}</ul></details>` : ""}
+      ${sinVel.length ? `<p class="tenue" style="margin:6px 0 0">Cerca y sin velocidad (no se sabe adónde van): ${sinVel.map((x) => `celda ${x.id} a ${km(x.km)}`).join(", ")}.</p>` : ""}
+      <p class="tenue" style="margin:6px 0 0"><small>Extrapolación: supone que cada celda sigue con la misma velocidad y dirección. Miralo junto con el satélite y las cartas.</small></p>
+    </div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-glm-punto]");
+  if (b) { const [la, lo, nom] = b.dataset.glmPunto.split(","); elegirPuntoGlm("glm", +la, +lo, nom); }
+  if (e.target.closest("#glm-punto-x")) { glmV("glm").punto = null; dibujarLlegada("glm"); }
+});
 // El día (hora argentina) y la hora local de la carta elegida en Análisis.
 const fmtDiaAr = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit", day: "2-digit" });
 const fmtHoraAr = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
