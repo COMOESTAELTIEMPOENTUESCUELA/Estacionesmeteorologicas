@@ -4144,6 +4144,26 @@ noches radiativas.</li>
 // Utilidades
 // ======================================================================
 const TZ = "America/Argentina/Buenos_Aires";
+// ----- Mapa base de todos los mapas: Argenmap, del Instituto Geográfico Nacional -----
+// El mapa oficial de la Argentina: dice «Islas Malvinas» y muestra la Antártida
+// Argentina (el de OpenStreetMap pone «Falkland Islands»). Si el IGN no responde,
+// se pasa a un mapa SIN nombres (CARTO), para no volver a mostrar «Falkland».
+const ARGENMAP = "https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png";
+const ARGENMAP_ATRIB = '<a href="https://www.ign.gob.ar/AreaServicios/Argenmap/Introduccion" target="_blank" rel="noopener">Instituto Geográfico Nacional</a> + <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const SIN_NOMBRES = "https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png";
+function capaBase(maxZoom = 18, extra = "") {
+  const atrib = (a) => a + (extra ? " · " + extra : "");
+  const capa = L.tileLayer(ARGENMAP, { maxZoom, attribution: atrib(ARGENMAP_ATRIB) });
+  let errores = 0;
+  capa.on("tileerror", () => {
+    if (++errores !== 6) return;            // algunos errores sueltos son normales; 6 = el IGN no anda
+    capa.setUrl(SIN_NOMBRES);
+    capa.options.subdomains = "abcd";
+    if (capa._map) capa._map.attributionControl.removeAttribution(atrib(ARGENMAP_ATRIB)).addAttribution(atrib("© OpenStreetMap · © CARTO"));
+  });
+  return capa;
+}
+
 const fmtHora = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const fmtDia = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit" });
 // Las observaciones sinópticas se nombran por su hora UTC (la de Ogimet y la
@@ -4448,9 +4468,7 @@ async function cargarMapa() {
 
   if (!mapa) {
     mapa = L.map("mapa", { scrollWheelZoom: true }).setView([-35.0, -58.3], 8);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(mapa);
+    capaBase(18).addTo(mapa);
   }
   for (const red of ["ema", "mun", "smn"]) {
     if (!capas[red]) capas[red] = L.layerGroup().addTo(mapa);
@@ -6560,7 +6578,7 @@ function iniciarAlertas() {
     $("#al-desde").value = new Date(Date.now() - 3 * HORA - 7 * 24 * HORA).toISOString().slice(0, 10);
     $("#al-hasta").value = new Date(Date.now() - 3 * HORA + 3 * 24 * HORA).toISOString().slice(0, 10);
     AL.mapa = L.map("al-mapa", { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([-38.5, -63.5], 4);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap · Alertas: SMN" }).addTo(AL.mapa);
+    capaBase(12, "Alertas: SMN").addTo(AL.mapa);
     $("#al-cargar").addEventListener("click", cargarAlertas);
     ["#al-tipo", "#al-evento", "#al-estado"].forEach((x) => $(x).addEventListener("change", dibujarAlertas));
     $("#al-tabla").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-al]"); if (tr) verAlerta(+tr.dataset.al); });
@@ -7772,7 +7790,7 @@ async function cargarPronoDia() {
   // Mapa de la provincia con una etiqueta por ciudad.
   if (!cpMapa) {
     cpMapa = L.map("cp-mapa", { scrollWheelZoom: false, zoomSnap: 0.25 }).fitBounds([[-39.0, -63.0], [-33.6, -56.9]]);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap" }).addTo(cpMapa);
+    capaBase(12).addTo(cpMapa);
   }
   if (cpCapa) cpCapa.remove();
   cpCapa = L.layerGroup().addTo(cpMapa);
@@ -9708,7 +9726,7 @@ async function iniciarCuencas() {
   try { $("#cu-fuente").textContent = (await api(CU.base + "fuente.json")).fuente + " · uso personal"; } catch (_) {}
   $("#cu-paso").textContent = CU.muestras.paso_m;
   CU.mapa = L.map("cu-mapa", { preferCanvas: true }).setView([-34.95, -57.98], 11);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "© OpenStreetMap · Municipalidad de La Plata (PRRI 2026)" }).addTo(CU.mapa);
+  capaBase(17, "Municipalidad de La Plata (PRRI 2026)").addTo(CU.mapa);
   CU.mapa.createPane("cu-pel"); CU.mapa.getPane("cu-pel").style.zIndex = 410;
   CU.mapa.createPane("cu-barrios"); CU.mapa.getPane("cu-barrios").style.zIndex = 420;
   CU.mapa.createPane("cu-cau"); CU.mapa.getPane("cu-cau").style.zIndex = 430;
@@ -12051,7 +12069,7 @@ async function cargarCeldasGlm(elegir, p = "glm") {
   const V = glmV(p), q = (x) => $(`#${p}-${x}`);
   if (!V.mapa) {
     V.mapa = L.map(`${p}-mapa`, { preferCanvas: true }).fitBounds([[-41.3, -64], [-30, -53]]);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 11, attribution: "© OpenStreetMap · Rayos: NOAA GOES-19 GLM" }).addTo(V.mapa);
+    capaBase(11, "Rayos: NOAA GOES-19 GLM").addTo(V.mapa);
     V.capa = L.layerGroup().addTo(V.mapa);
     V.capaLleg = L.layerGroup().addTo(V.mapa);
     V.mapa.on("click", (e) => elegirPuntoGlm(p, e.latlng.lat, e.latlng.lng, "Punto elegido"));
@@ -13380,7 +13398,7 @@ function elegirUbicacion(inicial) {
   d.showModal();
   if (!ubicSel.mapa) {
     ubicSel.mapa = L.map("u-mapa", { zoomSnap: 0.5 }).setView([-35.5, -60], 5);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 14, attribution: "© OpenStreetMap" }).addTo(ubicSel.mapa);
+    capaBase(14).addTo(ubicSel.mapa);
     ubicSel.mapa.on("click", (e) => ponerPunto([e.latlng.lat, e.latlng.lng], "elegido en el mapa"));
   }
   setTimeout(() => {
