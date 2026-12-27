@@ -102,6 +102,37 @@ productos:
     fuente: gfs_pronostico
     carta: pcpn_850t
 
+  # --- Pronóstico DETERMINÍSTICO del ECMWF, con las MISMAS cartas -----------
+  # Mismo formato que las del GFS, para compararlas (en la página: Pronóstico →
+  # Modelo → ECMWF). Datos abiertos del ECMWF (CC BY 4.0), corridas de 00 y 12
+  # UTC, +0 a +192 h cada 6 h. Ver app/meteo/cartas/ecmwf_det.py y la sección
+  # "ecmwf_pronostico:" al final (cuánto se guarda y si se dibuja el IVT).
+  - id: ecmwf_pro_mslp_jet
+    nombre: "Presión, espesor 1000/500 hPa y corriente en chorro"
+    nivel: "Superficie y 1000/500 hPa · ECMWF"
+    fuente: ecmwf_pronostico
+    carta: mslp_jet
+  - id: ecmwf_pro_850_thetae
+    nombre: "Temperatura potencial equivalente"
+    nivel: "850 hPa · ECMWF"
+    fuente: ecmwf_pronostico
+    carta: 850_thetae
+  - id: ecmwf_pro_ivt
+    nombre: "Transporte integrado de vapor (IVT)"
+    nivel: "700 hPa · ECMWF"
+    fuente: ecmwf_pronostico
+    carta: ivt
+  - id: ecmwf_pro_500_vort
+    nombre: "Vorticidad, temperatura y ascenso"
+    nivel: "500 hPa · ECMWF"
+    fuente: ecmwf_pronostico
+    carta: 500_vort
+  - id: ecmwf_pro_pcpn_850t
+    nombre: "Precipitación (6 h), temperatura en 850 hPa y presión"
+    nivel: "Superficie y 850 hPa · ECMWF"
+    fuente: ecmwf_pronostico
+    carta: pcpn_850t
+
   # (El WRF del SMN va aparte, en la sección "wrf:" al final.)
 
   # --- Cartas de diagnóstico propias: ANÁLISIS del GFS (formato Bentley) ---
@@ -373,6 +404,15 @@ gefs:
 ecmwf_plumas:
   activo: true
   conservar_dias: 60
+
+# Pronóstico determinístico del ECMWF (las cartas "ecmwf_pro_*" de arriba).
+# ~0,7-1 GB de descarga por corrida (2 por día), ~10 min de dibujo; en disco
+# ~1-1,5 GB con 8 días. ivt: true agrega esa carta pero baja el doble
+# (24 campos globales más por plazo).
+ecmwf_pronostico:
+  activo: true
+  conservar_dias: 8
+  ivt: false
 
 # Consenso de los modelos (app/meteo/cartas/consenso.py; docs/06-cartas.md).
 # No baja nada: resume GEFS, ECMWF, GFS y WRF. Los umbrales por omisión están en

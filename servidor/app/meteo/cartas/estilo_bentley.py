@@ -103,7 +103,10 @@ def _escala(limites, colores):
     return cmap, BoundaryNorm(limites, cmap.N)
 
 
-def _marco(titulo, inicio, plazo, tierra=True, costa="black", titulo2_der=""):
+ETIQUETA_GFS = "GFS 0,5° (NOAA)"
+
+
+def _marco(titulo, inicio, plazo, tierra=True, costa="black", titulo2_der="", etiqueta=ETIQUETA_GFS):
     # (+0,5 px: 9,12 pulgadas x 100 daba 911 píxeles por redondeo)
     fig = plt.figure(figsize=(ANCHO_PX / 100, (ALTO_PX + 0.5) / 100), dpi=100)
     ax = fig.add_axes(_caja(MAPA_PX), projection=ccrs.Mercator())
@@ -131,7 +134,7 @@ def _marco(titulo, inicio, plazo, tierra=True, costa="black", titulo2_der=""):
              f"Valid: {valida:%H%M} UTC {valida:%d %b %Y}", fontsize=11, va="center")
     if titulo2_der:
         fig.text(1060 / ANCHO_PX, 1 - 40 / ALTO_PX, titulo2_der, fontsize=13.5, va="center", ha="right")
-    ax.text(0.008, 0.012, "GFS 0,5° (NOAA)\nprocesado en el servidor del proyecto", transform=ax.transAxes,
+    ax.text(0.008, 0.012, f"{etiqueta}\nprocesado en el servidor del proyecto", transform=ax.transAxes,
             fontsize=8.5, zorder=7, bbox={"facecolor": "white", "alpha": 0.6, "pad": 1.5, "linewidth": 0})
     return fig, ax
 
@@ -240,97 +243,111 @@ def a_imagen(m, lon, lat):
 TRAZOS = (0, (5, 3))
 
 
-def dibujar(campos, inicio, plazo):
-    """{(variable, nivel): Campo} de un plazo -> {id de carta: PNG en bytes}."""
+def dibujar(campos, inicio, plazo, niveles_ivt=NIVELES_IVT, etiqueta=ETIQUETA_GFS, cartas=None):
+    """{(variable, nivel): Campo} de un plazo -> {id de carta: PNG en bytes}.
+    Sirve para otro modelo (ECMWF: ecmwf_det.py) si trae los campos con los
+    mismos nombres: niveles_ivt = sus niveles para el IVT, etiqueta = la firma
+    del mapa, cartas = cuáles dibujar (None: todas)."""
+    _marco_m = globals()["_marco"]      # (el _marco de abajo es local: se lo llama con la etiqueta del modelo)
+
+    def _marco(*a, **k):
+        return _marco_m(*a, etiqueta=etiqueta, **k)
+
+    hacer = lambda carta: cartas is None or carta in cartas
     c = lambda var, nivel: campos[(var, nivel)].valores
     ref = campos[("PRMSL", "mean sea level")]
     lon, lat = np.meshgrid(ref.lon, ref.lat)
     salida = {}
 
     # 1) Presión, espesor y chorro
-    fig, ax = _marco("MSLP (black, hPa), 1000-500-hPa thickness (red/blue, dam), 250-hPa wind speed (shaded, m/s)",
-                     inicio, plazo)
-    vel = np.hypot(c("UGRD", "250 mb"), c("VGRD", "250 mb"))
-    m = _sombreado(ax, lon, lat, vel, VIENTO_250)
-    espesor = suavizar((c("HGT", "500 mb") - c("HGT", "1000 mb")) / 10, pasadas=2)
-    _contornos(ax, lon, lat, espesor, np.arange(546, 601, 6), "#ee1111", 1.3, TRAZOS, cada=1)
-    _contornos(ax, lon, lat, espesor, np.arange(480, 541, 6), "#1111cc", 1.3, TRAZOS, cada=1)
-    _contornos(ax, lon, lat, suavizar(c("PRMSL", "mean sea level") / 100, pasadas=3), np.arange(900, 1081, 4))
-    _barra(fig, m, VIENTO_250[0])
-    salida["mslp_jet"] = _png(fig)
+    if hacer("mslp_jet"):
+        fig, ax = _marco("MSLP (black, hPa), 1000-500-hPa thickness (red/blue, dam), 250-hPa wind speed (shaded, m/s)",
+                         inicio, plazo)
+        vel = np.hypot(c("UGRD", "250 mb"), c("VGRD", "250 mb"))
+        m = _sombreado(ax, lon, lat, vel, VIENTO_250)
+        espesor = suavizar((c("HGT", "500 mb") - c("HGT", "1000 mb")) / 10, pasadas=2)
+        _contornos(ax, lon, lat, espesor, np.arange(546, 601, 6), "#ee1111", 1.3, TRAZOS, cada=1)
+        _contornos(ax, lon, lat, espesor, np.arange(480, 541, 6), "#1111cc", 1.3, TRAZOS, cada=1)
+        _contornos(ax, lon, lat, suavizar(c("PRMSL", "mean sea level") / 100, pasadas=3), np.arange(900, 1081, 4))
+        _barra(fig, m, VIENTO_250[0])
+        salida["mslp_jet"] = _png(fig)
 
     # 2) θe en 850 hPa (sin tierra gris: el sombreado cubre todo; costas azul oscuro)
-    fig, ax = _marco("850-hPa geo. height (black, dam), equivalent potential temp. (shaded, K), wind (barbs, kt)",
-                     inicio, plazo, tierra=False, costa="#00008b")
-    te = theta_e(c("TMP", "850 mb"), c("RH", "850 mb"), 850.0)
-    m = _sombreado(ax, lon, lat, te, THETA_E)
-    _contornos(ax, lon, lat, suavizar(c("HGT", "850 mb") / 10, 1), np.arange(60, 181, 3), cada=2)
-    _barbas(ax, lon, lat, c("UGRD", "850 mb"), c("VGRD", "850 mb"))
-    _barra(fig, m, THETA_E[0][::2])
-    salida["850_thetae"] = _png(fig)
+    if hacer("850_thetae"):
+        fig, ax = _marco("850-hPa geo. height (black, dam), equivalent potential temp. (shaded, K), wind (barbs, kt)",
+                         inicio, plazo, tierra=False, costa="#00008b")
+        te = theta_e(c("TMP", "850 mb"), c("RH", "850 mb"), 850.0)
+        m = _sombreado(ax, lon, lat, te, THETA_E)
+        _contornos(ax, lon, lat, suavizar(c("HGT", "850 mb") / 10, 1), np.arange(60, 181, 3), cada=2)
+        _barbas(ax, lon, lat, c("UGRD", "850 mb"), c("VGRD", "850 mb"))
+        _barra(fig, m, THETA_E[0][::2])
+        salida["850_thetae"] = _png(fig)
 
     # 3) IVT y altura de 700 hPa
-    fig, ax = _marco("700-hPa geo. height (black, dam), Integrated water vapor transport [IVT] (shaded, kg/m/s) "
-                     "(vectors, kg/m/s)", inicio, plazo)
-    q = np.stack([c("SPFH", f"{n} mb") for n in NIVELES_IVT])
-    u = np.stack([c("UGRD", f"{n} mb") for n in NIVELES_IVT])
-    v = np.stack([c("VGRD", f"{n} mb") for n in NIVELES_IVT])
-    iu, iv = ivt(q, u, v, NIVELES_IVT, c("PRES", "surface") / 100)
-    mod = np.hypot(iu, iv)
-    m = _sombreado(ax, lon, lat, mod, IVT)
-    ax.contour(lon, lat, mod, levels=IVT[0], colors="#b36b00", linewidths=0.5, transform=PC, zorder=2)
-    _contornos(ax, lon, lat, suavizar(c("HGT", "700 mb") / 10, 1), np.arange(200, 340, 3), cada=2)
-    s = (slice(4, None, 9), slice(4, None, 9))
-    ax.quiver(lon[s], lat[s], iu[s], iv[s], scale=1000 / 0.045, scale_units="width", width=0.0032,
-                        headwidth=3.2, headlength=3.6, headaxislength=3.2, minlength=0.4, color="black",
-                        transform=PC, zorder=5, regrid_shape=None)
-    # Recuadro con la flecha de referencia (abajo a la derecha, como en las de ella).
-    ax.add_patch(plt.Rectangle((0.845, 0.035), 0.15, 0.13, transform=ax.transAxes, facecolor="white",
-                               edgecolor="black", linewidth=0.8, zorder=7))
-    ax.text(0.92, 0.125, "1000 kg m$^{-1}$ s$^{-1}$", ha="center", va="center", fontsize=11,
-            transform=ax.transAxes, zorder=8)
-    # La flecha de 1000 mide lo mismo que en el mapa: scale = 1000 / 0,045 del ancho.
-    ax.annotate("", xy=(0.92 + 0.0225, 0.07), xytext=(0.92 - 0.0225, 0.07), xycoords="axes fraction",
-                arrowprops={"arrowstyle": "-|>", "lw": 2.4, "color": "black", "mutation_scale": 14}, zorder=8)
-    _barra(fig, m, IVT[0])
-    salida["ivt"] = _png(fig)
+    if hacer("ivt"):
+        fig, ax = _marco("700-hPa geo. height (black, dam), Integrated water vapor transport [IVT] (shaded, kg/m/s) "
+                         "(vectors, kg/m/s)", inicio, plazo)
+        q = np.stack([c("SPFH", f"{n} mb") for n in niveles_ivt])
+        u = np.stack([c("UGRD", f"{n} mb") for n in niveles_ivt])
+        v = np.stack([c("VGRD", f"{n} mb") for n in niveles_ivt])
+        iu, iv = ivt(q, u, v, niveles_ivt, c("PRES", "surface") / 100)
+        mod = np.hypot(iu, iv)
+        m = _sombreado(ax, lon, lat, mod, IVT)
+        ax.contour(lon, lat, mod, levels=IVT[0], colors="#b36b00", linewidths=0.5, transform=PC, zorder=2)
+        _contornos(ax, lon, lat, suavizar(c("HGT", "700 mb") / 10, 1), np.arange(200, 340, 3), cada=2)
+        s = (slice(4, None, 9), slice(4, None, 9))
+        ax.quiver(lon[s], lat[s], iu[s], iv[s], scale=1000 / 0.045, scale_units="width", width=0.0032,
+                            headwidth=3.2, headlength=3.6, headaxislength=3.2, minlength=0.4, color="black",
+                            transform=PC, zorder=5, regrid_shape=None)
+        # Recuadro con la flecha de referencia (abajo a la derecha, como en las de ella).
+        ax.add_patch(plt.Rectangle((0.845, 0.035), 0.15, 0.13, transform=ax.transAxes, facecolor="white",
+                                   edgecolor="black", linewidth=0.8, zorder=7))
+        ax.text(0.92, 0.125, "1000 kg m$^{-1}$ s$^{-1}$", ha="center", va="center", fontsize=11,
+                transform=ax.transAxes, zorder=8)
+        # La flecha de 1000 mide lo mismo que en el mapa: scale = 1000 / 0,045 del ancho.
+        ax.annotate("", xy=(0.92 + 0.0225, 0.07), xytext=(0.92 - 0.0225, 0.07), xycoords="axes fraction",
+                    arrowprops={"arrowstyle": "-|>", "lw": 2.4, "color": "black", "mutation_scale": 14}, zorder=8)
+        _barra(fig, m, IVT[0])
+        salida["ivt"] = _png(fig)
 
     # 4) 500 hPa: altura, temperatura, ascenso y vorticidad ciclónica (negativa en el hemisferio sur)
-    fig, ax = _marco("500-hPa geo. height (black, dam), temp. (red, C), ascent (blue, 5 x 10^-3 hPa/s), "
-                     "cyc. rel. vort. (x 10^-5 s^-1),", inicio, plazo, titulo2_der="wind (barbs, kt)")
-    zeta = suavizar(vorticidad_relativa(c("ABSV", "500 mb"), ref.lat) * 1e5, pasadas=1)
-    m = _sombreado(ax, lon, lat, zeta, VORT_CICLONICA)
-    # Ascenso = omega NEGATIVO. VVEL viene en Pa/s: cada 5 x 10⁻³ hPa/s = 0,5 Pa/s.
-    omega = c("VVEL", "500 mb")
-    _contornos(ax, lon, lat, omega, np.arange(-10, -0.4, 0.5), "#1515ff", 1.1, etiquetas=False)
-    _contornos(ax, lon, lat, suavizar(c("TMP", "500 mb") - 273.15, 2), np.arange(-60, 1, 4), "#ee1111", 1.3,
-               TRAZOS, tam=9)
-    _contornos(ax, lon, lat, suavizar(c("HGT", "500 mb") / 10, 1), np.arange(450, 621, 6), cada=2)
-    _barbas(ax, lon, lat, c("UGRD", "500 mb"), c("VGRD", "500 mb"))
-    _barra(fig, m, VORT_CICLONICA[0])
-    salida["500_vort"] = _png(fig)
+    if hacer("500_vort"):
+        fig, ax = _marco("500-hPa geo. height (black, dam), temp. (red, C), ascent (blue, 5 x 10^-3 hPa/s), "
+                         "cyc. rel. vort. (x 10^-5 s^-1),", inicio, plazo, titulo2_der="wind (barbs, kt)")
+        zeta = suavizar(vorticidad_relativa(c("ABSV", "500 mb"), ref.lat) * 1e5, pasadas=1)
+        m = _sombreado(ax, lon, lat, zeta, VORT_CICLONICA)
+        # Ascenso = omega NEGATIVO. VVEL viene en Pa/s: cada 5 x 10⁻³ hPa/s = 0,5 Pa/s.
+        omega = c("VVEL", "500 mb")
+        _contornos(ax, lon, lat, omega, np.arange(-10, -0.4, 0.5), "#1515ff", 1.1, etiquetas=False)
+        _contornos(ax, lon, lat, suavizar(c("TMP", "500 mb") - 273.15, 2), np.arange(-60, 1, 4), "#ee1111", 1.3,
+                   TRAZOS, tam=9)
+        _contornos(ax, lon, lat, suavizar(c("HGT", "500 mb") / 10, 1), np.arange(450, 621, 6), cada=2)
+        _barbas(ax, lon, lat, c("UGRD", "500 mb"), c("VGRD", "500 mb"))
+        _barra(fig, m, VORT_CICLONICA[0])
+        salida["500_vort"] = _png(fig)
 
     # 5) Lluvia de 6 h, temperatura en 850 hPa, presión y viento en 10 m.
     #    APCP (kg/m² = mm) del plazo: la acumulada en las ÚLTIMAS 6 h (el primer
     #    APCP del índice; ver puntos.py). El análisis (+0 h) no trae lluvia
     #    (todavía no pasó tiempo para acumular): se dibuja sin sombreado.
-    fig, ax = _marco("MSLP (black, hPa), precipitation (shaded, mm/6h), 850-hPa temperature (red/blue, C), "
-                     "10-m wind (barbs, kt)", inicio, plazo)
-    lluvia = campos.get(("APCP", "surface"))
-    if lluvia is not None:
-        m = _sombreado(ax, lon, lat, lluvia.valores, PRECIP_6H, proyectado=True)
-    else:
-        # Sin lluvia: un sombreado vacío (todo "menos de 0,25": sin color) para que la barra salga igual.
-        m = _sombreado(ax, lon, lat, np.zeros_like(lon), PRECIP_6H, proyectado=True)
-        ax.text(0.5, 0.97, "Análisis (+0 h): sin precipitación (el modelo todavía no acumuló)",
-                transform=ax.transAxes, ha="center", va="top", fontsize=11, zorder=7,
-                bbox={"facecolor": "white", "alpha": 0.8, "pad": 2, "linewidth": 0})
-    # Isotermas de 850 hPa cada 5 °C: rojas por encima de 0 °C, azules de 0 °C para abajo.
-    t850 = suavizar(c("TMP", "850 mb") - 273.15, 2)
-    _contornos(ax, lon, lat, t850, np.arange(5, 41, 5), "#ee1111", 1.1, TRAZOS, tam=9)
-    _contornos(ax, lon, lat, t850, np.arange(-40, 1, 5), "#1111cc", 1.1, TRAZOS, tam=9)
-    _contornos(ax, lon, lat, suavizar(c("PRMSL", "mean sea level") / 100, pasadas=3), np.arange(900, 1081, 4))
-    _barbas(ax, lon, lat, c("UGRD", "10 m above ground"), c("VGRD", "10 m above ground"))
-    _barra(fig, m, PRECIP_6H[0], tam=15)      # 18 rótulos: más chicos que en las otras
-    salida["pcpn_850t"] = _png(fig)
+    if hacer("pcpn_850t"):
+        fig, ax = _marco("MSLP (black, hPa), precipitation (shaded, mm/6h), 850-hPa temperature (red/blue, C), "
+                         "10-m wind (barbs, kt)", inicio, plazo)
+        lluvia = campos.get(("APCP", "surface"))
+        if lluvia is not None:
+            m = _sombreado(ax, lon, lat, lluvia.valores, PRECIP_6H, proyectado=True)
+        else:
+            # Sin lluvia: un sombreado vacío (todo "menos de 0,25": sin color) para que la barra salga igual.
+            m = _sombreado(ax, lon, lat, np.zeros_like(lon), PRECIP_6H, proyectado=True)
+            ax.text(0.5, 0.97, "Análisis (+0 h): sin precipitación (el modelo todavía no acumuló)",
+                    transform=ax.transAxes, ha="center", va="top", fontsize=11, zorder=7,
+                    bbox={"facecolor": "white", "alpha": 0.8, "pad": 2, "linewidth": 0})
+        # Isotermas de 850 hPa cada 5 °C: rojas por encima de 0 °C, azules de 0 °C para abajo.
+        t850 = suavizar(c("TMP", "850 mb") - 273.15, 2)
+        _contornos(ax, lon, lat, t850, np.arange(5, 41, 5), "#ee1111", 1.1, TRAZOS, tam=9)
+        _contornos(ax, lon, lat, t850, np.arange(-40, 1, 5), "#1111cc", 1.1, TRAZOS, tam=9)
+        _contornos(ax, lon, lat, suavizar(c("PRMSL", "mean sea level") / 100, pasadas=3), np.arange(900, 1081, 4))
+        _barbas(ax, lon, lat, c("UGRD", "10 m above ground"), c("VGRD", "10 m above ground"))
+        _barra(fig, m, PRECIP_6H[0], tam=15)      # 18 rótulos: más chicos que en las otras
+        salida["pcpn_850t"] = _png(fig)
     return salida

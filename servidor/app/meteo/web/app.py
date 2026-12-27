@@ -1071,7 +1071,12 @@ def _cartas_productos(con_pronosticos=False):
              "horas_utc": p.get("horas_utc", horas), "solo_archivo": p.get("descargar", True) is False,
              "pronostico": p.get("pronostico", True)}
             for p in cfg.get("productos", [])
-            if p.get("activo", True) and (con_pronosticos or p.get("fuente") != "gfs_pronostico")]
+            if p.get("activo", True) and (con_pronosticos or p.get("fuente") not in FUENTES_PRONOSTICO)]
+
+
+# Cartas de pronóstico dibujadas en el servidor (una carpeta por carta y por corrida, no por hora).
+FUENTES_PRONOSTICO = ("gfs_pronostico", "ecmwf_pronostico")
+MODELOS_PRONOSTICO = {"gfs": "gfs_pronostico", "ecmwf": "ecmwf_pronostico"}
 
 
 # ---------------------------------------------------------------------------
@@ -1216,7 +1221,7 @@ def cartas_georef():
         try:
             if c.get("georef"):
                 salida[p["id"]] = c["georef"]
-            elif p["fuente"] in ("gfs_pronostico", "gfs_analisis", "bentley"):
+            elif p["fuente"] in ("gfs_pronostico", "ecmwf_pronostico", "gfs_analisis", "bentley"):
                 salida[p["id"]] = _georef_mercator()
             elif p["fuente"] == "glm" and c.get("region"):
                 salida[p["id"]] = _georef_region(c["region"])
@@ -1290,7 +1295,7 @@ def cartas(ts: datetime):
 
 
 @app.get("/api/cartas/pronostico")
-def cartas_pronostico(corrida: str | None = None):
+def cartas_pronostico(corrida: str | None = None, modelo: str = "gfs"):
     """Pronóstico del GFS (las cartas dibujadas en el servidor y, si están
     activadas, las de la página de Bentley): por carta, la corrida y la imagen
     de cada plazo. corrida=AAAAMMDDHH pide una del historial (si no, la última).
@@ -1300,10 +1305,16 @@ def cartas_pronostico(corrida: str | None = None):
     from ..cartas import pronostico
     if corrida and not (len(corrida) == 10 and corrida.isdigit()):
         raise HTTPException(400, "corrida: AAAAMMDDHH")
+    if modelo not in MODELOS_PRONOSTICO:
+        raise HTTPException(400, "modelo: gfs o ecmwf")
+    fuente = MODELOS_PRONOSTICO[modelo]
+    # Qué modelos tienen alguna corrida dibujada (para el selector de la página).
+    hay = {m: any(pronostico.leer(ARCHIVO_DIR, p["id"]) for p in _cartas_productos(con_pronosticos=True) if p["fuente"] == f)
+           for m, f in MODELOS_PRONOSTICO.items()}
     salida = []
     for p in _cartas_productos(con_pronosticos=True):
-        if not (p["fuente"] == "gfs_pronostico"
-                or (p["fuente"] == "bentley" and p["pronostico"] and not p["solo_archivo"])):
+        if not (p["fuente"] == fuente
+                or (modelo == "gfs" and p["fuente"] == "bentley" and p["pronostico"] and not p["solo_archivo"])):
             continue
         todas = pronostico.corridas(ARCHIVO_DIR, p["id"])
         if not todas:
@@ -1319,7 +1330,7 @@ def cartas_pronostico(corrida: str | None = None):
                        "corridas": [{"inicio": x["inicio"], "plazos": [c["plazo_h"] for c in x["cuadros"]]} for x in todas],
                        "cuadros": [{**c, "url": base + c["archivo"]} for c in d["cuadros"]]})
     ciudades = {c: {"lat": la, "lon": lo} for c, (la, lo) in CIUDADES_COORD.items()}
-    return {"productos": salida, "ciudades": ciudades}
+    return {"productos": salida, "ciudades": ciudades, "modelo": modelo, "modelos": hay}
 
 
 @app.get("/api/cartas/pronostico/punto")

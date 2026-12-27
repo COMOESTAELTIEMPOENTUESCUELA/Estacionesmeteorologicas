@@ -84,8 +84,8 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
             continue
         if p["fuente"] == "ploteo":
             continue      # se arman abajo, todas juntas (los mismos SYNOP para todas)
-        if p["fuente"] in ("gfs", "gfs_pronostico", "gfs_analisis"):
-            continue      # se dibujan abajo, todas juntas (un solo archivo del GFS para las cuatro)
+        if p["fuente"] in ("gfs", "gfs_pronostico", "gfs_analisis", "ecmwf_pronostico"):
+            continue      # se dibujan abajo, todas juntas (un solo archivo del modelo para las cuatro)
         if p["fuente"] != "bentley":
             log.info("cartas %s: fuente %s todavía no implementada", p["id"], p["fuente"])
             continue
@@ -158,7 +158,7 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
         errores.append(f"ploteo: {str(ex)[:150]}")
         log.warning("cartas: %s", errores[-1])
     # Las archivadas antes de que existieran las miniaturas (o si alguna falló).
-    mins = archivo.completar_miniaturas(raiz, [p["id"] for p in activos if p["fuente"] != "gfs_pronostico"])
+    mins = archivo.completar_miniaturas(raiz, [p["id"] for p in activos if p["fuente"] not in ("gfs_pronostico", "ecmwf_pronostico")])
     log.info("cartas: %d nuevas%s", nuevas, f", {mins} miniaturas completadas" if mins else "")
     # Al final: cuando hay corrida nueva tarda ~15-25 min (132 mapas), y así no demora lo demás.
     prono = [p for p in activos if p["fuente"] == "gfs_pronostico"]
@@ -167,6 +167,15 @@ def _correr(cfg, raiz, sesion, tormenta=None, fijas=None):
             _correr_pronostico_gfs(prono, raiz, sesion, analisis=[p for p in activos if p["fuente"] == "gfs_analisis"], fijas=fijas)
         except Exception as ex:
             errores.append(f"pronóstico GFS: {str(ex)[:150]}")
+            log.warning("cartas: %s", errores[-1])
+    # El pronóstico determinístico del ECMWF, con las mismas cartas que el GFS (ecmwf_det.py).
+    eprod = [p for p in activos if p["fuente"] == "ecmwf_pronostico"]
+    if eprod and (cfg.get("ecmwf_pronostico") or {}).get("activo", True):
+        from . import ecmwf_det
+        try:
+            ecmwf_det.correr(cfg.get("ecmwf_pronostico") or {}, eprod, raiz, sesion, latir=latir)
+        except Exception as ex:
+            errores.append(f"pronóstico ECMWF: {str(ex)[:150]}")
             log.warning("cartas: %s", errores[-1])
     # El WRF del SMN (después del GFS: también tarda unos minutos cuando hay corrida nueva).
     if (cfg.get("wrf") or {}).get("activo"):

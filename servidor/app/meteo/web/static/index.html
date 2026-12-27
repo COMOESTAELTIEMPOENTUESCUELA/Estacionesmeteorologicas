@@ -2965,7 +2965,9 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
     </div>
     <div class="tarjeta" id="cpr" data-cvista="pron" hidden tabindex="-1">
       <div class="filtros">
-        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Pronóstico GFS <span class="tenue" style="font-weight:400">(con el formato de las cartas de Bentley)</span></h2>
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Pronóstico <span id="cpr-modelo-txt">GFS</span> <span class="tenue" style="font-weight:400">(con el formato de las cartas de Bentley)</span></h2>
+        <label class="en-linea" id="cpr-l-modelo" hidden title="Las mismas cartas con el modelo de NOAA (GFS) o con el del centro europeo (ECMWF): para compararlos">Modelo
+          <select id="cpr-modelo"><option value="gfs">GFS (NOAA)</option><option value="ecmwf">ECMWF (europeo)</option></select></label>
         <label class="en-linea">Corrida <select id="cpr-corrida"></select></label>
         <button type="button" class="boton chico" id="cpr-fijar" title="Guardar esta corrida para siempre (si no, se borra a los 8 días) y ver por qué se guarda">📌</button>
         <button type="button" class="boton chico" id="cpr-otra" title="Una corrida vieja: si ya no está guardada, se puede volver a dibujar desde el archivo de NOAA (desde 2021)">🕓 Otra corrida…</button>
@@ -5897,7 +5899,15 @@ const VISTAS_GFS = ["cuatro", "una", "dos-cartas", "dos-plazos", "corridas", "ve
 
 async function cargarPronosticoGFS(corrida = null) {
   let d;
-  try { d = await api("/api/cartas/pronostico" + (corrida ? `?corrida=${corrida}` : "")); } catch (_) { return; }
+  const modelo = cpr.modelo || "gfs";
+  try { d = await api("/api/cartas/pronostico?" + new URLSearchParams({ modelo, ...(corrida ? { corrida } : {}) })); } catch (_) { return; }
+  // El selector de modelo aparece cuando hay cartas del ECMWF dibujadas.
+  $("#cpr-l-modelo").hidden = !(d.modelos && d.modelos.ecmwf);
+  if (modelo !== "gfs" && !d.productos.some((p) => p.cuadros.length)) { cpr.modelo = "gfs"; $("#cpr-modelo").value = "gfs"; return cargarPronosticoGFS(null); }
+  const NOMBRE = modelo === "ecmwf" ? "ECMWF" : "GFS";
+  $("#cpr-modelo-txt").textContent = NOMBRE;
+  // 📌 y 🕓 vuelven a dibujar desde el archivo de NOAA: solo el GFS.
+  $("#cpr-fijar").hidden = $("#cpr-otra").hidden = modelo !== "gfs";
   if (corrida && !d.productos.some((p) => p.cuadros.length)) {
     // Esa corrida ya no está guardada: se muestra la última y se ofrece volver a dibujarla.
     await cargarPronosticoGFS(null);
@@ -5927,11 +5937,12 @@ async function cargarPronosticoGFS(corrida = null) {
   cpr.analisis = cpr.corridas.filter((c) => c.plazos.has(0)).map((c) => c.inicio).sort((a, b) => a - b);
   if (cpr.iv === null || cpr.iv >= cpr.analisis.length) cpr.iv = cpr.analisis.length - 1;
   const ultima = cpr.corridas[0]?.inicio;
-  $("#cpr-nota").textContent = `Corrida del GFS del ${fmtCorrida(cpr.inicio)}${corrida ? " (una anterior)" : ""} · ` +
+  $("#cpr-nota").textContent = `Corrida del ${NOMBRE} del ${fmtCorrida(cpr.inicio)}${corrida ? " (una anterior)" : ""} · ` +
     `${cpr.plazos.length} plazos, hasta +${cpr.plazos[cpr.plazos.length - 1]} h` +
     (cpr.productos.some((p) => p.cuadros.length < p.esperados) ? (corrida ? " (faltan plazos: con 📌 se ve si se están dibujando, o se completa)" : " (el resto todavía no está publicado: se completa solo)") : "") +
-    `. Hay ${cpr.corridas.length} corridas guardadas (las de los últimos 8 días y las 📌; con «🕓 Otra corrida» se puede volver a dibujar cualquiera desde 2021)` + (ultima ? `; la última es la del ${fmtCorrida(ultima)}` : "") +
-    ". Se actualiza solo con cada corrida nueva del GFS (cada 6 h, ~5 h después de su hora de inicio). Es un pronóstico del modelo: sirve como guía.";
+    `. Hay ${cpr.corridas.length} corridas guardadas` + (modelo === "gfs" ? " (las de los últimos 8 días y las 📌; con «🕓 Otra corrida» se puede volver a dibujar cualquiera desde 2021)" : " (las de los últimos 8 días)") + (ultima ? `; la última es la del ${fmtCorrida(ultima)}` : "") +
+    (modelo === "ecmwf" ? ". Se actualiza solo con cada corrida nueva del ECMWF (00 y 12 UTC, ~8 h después de su hora de inicio). Datos abiertos del ECMWF (CC BY 4.0). El meteograma de abajo sigue siendo el del GFS."
+                       : ". Se actualiza solo con cada corrida nueva del GFS (cada 6 h, ~5 h después de su hora de inicio).") + " Es un pronóstico del modelo: sirve como guía.";
   const opciones = cpr.productos.map((p, k) => `<option value="${k}">${k + 1}. ${esc(p.nivel ? p.nivel + " · " : "")}${esc(p.nombre)}</option>`).join("");
   $("#cpr-a").innerHTML = opciones;
   $("#cpr-b").innerHTML = opciones;
@@ -6437,6 +6448,7 @@ function iniciarPronosticoGFS() {
   $("#cpr-vel").addEventListener("change", () => { if (cpr.reloj) { animarGFS(); animarGFS(); } });
   $("#cpr-vista").addEventListener("change", (e) => { cpr.vista = e.target.value; mostrarPlazoGFS(); });
   $("#cpr-corrida").addEventListener("change", (e) => cargarPronosticoGFS(e.target.value || null));
+  $("#cpr-modelo").addEventListener("change", (e) => { cpr.modelo = e.target.value; cargarPronosticoGFS(null); });
   $("#cpr-fantasma").checked = verFantasma;
   $("#cpr-flujo").checked = flujo.on;
   $("#cpr-flujo").addEventListener("change", (e) => {
