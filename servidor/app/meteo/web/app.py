@@ -108,6 +108,9 @@ app.include_router(placas.router)
 from . import personal  # noqa: E402  (pronósticos personales, privados, y su verificación)
 
 app.include_router(personal.router)
+from . import alertas  # noqa: E402  (🚨 alertas del SMN guardadas y qué pasó)
+
+app.include_router(alertas.router)
 
 
 # ---------------------------------------------------------------------------

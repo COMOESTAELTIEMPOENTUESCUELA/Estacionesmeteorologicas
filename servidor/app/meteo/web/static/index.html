@@ -1183,6 +1183,13 @@ g.de-otra-carta { opacity: .5; }
   --ins-fondo: #121920; --ins-tinta: #e6ecf1; --ins-tenue: #93a0ad; }
 
 #tab-cartas > .tarjeta { background: var(--ins-fondo); border-color: var(--ins-sombra); }
+/* 🚨 Alertas SMN: tablas y ficha con los colores del panel oscuro de Cartas */
+#c-alertas { color: var(--ins-tinta); }
+#c-alertas a { color: var(--ins-amarillo); }
+#c-alertas .verif th { background: var(--ins-panel-2); color: var(--ins-tinta); }
+#c-alertas .verif td { border-color: var(--ins-borde, rgba(255,255,255,.08)); }
+#c-alertas .verif tr.sel td { background: color-mix(in srgb, var(--ins-amarillo) 18%, transparent); }
+#c-alertas .al-ficha { background: var(--ins-tarjeta); }
 /* Panel de mando: la barra de controles */
 :is(#c-analisis, #c-fecha-barra) > .filtros, #c-dialogo .barra:not(:first-child) {
   background: var(--ins-panel); color: var(--ins-panel-texto); border-radius: 8px; padding: 10px 12px; color-scheme: dark; }
@@ -3157,6 +3164,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
       <button type="button" role="tab" data-dsec="hora" title="Los SYNOP (observaciones del SMN) de esa hora en todas las estaciones"><b>🕐 Obs. de la hora</b><span>SYNOP de esa hora</span></button>
       <button type="button" role="tab" data-dsec="dia" title="Todas las observaciones de ese día, estación por estación"><b>📋 Obs. del día</b><span>todas, por estación</span></button>
       <button type="button" role="tab" data-dsec="celdas" id="diag-b-celdas" hidden title="Las celdas de tormenta de ese día con los rayos del GLM: dónde, cuándo y hacia dónde iban (coordinadores y administradores)"><b>⚡ Celdas</b><span>rayos GLM, movimiento</span></button>
+      <button type="button" role="tab" data-dsec="alertas" id="diag-b-alertas" hidden title="Las alertas del SMN guardadas: dónde y cuándo regían, y qué se observó adentro (con sesión)"><b>🚨 Alertas SMN</b><span>guardadas y qué pasó</span></button>
     </nav>
     <div class="tarjeta" id="c-analisis" data-cvista="diag" data-dsec="cartas">
       <div class="filtros">
@@ -3322,6 +3330,31 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
                   Es <b>extrapolación</b>: supone que la celda sigue igual. Más de ~1 h no es confiable (una celda vive típicamente 30 a 60 min).</p>
                 <p class="tenue">Datos: NOAA/NESDIS, GOES-19 GLM L2 LCFA.</p>
               </details>
+    </div>
+    <div class="tarjeta" id="c-alertas" data-cvista="diag" data-dsec="alertas">
+      <h2 style="margin:0 0 4px; font-size:18px">🚨 Alertas del SMN <span class="tenue" style="font-weight:400" id="al-captura"></span></h2>
+      <p class="ayuda">Las alertas y los avisos a corto plazo que publica el SMN (formato CAP), guardados desde que se activó esto. Tocá una
+        alerta (en la tabla o en el mapa) para ver <b>qué pasó</b> adentro de su área mientras regía: estaciones, rayos y si se alcanzó lo anunciado.</p>
+      <div class="filtros">
+        <label>Desde <input type="date" id="al-desde"></label>
+        <label>Hasta <input type="date" id="al-hasta"></label>
+        <label>Tipo <select id="al-tipo"><option value="">todas</option><option value="alerta">alertas</option><option value="corto_plazo">avisos a corto plazo</option></select></label>
+        <label>Fenómeno <select id="al-evento"><option value="">todos</option></select></label>
+        <label>Estado <select id="al-estado"><option value="">todas (sin las reemplazadas)</option><option value="vigente">vigentes ahora</option><option value="todas">todas, también las reemplazadas</option></select></label>
+        <button class="boton" id="al-cargar">Ver</button>
+      </div>
+      <div id="al-mapa" style="height:460px;border-radius:10px;margin-top:6px"></div>
+      <div id="al-detalle"></div>
+      <div class="tabla-scroll" style="max-height:420px;margin-top:10px"><table class="verif" id="al-tabla"></table></div>
+      <details class="ayuda"><summary>¿Cómo se lee?</summary>
+        <p>Colores: <b style="color:#b59a00">amarillo</b>, <b style="color:#e67e00">naranja</b> y <b style="color:#c00">rojo</b>, según la severidad CAP
+          (Moderate, Severe, Extreme). Cuando el SMN actualiza una alerta, la vieja queda «reemplazada» (se guarda igual: es parte de la historia).</p>
+        <p><b>Qué pasó</b>: se cruzan el polígono y el horario de la alerta con las estaciones de la base (todas las redes) y los destellos del GLM guardados.
+          Los <b>indicios</b> comparan con los números del propio texto («entre 30 y 70 mm», «ráfagas de hasta 90 km/h»).
+          Son indicios: con pocas estaciones adentro, que no se haya medido no quiere decir que no pasó. Los rayos guardados son parciales
+          (solo las horas en que se armó el mapa de rayos de Buenos Aires).</p>
+        <p class="tenue">Fuente: Servicio Meteorológico Nacional (alertas CAP). Rayos: NOAA GOES-19 GLM.</p>
+      </details>
     </div>
     <dialog id="c-dialogo">
       <div class="barra">
@@ -6517,6 +6550,89 @@ function iniciarPronosticoGFS() {
   cargarPronosticoGFS();
 }
 
+// ----- 🚨 Alertas del SMN guardadas -----
+const AL = { mapa: null, capa: null, datos: [], capas: {}, elegida: null };
+const AL_COLOR = { amarillo: "#e6c300", naranja: "#ff8c00", rojo: "#d40000", menor: "#7aa6d6" };
+const AL_ESTADO = { vigente: "🟢 vigente", futura: "🕓 por empezar", vencida: "vencida", reemplazada: "reemplazada", cancelada: "cancelada" };
+const fmtAl = (iso) => iso ? fmtHora.format(new Date(iso)) : "–";
+function iniciarAlertas() {
+  if (!AL.mapa) {
+    $("#al-desde").value = new Date(Date.now() - 3 * HORA - 7 * 24 * HORA).toISOString().slice(0, 10);
+    $("#al-hasta").value = new Date(Date.now() - 3 * HORA + 3 * 24 * HORA).toISOString().slice(0, 10);
+    AL.mapa = L.map("al-mapa", { scrollWheelZoom: false, zoomSnap: 0.5 }).setView([-38.5, -63.5], 4);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap · Alertas: SMN" }).addTo(AL.mapa);
+    $("#al-cargar").addEventListener("click", cargarAlertas);
+    ["#al-tipo", "#al-evento", "#al-estado"].forEach((x) => $(x).addEventListener("change", dibujarAlertas));
+    $("#al-tabla").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-al]"); if (tr) verAlerta(+tr.dataset.al); });
+  }
+  setTimeout(() => AL.mapa.invalidateSize(), 0);
+  cargarAlertas();
+}
+async function cargarAlertas() {
+  $("#al-tabla").innerHTML = '<tr><td class="tenue">Cargando…</td></tr>';
+  let d;
+  try { d = await api(`/api/yo/alertas-smn?${new URLSearchParams({ desde: $("#al-desde").value, hasta: $("#al-hasta").value })}`); }
+  catch (e) { $("#al-tabla").innerHTML = `<tr><td>Error: ${esc(e.message)}</td></tr>`; return; }
+  AL.datos = d.alertas;
+  $("#al-captura").textContent = d.ultima_captura ? `· ${d.total_guardadas} guardadas, la última revisión ${fmtAl(d.ultima_captura)}` : (d.aviso ? "· " + d.aviso : "");
+  const ev = [...new Set(AL.datos.map((a) => a.evento).filter(Boolean))].sort(), sel = $("#al-evento").value;
+  $("#al-evento").innerHTML = '<option value="">todos</option>' + ev.map((x) => `<option${x === sel ? " selected" : ""}>${esc(x)}</option>`).join("");
+  dibujarAlertas();
+}
+function alertasFiltradas() {
+  const tipo = $("#al-tipo").value, ev = $("#al-evento").value, est = $("#al-estado").value;
+  return AL.datos.filter((a) => (!tipo || a.tipo === tipo) && (!ev || a.evento === ev) &&
+    (est === "todas" || (est === "vigente" ? a.estado === "vigente" : !["reemplazada", "cancelada"].includes(a.estado))));
+}
+function dibujarAlertas() {
+  const lista = alertasFiltradas();
+  if (AL.capa) AL.capa.remove();
+  AL.capa = L.layerGroup().addTo(AL.mapa); AL.capas = {};
+  const orden = { menor: 0, amarillo: 1, naranja: 2, rojo: 3 };
+  [...lista].sort((a, b) => (orden[a.nivel] ?? 0) - (orden[b.nivel] ?? 0)).forEach((a) => {
+    const col = AL_COLOR[a.nivel] || "#888";
+    const pols = a.areas.flatMap((ar) => ar.poligonos);
+    if (!pols.length) return;
+    const capa = L.polygon(pols, { color: col, weight: 1, fillColor: col, fillOpacity: a.estado === "vigente" ? 0.4 : 0.2 })
+      .bindTooltip(`<b>${esc(a.evento || "")}</b> · ${esc(a.nivel || a.severidad || "")}<br>${fmtAl(a.onset)} → ${fmtAl(a.expires)}`)
+      .on("click", () => verAlerta(a.id)).addTo(AL.capa);
+    AL.capas[a.id] = capa;
+  });
+  $("#al-tabla").innerHTML = `<tr><th>Emitida</th><th>Fenómeno</th><th>Nivel</th><th>Rige</th><th>Tipo</th><th>Estado</th></tr>` +
+    (lista.length ? lista.map((a) => `<tr data-al="${a.id}" style="cursor:pointer"${a.id === AL.elegida ? ' class="sel"' : ""}><td>${fmtAl(a.sent)}</td>
+      <td><b>${esc(a.evento || "–")}</b></td><td><span style="display:inline-block;width:.8em;height:.8em;border-radius:2px;background:${AL_COLOR[a.nivel] || "#888"}"></span> ${esc(a.nivel || a.severidad || "–")}</td>
+      <td>${fmtAl(a.onset)} → ${fmtAl(a.expires)}</td><td>${a.tipo === "corto_plazo" ? "corto plazo" : "alerta"}</td><td>${esc(AL_ESTADO[a.estado] || a.estado)}</td></tr>`).join("")
+      : '<tr><td colspan="6" class="tenue">No hay alertas guardadas con esos filtros.</td></tr>');
+}
+async function verAlerta(id) {
+  AL.elegida = id;
+  const capa = AL.capas[id];
+  if (capa) AL.mapa.fitBounds(capa.getBounds(), { maxZoom: 8, padding: [20, 20] });
+  document.querySelectorAll("#al-tabla tr[data-al]").forEach((tr) => tr.classList.toggle("sel", +tr.dataset.al === id));
+  $("#al-detalle").innerHTML = '<p class="tenue">Buscando qué pasó…</p>';
+  let d;
+  try { d = await api(`/api/yo/alertas-smn/${id}/analisis`); } catch (e) { $("#al-detalle").innerHTML = `<p>Error: ${esc(e.message)}</p>`; return; }
+  const a = d.alerta, r = d.analisis, col = AL_COLOR[a.nivel] || "#888";
+  const res = { "se alcanzó": "bien", hubo: "bien", cerca: "tenue", "no se alcanzó": "mal", "no se vio": "mal" };
+  const ind = (r.indicios || []).map((i) => `<li><b>${esc(i.que)}</b>: anunciado ${esc(i.esperado)} · medido ${esc(i.medido || "–")} → <b class="${res[i.resultado] || "tenue"}">${esc(i.resultado)}</b></li>`).join("");
+  const n = (v, u) => v === null || v === undefined ? "–" : `${v}${u}`;
+  const est = (r.estaciones || []).map((e) => `<tr><td>${esc(e.nombre)} <small class="tenue">${esc(e.red || "")}</small></td><td class="num">${n(e.lluvia_mm, " mm")}</td>
+    <td class="num">${n(e.rafaga_kmh, " km/h")}</td><td class="num">${n(e.tmax, "°")} / ${n(e.tmin, "°")}</td><td>${e.tormenta?.length ? "⛈️ " + e.tormenta.map(fmtAl).join(", ") : ""}</td></tr>`).join("");
+  const ray = r.rayos;
+  $("#al-detalle").innerHTML = `<div class="al-ficha" style="border-left:6px solid ${col};padding:6px 12px;margin-top:10px;border-radius:6px">
+    <h3 style="margin:0">${esc(a.evento || "")} · ${esc(a.nivel || a.severidad || "")} <small class="tenue">${a.tipo === "corto_plazo" ? "aviso a corto plazo" : "alerta"} · ${esc(AL_ESTADO[a.estado] || "")}</small></h3>
+    <p style="margin:4px 0"><b>Rige:</b> ${fmtAl(a.onset)} → ${fmtAl(a.expires)} · <b>emitida</b> ${fmtAl(a.sent)}${a.msg_type === "Update" ? " (actualización)" : ""}
+      · <a href="/api/yo/alertas-smn/${a.id}/xml">XML original</a></p>
+    <p style="margin:4px 0">${esc(a.descripcion || "")}</p>
+    <h4 style="margin:10px 0 4px">Qué pasó ${r.en_curso ? "<small class='tenue'>(todavía rige: hasta ahora)</small>" : ""}</h4>
+    ${r.aviso ? `<p class="tenue">${esc(r.aviso)}</p>` : `
+    ${ind ? `<ul style="margin:4px 0">${ind}</ul>` : '<p class="tenue">El texto no trae números para comparar.</p>'}
+    <p class="tenue" style="margin:4px 0">⚡ Rayos GLM: ${ray ? (ray.horas_con_archivo ? `${ray.destellos} destellos adentro (en ${ray.horas_con_archivo} h con archivo guardado)` : "no hay archivos de rayos guardados para esas horas") : "–"}
+      · 📍 ${r.estaciones.length} estaciones con datos adentro${r.estaciones_sin_datos ? `, ${r.estaciones_sin_datos} sin datos` : ""}</p>
+    ${est ? `<div class="tabla-scroll" style="max-height:300px"><table class="verif"><tr><th>Estación</th><th>Lluvia</th><th>Ráfaga máx.</th><th>Máx. / mín.</th><th>Tormenta (SYNOP)</th></tr>${est}</table></div>` : ""}`}
+  </div>`;
+}
+
 // Botonera de arriba: muestra solo las tarjetas de la sección elegida.
 // Diagnóstico en pestañas: se ve una sección por vez (se recuerda la última).
 function verDiag(sec) {
@@ -6525,14 +6641,17 @@ function verDiag(sec) {
   // un error que frena todo el script (página en blanco). Por eso el try.
   let coord = false;
   try { coord = !!(YO && esCoord()); } catch (_) {}
-  const sinPermisoTodavia = sec === "celdas" && !coord;      // al arrancar: se recuerda igual, por si después resulta coordinador
-  if (!["cartas", "ciudad", "hora", "dia", "celdas"].includes(sec) || sinPermisoTodavia) sec = "cartas";
+  let conSesion = false;
+  try { conSesion = !!YO; } catch (_) {}
+  const sinPermisoTodavia = (sec === "celdas" && !coord) || (sec === "alertas" && !conSesion);
+  if (!["cartas", "ciudad", "hora", "dia", "celdas", "alertas"].includes(sec) || sinPermisoTodavia) sec = "cartas";
   document.querySelectorAll("#tab-cartas [data-dsec]").forEach((el) => {
     if (el.closest("#diag-nav")) el.setAttribute("aria-selected", String(el.dataset.dsec === sec));
     else el.classList.toggle("ds-oculta", el.dataset.dsec !== sec);
   });
   if (!sinPermisoTodavia) try { localStorage.setItem("diag-seccion", sec); } catch (_) {}
   if (sec === "celdas") cargarCeldasDia();
+  if (sec === "alertas") iniciarAlertas();
   if (typeof anotarLugar === "function") setTimeout(() => anotarLugar(), 0);
   // Los gráficos dibujados mientras estaban ocultos se reacomodan al aparecer.
   setTimeout(() => window.dispatchEvent(new Event("resize")), 0);
@@ -9911,6 +10030,7 @@ async function cargarCuenta() {
   if (YO && typeof cargadas !== "undefined" && cargadas.cartas && typeof cargarCartas === "function"
       && $("#f-c-fecha")?.value && !isNaN(tsCarta())) cargarCartas();
   if (YO && typeof cpr !== "undefined" && cpr.plazos.length) mostrarPlazoGFS();      // el ✏️ y los dibujos del pronóstico
+  $("#diag-b-alertas").hidden = !YO;                                                  // 🚨 Alertas SMN: con sesión
   $("#diag-b-celdas").hidden = !(YO && esCoord());                                    // ⚡ Celdas: coordinadores y admin
   if (MODO_WEB === "cartas") $('#nav-principal [data-grupo="verif"]').hidden = !(YO && esCoord());   // Verificación, también en la pública
   $("#v-todos").hidden = !(YO && esCoord());                                          // 📋 todos los pronósticos del grupo

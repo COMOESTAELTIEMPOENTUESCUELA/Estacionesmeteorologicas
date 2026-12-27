@@ -42,7 +42,7 @@ RECOLECTORES = {
 
 # Cuánto hacia atrás pide cada fuente en el funcionamiento normal.
 # Fuentes de EMAs: tardan segundos y van en un loop aparte (ver para_siempre).
-RAPIDAS = ("thingspeak", "wunderground", "davis", "municipio_lp")
+RAPIDAS = ("thingspeak", "wunderground", "davis", "municipio_lp", "alertas_smn")   # alertas: pocos XML chicos, y conviene tenerlas enseguida
 
 VENTANA = {
     "thingspeak": timedelta(hours=6),
@@ -111,6 +111,14 @@ class Ingesta:
             reportes = comunidad.traer(self.cfg["comunidad"], self.sesion)
             reg["filas"] = comunidad.guardar(self.conn, reportes)
             log.info("comunidad: %d reportes leídos", len(reportes))
+
+    def correr_alertas_smn(self):
+        from .fuentes import alertas_smn
+        with db.registrar_tarea(self.conn, "alertas_smn") as reg:
+            r = alertas_smn.correr(self.conn, self.sesion)
+            reg["filas"] = r["nuevas"]
+            reg["mensaje"] = f"{r['listadas']} en la lista, {r['nuevas']} nuevas, {r['errores']} con error"
+            log.info("alertas SMN: %s", reg["mensaje"])
 
     def correr_pronosticos(self):
         with db.registrar_tarea(self.conn, "pronosticos") as reg:
@@ -266,6 +274,8 @@ class Ingesta:
             return self.correr_fuente(tarea, desde, hasta, ids, incluir_inactivas)
         if tarea == "comunidad":
             return self.correr_comunidad()
+        if tarea == "alertas_smn":
+            return self.correr_alertas_smn()
         if tarea == "pronosticos":
             return self.correr_pronosticos()
         if tarea == "cartas":
