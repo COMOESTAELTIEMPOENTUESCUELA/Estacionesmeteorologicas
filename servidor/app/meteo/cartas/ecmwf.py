@@ -73,11 +73,16 @@ def ultima_corrida(sesion, ahora=None):
     ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
     t = ahora.replace(minute=0, second=0, microsecond=0)
     t -= timedelta(hours=t.hour % 12)
+    from .ecmwf_det import _pedir         # reintenta ante un 503 (Amazon: «más despacio»)
     for _ in range(8):                                    # hasta 4 días para atrás
-        r = sesion.get(url(t, "index"), headers={"Range": "bytes=0-0"}, timeout=30)
-        if r.status_code in (200, 206):
+        try:
+            _pedir(sesion, url(t, "index"), headers={"Range": "bytes=0-0"}, timeout=30)
             return t
-        t -= timedelta(hours=12)
+        except FileNotFoundError:                         # todavía no está: la anterior
+            t -= timedelta(hours=12)
+        except RuntimeError as ex:                        # un 503 que no se fue: NO se saltea a una más vieja
+            log.info("ECMWF: no se pudo ver si salió la corrida %s (%s): se reintenta en la próxima vuelta", t, ex)
+            return None
     return None
 
 
@@ -235,6 +240,8 @@ def correr(cfg, raiz, sesion, ahora=None, latir=lambda: None):
     clave = f"{inicio:%Y%m%d%H}"
     final = carpeta(raiz) / clave
     if (final / "corrida.json").exists():
+        return 0
+    if any(datetime.fromisoformat(c["inicio"]) > inicio for c in corridas(raiz)):   # ya hay una más nueva: no se dibuja una vieja
         return 0
     zonas = cfg.get("zonas") or ZONAS
     # Una sola descarga con la región que cubre todas las zonas.
