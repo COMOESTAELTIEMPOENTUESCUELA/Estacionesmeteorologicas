@@ -3511,7 +3511,37 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <!-- Perfil de una persona -->
         <div class="rv" id="rv-perfil" hidden>
           <div class="tarjeta red-cab" id="red-cab"></div>
-          <div class="red-subtabs"><button data-pt="pub" class="activa">Publicaciones</button><button data-pt="pron">Pronósticos y errores</button></div>
+          <div class="red-subtabs"><button data-pt="pub" class="activa">Publicaciones</button><button data-pt="pron">Pronósticos y errores</button><button data-pt="practica" id="pt-btn-practica" hidden title="Tus pronósticos personales para practicar: privados, aparte del grupo">🧪 Mi práctica <small>(privado)</small></button></div>
+          <div id="pt-practica" hidden>
+            <div class="tarjeta">
+              <h2 style="margin:0 0 4px; font-size:18px">🧪 Mi práctica <span class="tenue" style="font-weight:400">· solo vos lo ves</span></h2>
+              <p class="ayuda">Tus pronósticos personales, aparte de los del grupo: no se publican ni entran en ninguna estadística del grupo,
+                y nadie más los ve (tampoco los administradores). Se pronostica para <b>hoy o mañana</b> y se puede corregir hasta las
+                <b id="pp-limite">12:00</b> del Día 1; la hora en que guardás cuenta como hora de publicación (lo que ya había pasado no se cuenta).</p>
+              <div class="filtros">
+                <label>Ciudad <select id="pp-ciudad"></select></label>
+                <label>Día 1 <select id="pp-fecha"></select></label>
+                <span class="tenue" id="pp-estado"></span>
+              </div>
+              <form id="pp-form"></form>
+              <p><button class="boton" id="pp-guardar" type="button">💾 Guardar mi pronóstico</button> <button class="boton" id="pp-borrar" type="button" hidden>Borrar</button>
+                <span id="pp-msg" class="tenue"></span></p>
+            </div>
+            <div class="tarjeta" style="margin-top:14px">
+              <div class="filtros">
+                <h3 style="margin:0; font-size:16px; flex:1 1 220px">Mi verificación</h3>
+                <label>Ciudad <select id="ppv-ciudad"></select></label>
+                <label>Período <select id="ppv-dias"><option value="30">30 días</option><option value="90" selected>90 días</option><option value="365">1 año</option></select></label>
+              </div>
+              <p class="ayuda">Contra lo observado (mismas estaciones y criterios que la verificación del grupo) y contra la <b>persistencia</b>
+                («mañana igual que hoy»): <b>destreza</b> mayor que 0 = le ganás. El <b>cielo</b> se compara con la nubosidad del SYNOP de la ciudad
+                (octas promediadas en el período: 0 despejado · 1-2 ligeramente · 3-4 algo · 5-6 parcialmente nublado · 7-8 cubierto);
+                «cerca» = le erraste por una categoría como mucho; sesgo positivo = hubo más nubes de las que pronosticaste.</p>
+              <div class="tabla-scroll" style="max-height:none"><table class="verif" id="ppv-resumen"></table></div>
+              <div class="panel-titulo" style="margin-top:12px">Día por día</div>
+              <div class="tabla-scroll" style="max-height:480px"><table class="verif" id="ppv-tabla"></table></div>
+            </div>
+          </div>
           <div id="pt-pub"><div id="red-feed-perfil" class="red-feed"></div><button class="boton red-mas" id="red-mas-perfil" hidden title="Cargar lo publicado en las semanas anteriores">Ver días anteriores</button></div>
           <div id="pt-pron" hidden>
     <div class="tarjeta">
@@ -11173,6 +11203,7 @@ async function abrirPerfil(id) {
   verRed("perfil", false);
   document.querySelectorAll("#red-nav button").forEach((b) => b.classList.toggle("activa", b.dataset.rv === "perfil" && p.id === YO.id));
   dibujarCabecera(p);
+  $("#pt-btn-practica").hidden = p.id !== YO.id;        // la práctica es privada: solo en tu propio perfil
   verPestanaPerfil("pub");
   const params = p.id ? { autor_id: p.id } : { firma: p.nombre };
   if (p.id && YO.rol === "admin") params.todas = "true";
@@ -11248,8 +11279,117 @@ function dibujarCabecera(p) {
 }
 function verPestanaPerfil(t) {
   document.querySelectorAll(".red-subtabs button").forEach((b) => b.classList.toggle("activa", b.dataset.pt === t));
-  $("#pt-pub").hidden = t !== "pub"; $("#pt-pron").hidden = t !== "pron";
+  $("#pt-pub").hidden = t !== "pub"; $("#pt-pron").hidden = t !== "pron"; $("#pt-practica").hidden = t !== "practica";
   if (t === "pron") cargarMisPronosticos();
+  if (t === "practica") iniciarPractica();
+}
+
+// ----- 🧪 Mi práctica: pronósticos personales (privados) y su verificación -----
+const PP = { op: null, actuales: [] };
+const PP_NOMBRES = ["Día 1", "Día 2", "Día 3", "Día 4"];
+const PP_PER = { madrugada: "Madrugada", "mañana": "Mañana", tarde: "Tarde", noche: "Noche" };
+async function iniciarPractica() {
+  if (!PP.op) {
+    try { PP.op = await api("/api/yo/personal/opciones"); } catch (e) { $("#pp-msg").textContent = "No se pudo cargar: " + e.message; return; }
+    const ciu = PP.op.ciudades.map((c) => `<option>${esc(c)}</option>`).join("");
+    $("#pp-ciudad").innerHTML = ciu; $("#ppv-ciudad").innerHTML = ciu;
+    $("#pp-limite").textContent = PP.op.hora_limite;
+    $("#pp-fecha").innerHTML = PP.op.fechas.map((f, i) => `<option value="${f}">${i ? "Mañana" : "Hoy"} (${esc(diaCorto(f))})</option>`).join("");
+    ["#pp-ciudad", "#pp-fecha"].forEach((x) => $(x).addEventListener("change", ppLlenar));
+    ["#ppv-ciudad", "#ppv-dias"].forEach((x) => $(x).addEventListener("change", ppVerificar));
+    $("#pp-guardar").addEventListener("click", ppGuardar);
+    $("#pp-borrar").addEventListener("click", ppBorrar);
+    $("#pp-form").addEventListener("change", (e) => { if (e.target.dataset.k === "tiempo") ppProb(e.target); });
+  }
+  await ppCargarLista();
+  ppLlenar();
+  ppVerificar();
+}
+async function ppCargarLista() {
+  try { PP.actuales = (await api("/api/yo/personal?desde=" + PP.op.fechas[0])).pronosticos; } catch (_) { PP.actuales = []; }
+}
+function ppSel(k, opciones, valor, vacio = "–") {
+  return `<select data-k="${k}"><option value="">${vacio}</option>${opciones.map((o) => `<option${o === valor ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+}
+function ppProb(sel) {
+  const prob = sel.closest("tr").querySelector('[data-k="prob"]');
+  prob.disabled = !PP.op.lluvias.includes(sel.value);
+  if (prob.disabled) prob.value = "";
+}
+function ppLlenar() {
+  const op = PP.op, ciudad = $("#pp-ciudad").value, fecha = $("#pp-fecha").value;
+  const ya = PP.actuales.find((x) => x.ciudad === ciudad && x.fecha_pronostico === fecha);
+  const dias = ya?.contenido.daily_forecasts || [];
+  const editable = !ya || ya.editable;
+  $("#pp-estado").textContent = ya ? `Guardado ${fmtEscrita.format(new Date(ya.guardado))}${ya.versiones > 1 ? ` (${ya.versiones} versiones)` : ""}${editable ? "" : " · ya no se puede corregir"}` : "Nuevo";
+  $("#pp-borrar").hidden = !ya || !editable; $("#pp-guardar").disabled = !editable;
+  const tiempos = [...op.cielos, ...op.lluvias];
+  $("#pp-form").innerHTML = op.estructura.map((pers, i) => {
+    const d = dias[i] || {}, fd = new Date(Date.parse(fecha + "T12:00:00Z") + i * 864e5).toISOString().slice(0, 10);
+    const pf = Object.fromEntries((d.period_forecasts || []).map((p) => [p.period, p]));
+    const t = (k, tit) => `<label>${tit} <input type="number" step="1" min="-30" max="50" data-k="${k}" value="${d[k] ?? ""}" style="width:4.5em"></label>`;
+    return `<fieldset class="pp-dia" data-dia="${i}" ${editable ? "" : "disabled"} style="border:1px solid var(--borde);border-radius:10px;margin:10px 0;padding:8px 10px">
+      <legend><b>${PP_NOMBRES[i]}</b> · ${esc(diaCorto(fd))}</legend>
+      <div class="filtros">${t("temp_min", "Mín.")}${t("temp_max", "Máx.")}${t("temp_min_suburban", "Mín. sub.")}${t("temp_max_suburban", "Máx. sub.")}</div>
+      <div class="tabla-scroll" style="max-height:none"><table class="verif"><tr><th>${i >= 2 ? "Parte del día" : "Período"}</th><th>Tiempo</th><th>Prob. de lluvia</th><th>Viento de</th><th>Intensidad</th><th>Ráfagas (km/h)</th></tr>
+      ${pers.map((per) => { const p = pf[per] || {}, tiempo = p.precipitation_description || p.sky_condition || "";
+        return `<tr data-per="${per}"><td>${i >= 2 ? (per === "mañana" ? "Madrugada / mañana" : "Tarde / noche") : PP_PER[per]}</td>
+          <td>${ppSel("tiempo", tiempos, tiempo)}</td>
+          <td>${ppSel("prob", op.probabilidades, p.probability_of_precipitation).replace("<select", op.lluvias.includes(tiempo) ? "<select" : "<select disabled")}</td>
+          <td>${ppSel("dir", op.direcciones, p.wind_direction)}</td><td>${ppSel("int", op.intensidades, p.wind_intensity)}</td>
+          <td><input data-k="raf" value="${esc(p.wind_gusts || "")}" placeholder="ej. 40-60" style="width:6em"></td></tr>`; }).join("")}
+      </table></div></fieldset>`;
+  }).join("");
+}
+function ppLeer() {
+  return [...document.querySelectorAll("#pp-form .pp-dia")].map((fs) => {
+    const v = (k) => fs.querySelector(`.filtros [data-k="${k}"]`).value;
+    return { temp_min: v("temp_min"), temp_max: v("temp_max"), temp_min_suburban: v("temp_min_suburban"), temp_max_suburban: v("temp_max_suburban"),
+      period_forecasts: [...fs.querySelectorAll("tr[data-per]")].map((tr) => {
+        const g = (k) => tr.querySelector(`[data-k="${k}"]`).value || null, tiempo = g("tiempo"), lluvia = PP.op.lluvias.includes(tiempo);
+        return { period: tr.dataset.per, sky_condition: lluvia ? null : tiempo, precipitation_description: lluvia ? tiempo : null,
+                 probability_of_precipitation: lluvia ? g("prob") : null, wind_direction: g("dir"), wind_intensity: g("int"), wind_gusts: g("raf") };
+      }) };
+  });
+}
+async function ppGuardar() {
+  $("#pp-msg").textContent = "Guardando…";
+  try {
+    await apiEnviar("/api/yo/personal", "PUT", { ciudad: $("#pp-ciudad").value, fecha_pronostico: $("#pp-fecha").value, daily_forecasts: ppLeer() });
+    $("#pp-msg").textContent = "✅ Guardado";
+    await ppCargarLista(); ppLlenar();
+  } catch (e) { $("#pp-msg").textContent = "❌ " + e.message; }
+}
+async function ppBorrar() {
+  const ya = PP.actuales.find((x) => x.ciudad === $("#pp-ciudad").value && x.fecha_pronostico === $("#pp-fecha").value);
+  if (!ya || !confirm("¿Borrar este pronóstico?")) return;
+  try { await apiEnviar(`/api/yo/personal/${ya.id}`, "DELETE"); $("#pp-msg").textContent = "Borrado"; await ppCargarLista(); ppLlenar(); }
+  catch (e) { $("#pp-msg").textContent = "❌ " + e.message; }
+}
+async function ppVerificar() {
+  const dias = Number($("#ppv-dias").value);
+  const hasta = new Date(Date.now() - 27 * HORA).toISOString().slice(0, 10), desde = new Date(Date.now() - (dias + 1) * 24 * HORA).toISOString().slice(0, 10);
+  let d;
+  try { d = await api(`/api/yo/personal/verificacion?${new URLSearchParams({ ciudad: $("#ppv-ciudad").value, desde, hasta })}`); }
+  catch (e) { $("#ppv-resumen").innerHTML = `<tr><td>Error: ${esc(e.message)}</td></tr>`; return; }
+  const plazos = Object.keys(d.resumen).map(Number).filter((p) => p <= 3).sort();
+  const n2 = (x, dec = 1) => x === null || x === undefined ? "–" : num(x, dec);
+  const temp = (r) => !r || !r.n ? '<td class="tenue">–</td>' : `<td>${n2(r.mae)} <span class="tenue">(${n2(r.persistencia?.mae)})</span><br><small>sesgo ${signo(r.sesgo)} · destreza ${r.destreza === null ? "–" : num(r.destreza, 2)} · n ${r.n}</small></td>`;
+  $("#ppv-resumen").innerHTML = plazos.length ? `<tr><th>Plazo</th><th>Máx. urbana<br><small>error medio (persist.)</small></th><th>Mín. urbana</th><th>Máx. sub.</th><th>Mín. sub.</th><th>Lluvia<br><small>aciertos · HSS</small></th><th>Viento<br><small>dirección · intensidad</small></th><th>Cielo<br><small>exacto · cerca · sesgo</small></th></tr>` +
+    plazos.map((p) => { const r = d.resumen[p], pp = r.pp || {}, c = r.cielo || {};
+      return `<tr><td><b>${p}</b> <small class="tenue">${p === 0 ? "mismo día" : `+${p}`}</small></td>${temp(r.tmax_urbana)}${temp(r.tmin_urbana)}${temp(r.tmax_suburbana)}${temp(r.tmin_suburbana)}
+        <td>${pp.n ? `${num(100 * pp.pc, 0)} % · ${n2(pp.hss, 2)}<br><small class="tenue">n ${pp.n}</small>` : "–"}</td>
+        <td>${r.viento_dir?.n ? `${r.viento_dir.pct} % · ${r.viento_int?.pct ?? "–"} %<br><small class="tenue">n ${r.viento_dir.n}</small>` : "–"}</td>
+        <td>${c.n ? `${Math.round(100 * c.aciertos / c.n)} % · ${Math.round(100 * c.cerca / c.n)} % · ${signo(c.sesgo)}<br><small class="tenue">n ${c.n} períodos</small>` : "–"}</td></tr>`; }).join("")
+    : '<tr><td class="tenue">Todavía no hay días verificados: los pronósticos se verifican al día siguiente, cuando ya está todo observado.</td></tr>';
+  const err = (o) => o.pron === null || o.obs === null ? "" : ` <span class="${Math.abs(o.pron - o.obs) <= 2 ? "bien" : Math.abs(o.pron - o.obs) > 4 ? "mal" : "tenue"}">(${signo(o.pron - o.obs)})</span>`;
+  const t = (o) => `${num(o.pron, 0)} / ${num(o.obs)}${err(o)}${o.ya_conocida !== undefined ? ' <span class="tenue" title="Ya había pasado cuando guardaste: no cuenta">⏱</span>' : ""}`;
+  const sn = (v) => v === null ? "–" : v ? "sí" : "no";
+  $("#ppv-tabla").innerHTML = `<tr><th>Día</th><th>Plazo</th><th>Máx. pron / obs</th><th>Mín. pron / obs</th><th>Lluvia</th><th>Viento</th><th>Cielo (pron → obs)</th></tr>` +
+    (d.dias.length ? d.dias.map((f) => `<tr><td>${esc(diaCorto(f.fecha))}</td><td>${f.plazo}</td><td class="num">${t(f.tmax_urbana)}</td><td class="num">${t(f.tmin_urbana)}</td>
+      <td>${sn(f.pp.pron)} / ${sn(f.pp.obs)}</td><td>${(f.viento_dir.pron || []).join(" ") || "–"} / ${f.viento_dir.obs || "–"}</td>
+      <td><small>${f.cielo.map((c) => `${esc(c.periodo.slice(0, 3))}: ${esc(c.pron)} → <span class="${c.dif === 0 ? "bien" : Math.abs(c.dif) > 1 ? "mal" : "tenue"}">${esc(c.obs)}</span>`).join("<br>") || "–"}</small></td></tr>`).join("")
+      : '<tr><td colspan="7" class="tenue">Sin pronósticos verificados en el período.</td></tr>');
 }
 
 // ----- Pronósticos y errores de la persona abierta (la tabla y las placas) -----

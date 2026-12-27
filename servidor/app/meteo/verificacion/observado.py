@@ -554,7 +554,44 @@ def filas_ciudad(ciudad, defs, estaciones, dia):
             r = et.etiquetar(est, dia, temp=o.get("temp"), viento=o.get("viento"),
                              mm_24h=et.mm_24h_synop(est["cantidades"], dia))
             filas.append((ciudad, dia, "etiquetas", len(r["etiquetas"]), ",".join(r["etiquetas"]), sinop, r))
+            c = cielo(est.get("nubes") or [], dia)
+            if c:
+                filas.append((ciudad, dia, "cielo", c["octas"], c["categoria"], sinop, c))
     return filas
+
+
+# Cielo: nubosidad total (octas, del SYNOP) promediada en cada período del
+# día, llevada a las palabras del formulario. 0 = despejado; 1-2 ligeramente;
+# 3-4 algo; 5-6 parcialmente nublado; 7-8 cubierto (el promedio se redondea).
+CIELO_OCTAS = (("despejado", 0.5), ("ligeramente nublado", 2.5), ("algo nublado", 4.5),
+               ("parcialmente nublado", 6.5), ("cubierto", 8))
+CIELO_MIN_REPORTES = 2           # por período (los SYNOP son cada 1 a 3 h)
+
+
+def categoria_cielo(octas):
+    return next(c for c, tope in CIELO_OCTAS if octas <= tope)
+
+
+def cielo(nubes, dia):
+    """[(ts, octas)] -> {"octas", "categoria" (del día), "periodos": {madrugada…noche},
+    "mitades": {"mañana": 0-12 h, "tarde": 12-24 h}} o None si no hay datos."""
+    inicio = limites(dia)[0]
+    vals = [(t, n) for t, n in nubes if n is not None and 0 <= n <= 8 and inicio <= t < inicio + timedelta(days=1)]
+    if not vals:
+        return None
+
+    def tramo(a, b):
+        v = [n for t, n in vals if a <= (t - inicio) / timedelta(hours=1) < b]
+        if len(v) < CIELO_MIN_REPORTES:
+            return None
+        m = round(sum(v) / len(v), 1)
+        return {"octas": m, "categoria": categoria_cielo(m), "n": len(v)}
+
+    dia_ = tramo(0, 24)
+    if not dia_:
+        return None
+    return {**dia_, "periodos": {nombre: tramo(a, b) for nombre, a, b in PERIODOS},
+            "mitades": {"mañana": tramo(0, 12), "tarde": tramo(12, 24)}}
 
 
 # Se procesa de a tramos: leer años de datos de una vez tarda demasiado (cada
