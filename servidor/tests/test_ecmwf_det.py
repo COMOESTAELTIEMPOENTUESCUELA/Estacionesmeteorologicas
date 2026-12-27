@@ -44,9 +44,9 @@ def _valor(param, nivel, plazo):
 
 class Sesion:
     """Sirve el .index y el .grib2 de cada plazo (con Range), como el bucket."""
-    def __init__(self, plazos, con_ivt=False, sacar=()):
+    def __init__(self, plazos, con_ivt=False, sacar=(), con_503=0):
         from meteo.cartas import ecmwf_det
-        self.archivos, self.pedidos = {}, []
+        self.archivos, self.pedidos, self.con_503 = {}, [], con_503
         for plazo in plazos:
             datos, lineas = b"", []
             for (param, lev, nivel) in ecmwf_det.pedidos(con_ivt):
@@ -63,7 +63,11 @@ class Sesion:
 
     def get(self, url, headers=None, timeout=None):
         self.pedidos.append(url)
+        url = url.replace("https://storage.googleapis.com/ecmwf-open-data", "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com")
         cuerpo = self.archivos.get(url)
+        if self.con_503 and "amazonaws" in self.pedidos[-1]:     # Amazon pide "más despacio"
+            self.con_503 -= 1
+            return type("R", (), {"status_code": 503, "content": b"", "text": ""})()
 
         class R:
             pass
@@ -107,7 +111,9 @@ def test_bajar_avisa_si_faltan_campos():
 def test_corrida_completa(tmp_path, monkeypatch):
     from meteo.cartas import ecmwf_det, pronostico
     monkeypatch.setattr(ecmwf_det, "PLAZOS", [0, 6])
-    s = Sesion([0, 6])
+    monkeypatch.setattr(ecmwf_det, "ESPERAS", (0, 0, 0))
+    monkeypatch.setattr(ecmwf_det, "PAUSA_S", 0)
+    s = Sesion([0, 6], con_503=3)            # los primeros pedidos a Amazon dan 503: se reintenta (y se usa la copia de Google)
     productos = [{"id": f"ecmwf_pro_{c}", "carta": c} for c in ("mslp_jet", "850_thetae", "ivt", "500_vort", "pcpn_850t")]
     n = ecmwf_det.correr({"ivt": False}, productos, tmp_path, s, ahora=datetime(2026, 12, 27, 10, tzinfo=UTC))
     assert n == 2 * 4                                        # sin la del IVT (apagada)
@@ -116,10 +122,20 @@ def test_corrida_completa(tmp_path, monkeypatch):
     png = (pronostico.carpeta(tmp_path, "ecmwf_pro_pcpn_850t") / d["cuadros"][1]["archivo"]).read_bytes()
     assert png[:4] == b"\x89PNG"
     assert pronostico.leer(tmp_path, "ecmwf_pro_ivt") is None
+    assert any("googleapis" in u for u in s.pedidos)          # después del 503 se pidió a la copia de Google
     # Ya está al día: no baja nada más que el chequeo de la última corrida.
     s.pedidos.clear()
     assert ecmwf_det.correr({}, productos, tmp_path, s, ahora=datetime(2026, 12, 27, 10, tzinfo=UTC)) == 0
     assert all(".index" in u for u in s.pedidos)
+
+
+def test_pedir_reintenta_y_se_rinde():
+    from meteo.cartas import ecmwf_det
+    with pytest.raises(RuntimeError, match="503"):
+        ecmwf_det._pedir(type("S", (), {"get": lambda self, u, **k: type("R", (), {"status_code": 503})()})(),
+                         ecmwf_det.url(INICIO, 0, "index"), esperas=(0, 0))
+    r = ecmwf_det._pedir(Sesion([0], con_503=1), ecmwf_det.url(INICIO, 0, "index"), esperas=(0,))
+    assert r.status_code == 200 and b"msl" in r.content
 
 
 def test_api_elige_el_modelo(cliente):

@@ -34,11 +34,14 @@ DIFERENCIAS CON EL GFS (y cómo se resuelven, para que las cartas sean iguales):
 """
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from .ecmwf import BASE
+from .ecmwf_plumas import BASES, ESPERAS
+
+BASE = BASES[0]
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +50,36 @@ NIVELES_IVT = [1000, 925, 850, 700, 600, 500, 400, 300]
 ETIQUETA = "ECMWF IFS 0,25° (datos abiertos, CC BY 4.0)"
 OMEGA = 7.2921e-5
 CARTAS_SIN_IVT = ("mslp_jet", "850_thetae", "500_vort", "pcpn_850t")
+
+
+PAUSA_S = 0.5                            # entre plazos: Amazon pide "más despacio" (503) con muchos pedidos seguidos
+
+
+def _pedir(sesion, direccion, esperas=None, **kw):
+    """GET con reintentos ante un 5xx o un corte, alternando Amazon y la copia
+    de Google (como las plumas: Amazon responde 503 «SlowDown» de vez en cuando).
+    404 en Amazon -> FileNotFoundError (todavía no está publicado)."""
+    esperas = ESPERAS if esperas is None else esperas
+    relativa = direccion.removeprefix(BASE + "/")
+    for intento, espera in enumerate((*esperas, None)):
+        copia = intento % len(BASES)
+        try:
+            r = sesion.get(f"{BASES[copia]}/{relativa}", **kw)
+            if r.status_code == 404 and copia == 0:
+                raise FileNotFoundError(f"{relativa.rsplit('/', 1)[-1]}: todavía no está")
+            if r.status_code < 400:
+                return r
+            error = f"HTTP {r.status_code}"
+            if r.status_code < 500 and r.status_code != 404:      # 403, 416...: no se arregla reintentando
+                raise RuntimeError(f"{relativa.rsplit('/', 1)[-1]}: {error}")
+        except (FileNotFoundError, RuntimeError):
+            raise
+        except Exception as ex:                    # corte de conexión, etc.
+            error = str(ex)[:80]
+        if espera is None:
+            raise RuntimeError(f"{relativa.rsplit('/', 1)[-1]}: {error}")
+        log.info("ECMWF (determinístico): %s, reintento en %d s", error, espera)
+        time.sleep(espera)
 
 
 def url(inicio, plazo, extension):
@@ -94,10 +127,7 @@ def bajar(inicio, plazo, sesion, region, con_ivt=False):
     """{(variable GFS, nivel GFS): Campo} del plazo. FileNotFoundError si no está publicado.
     Faltan campos en el índice -> KeyError (con cuáles), para verlo en el registro."""
     from .gfs import decodificar
-    r = sesion.get(url(inicio, plazo, "index"), timeout=60)
-    if r.status_code == 404:
-        raise FileNotFoundError(f"ECMWF {inicio:%Y%m%d%H} +{plazo} h: todavía no está")
-    r.raise_for_status()
+    r = _pedir(sesion, url(inicio, plazo, "index"), timeout=60)
     indice = leer_indice(r.text)
     quiero = pedidos(con_ivt)
     faltan = [k for k in quiero if k not in indice]
@@ -113,8 +143,7 @@ def bajar(inicio, plazo, sesion, region, con_ivt=False):
             grupos.append([ini, ini + largo, [(clave, ini, largo)]])
     campos = {}
     for ini, fin, partes in grupos:
-        d = sesion.get(url(inicio, plazo, "grib2"), headers={"Range": f"bytes={ini}-{fin - 1}"}, timeout=180)
-        d.raise_for_status()
+        d = _pedir(sesion, url(inicio, plazo, "grib2"), headers={"Range": f"bytes={ini}-{fin - 1}"}, timeout=180)
         for clave, a, largo in partes:
             campos[quiero[clave]] = _a_media_grilla(decodificar(d.content[a - ini:a - ini + largo], region))
     return campos
@@ -141,9 +170,11 @@ def ultima_corrida(sesion, ahora=None, plazo_final=None):
     t = ahora.replace(minute=0, second=0, microsecond=0)
     t -= timedelta(hours=t.hour % 12)
     for _ in range(6):
-        r = sesion.get(url(t, plazo_final, "index"), headers={"Range": "bytes=0-0"}, timeout=30)
-        if r.status_code in (200, 206):
+        try:
+            _pedir(sesion, url(t, plazo_final, "index"), headers={"Range": "bytes=0-0"}, timeout=30)
             return t
+        except FileNotFoundError:
+            pass
         t -= timedelta(hours=12)
     return None
 
@@ -178,6 +209,7 @@ def correr(cfg, productos, raiz, sesion, ahora=None, latir=lambda: None):
                 (tmps[p["id"]] / nom).write_bytes(imagenes[p["carta"]])
                 cuadros[p["id"]].append((plazo, inicio + timedelta(hours=plazo), nom))
             latir()
+            time.sleep(PAUSA_S)
     except Exception:
         for t in tmps.values():
             pronostico.descartar(t)        # queda la corrida anterior; se reintenta en la próxima vuelta
