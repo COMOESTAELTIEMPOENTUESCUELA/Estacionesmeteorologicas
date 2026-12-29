@@ -72,7 +72,7 @@ pool_escritura = ConnectionPool(
 # Tablas que crea la propia web al arrancar (si no existen).
 TABLAS_PROPIAS = [Path(__file__).parent / "dibujos.sql", Path(__file__).parent / "incidentes.sql",
                   Path(__file__).parent / "cuentas.sql", Path(__file__).parent / "placas.sql",
-                  Path(__file__).parent / "personal.sql"]
+                  Path(__file__).parent / "personal.sql", Path(__file__).parent / "comunidad.sql"]
 
 
 @asynccontextmanager
@@ -111,6 +111,9 @@ app.include_router(personal.router)
 from . import alertas  # noqa: E402  (🚨 alertas del SMN guardadas y qué pasó)
 
 app.include_router(alertas.router)
+from . import comunidad  # noqa: E402  (reportes de la comunidad que llegan al servidor y su moderación)
+
+app.include_router(comunidad.router)
 
 
 # ---------------------------------------------------------------------------
@@ -158,7 +161,12 @@ PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/ap
                        "/manifest.webmanifest", "/sw.js", "/iconos/",
                        # la placa del pronóstico: la página y sus imágenes son fijas; los
                        # datos los da /api/yo/pronostico/placa, que pide haber entrado
-                       "/placa/")
+                       "/placa/",
+                       # reportes de la comunidad: lo aprobado, las escuelas y el buzón (ver comunidad.py)
+                       "/api/comunidad/")
+# Lo único que alguien SIN cuenta puede mandar en la copia pública: un
+# reporte de la comunidad (con sus propios límites, ver comunidad.py).
+BUZONES = ("/api/comunidad/reporte",)
 # Lo único que se puede MODIFICAR en la copia pública: el ingreso y lo
 # personal de cada pronosticador (con sesión; ver cuentas.py).
 CUENTAS = ("/auth/", "/api/yo")
@@ -199,7 +207,8 @@ async def solo_lo_permitido(request, siguiente):
     ruta = request.url.path
     if not permitido(ruta) and not (ruta.startswith(SOLO_COORDINADORES_EN_CARTAS) and _es_coordinador(request)):
         return Response("No disponible.", status_code=404)
-    if WEB_MODO == "cartas" and request.method not in ("GET", "HEAD") and not request.url.path.startswith(CUENTAS):
+    if (WEB_MODO == "cartas" and request.method not in ("GET", "HEAD") and not ruta.startswith(CUENTAS)
+            and not (request.method == "POST" and ruta in BUZONES)):
         return Response("La copia pública es solo para mirar.", status_code=405)
     return await siguiente(request)
 
@@ -211,6 +220,11 @@ async def pedir_clave(request, siguiente):
         return Response("Hace falta usuario y contraseña.", status_code=401,
                         headers={"WWW-Authenticate": 'Basic realm="Servidor meteorologico", charset="UTF-8"'})
     return await siguiente(request)
+
+
+# El último que se registra es el de más afuera: así la «consulta previa» del
+# navegador (OPTIONS, de la página de las escuelas) se contesta antes que nada.
+app.middleware("http")(comunidad.cors)
 
 
 def consultar(sql, params=()):
@@ -498,7 +512,7 @@ def reportes(dias: int = 30):
     return _json(consultar("""
         SELECT ts, tipo, escuela, reportero, lluvia_mm, instrumento, periodo, estacion_id,
                resumen, imagen_url, lat, lon
-        FROM reporte_comunidad WHERE ts > now() - make_interval(days => %s)
+        FROM reporte_comunidad WHERE ts > now() - make_interval(days => %s) AND estado = 'aprobado'
         ORDER BY ts DESC""", (max(1, min(dias, 3660)),)))
 
 

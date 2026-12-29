@@ -125,6 +125,9 @@ services:
     volumes:
       - ./config:/config:ro
       - ${ARCHIVO_DIR:-./datos/archivo}:/archivo:ro
+      # Lo único que la copia pública puede escribir: las fotos de los reportes
+      # de la comunidad (web/comunidad.py). Solo esa carpeta, no todo privado/.
+      - ${ARCHIVO_DIR:-./datos/archivo}/privado/comunidad:/archivo/privado/comunidad
     ports:
       - "127.0.0.1:${CARTAS_PUERTO:-8081}:8080"
 

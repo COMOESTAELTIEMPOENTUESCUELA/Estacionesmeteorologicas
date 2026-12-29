@@ -279,6 +279,22 @@ comunidad:
     "EP 20 / ES 7": es7_ep20
     "Monte Veloz": monte_veloz
     "EP 2": monte_veloz
+  # Escuelas para los reportes que llegan al servidor (web/comunidad.py): el id
+  # es lo que manda el formulario; "planilla" es como se llamaba en la planilla
+  # vieja; lat/lon son los de la ESCUELA (en el mapa público no se muestra otro
+  # punto). Mismas coordenadas que ESCUELAS de ciencia-ciudadana.html.
+  escuelas:
+    - {id: ep23_bavio,      planilla: "EP 23 Bavio",     nombre: "EP N°23 (Bavío)",                 lat: -35.0254,  lon: -57.7529,  estacion: ema_verde}
+    - {id: ep34_malagamba,  planilla: "EP 34",           nombre: "EP N°34 (Malagamba)",             lat: -35.0724,  lon: -57.8656}
+    - {id: san_vicente,     planilla: "San Vicente",     nombre: "San Vicente de Paul (La Plata)",  lat: -34.9031,  lon: -57.9485,  estacion: san_vicente}
+    - {id: ep21_starace,    planilla: "EP 21",           nombre: "EP N°21 (Paraje Starace)",        lat: -35.22795, lon: -57.71827}
+    - {id: ep24_payro,      planilla: "EP 24",           nombre: "EP N°24 (Roberto Payró)",         lat: -35.18352, lon: -57.65420}
+    - {id: ep26_vergara,    planilla: "EP 26",           nombre: "EP N°26 (Paraje José Vergara)",   lat: -35.38250, lon: -57.80414}
+    - {id: ep27_el_destino, planilla: "EP 27",           nombre: "EP N°27 (Paraje El Destino)",     lat: -35.14141, lon: -57.41025}
+    - {id: ep2_monte_veloz, planilla: "EP 2",            nombre: "EP N°2 (Monte Veloz)",            lat: -35.46483, lon: -57.28108, estacion: monte_veloz}
+    - {id: ep23_los_talas,  planilla: "EP 23 Los Talas", nombre: "EP N°23 (Los Talas)",             lat: -34.92712, lon: -57.76241, estacion: ep23_los_talas}
+    - {id: ep10_arditi,     planilla: "EP 10",           nombre: "EP N°10 (Julio Arditi)",          lat: -35.12884, lon: -57.64942}
+    - {id: la_hermosura,    planilla: "EP 20 / ES 7",    nombre: "EP N°20 / ES N°7 (La Hermosura)", lat: -34.95767, lon: -57.81757, estacion: es7_ep20}
 
 # =====================================================================
 # Pronósticos (Pronóstico UNLP)
