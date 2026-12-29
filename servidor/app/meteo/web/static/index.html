@@ -12018,7 +12018,8 @@ function iniciarChat() {
 // para administradores, quién puede editar. Ver comunidad.py y pagina.py.
 const EP = { sub: "reportes", escuelas: [], noticias: [], galeria: [], editN: null, editG: null };
 const EP_TIPOS = { cielo: "☁️ Cielo", lluvia: "🌧️ Lluvia", rocio: "💧 Rocío", escarcha: "❄️ Escarcha", granizo: "🧊 Granizo", niebla: "🌫️ Niebla", otro: "📝 Otro" };
-const EP_NUBES = { cumulos: "cúmulos", altocumulos: "altocúmulos", cirros: "cirros", estratos: "estratos", nimboestratos: "nimboestratos", cumulonimbos: "cumulonimbos" };
+const EP_NUBES = { cumulus: "cúmulos", stratus: "estratos", stratocumulus: "estratocúmulos", nimbostratus: "nimbostratos", altocumulus: "altocúmulos", altostratus: "altostratos", cirrus: "cirros", cumulonimbus: "cumulonimbos" };
+const EP_SOL = { si: "sol a la vista", parcial: "sol a medias", no: "sol tapado" };
 const EP_ESTADOS = { pendiente: "Pendiente", aprobado: "Aprobado", dudoso: "Dudoso", rechazado: "Rechazado" };
 async function iniciarPanelEscuelas() {
   try {
@@ -12066,7 +12067,7 @@ async function epReportes() {
   catch (err) { $("#ep-r-lista").innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
   if (!filas.length) { $("#ep-r-lista").innerHTML = `<p class="tenue">No hay reportes ${estado === "todos" ? "" : `«${EP_ESTADOS[estado].toLowerCase()}»`} en los últimos 60 días.</p>`; return; }
   $("#ep-r-lista").innerHTML = filas.map((r) => {
-    const cielo = r.cielo ? `${r.cielo.nubes.map((n) => EP_NUBES[n]).join(", ") || "sin nubes"} · ${r.cielo.octas}/8${r.cielo.extras.length ? " · " + r.cielo.extras.join(", ") : ""}` : "";
+    const cielo = r.cielo ? `${r.cielo.nubes.map((n) => EP_NUBES[n]).join(", ") || "sin nubes"} · ${r.cielo.octas}/8${r.cielo.sol ? " · " + EP_SOL[r.cielo.sol] : ""}${r.cielo.extras.length ? " · " + r.cielo.extras.join(", ") : ""}` : "";
     return `<div class="ep-item" data-id="${r.id}">
       ${r.foto_url ? `<a href="${esc(r.foto_url)}" target="_blank" rel="noopener"><img src="${esc(r.foto_url)}" alt="Foto del reporte" loading="lazy"></a>` : `<div class="ep-sinfoto">sin foto</div>`}
       <div class="ep-txt"><b>${esc(EP_TIPOS[r.tipo] || r.tipo)}</b> · ${esc(r.escuela || "?")} · <span class="tenue">${epFecha(r.ts)}${r.origen === "planilla" ? " · de la planilla" : ""}</span>

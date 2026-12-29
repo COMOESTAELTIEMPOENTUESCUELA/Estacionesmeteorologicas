@@ -55,8 +55,10 @@ ORIGENES = tuple(o.strip().rstrip("/") for o in os.environ.get(
     "COMUNIDAD_ORIGENES", "https://comoestaeltiempoentuescuela.github.io").split(",") if o.strip())
 
 TIPOS = ("cielo", "lluvia", "rocio", "escarcha", "granizo", "niebla", "otro")
-NUBES = ("cumulos", "altocumulos", "cirros", "estratos", "nimboestratos", "cumulonimbos")
-SOL = ("brilla", "entre_nubes", "no_se_ve", "noche")
+# Las mismas 8 que las tarjetas del formulario (ciencia-ciudadana.html, NUBES):
+# bajas, medias, altas y la de desarrollo vertical, con su nombre en latín.
+NUBES = ("cumulus", "stratus", "stratocumulus", "nimbostratus", "altocumulus", "altostratus", "cirrus", "cumulonimbus")
+SOL = ("si", "parcial", "no")      # ¿se ve el sol? Sí / A medias / No
 EXTRAS = ("lluvia", "truenos", "niebla", "viento")
 INSTRUMENTOS = ("pluviometro_convencional", "pluviometro_casero", "estacion_automatica", "estimacion", "sin_dato")
 PERIODOS = ("24h_9hs", "desde_ultima_lectura", "evento", "sin_dato")
@@ -340,7 +342,10 @@ async def enviar(request: Request):
 # ---------------------------------------------------------------------------
 @router.get("/api/comunidad/escuelas")
 def listar_escuelas():
-    return [{"id": e["id"], "nombre": e["nombre"], "lat": e["lat"], "lon": e["lon"]} for e in escuelas()]
+    # planilla: el valor que usa hoy el <select> del formulario ("EP 23 Bavio"...),
+    # para que la página pueda pasar de ese valor al id sin cambiar el <select>.
+    return [{"id": e["id"], "nombre": e["nombre"], "planilla": e.get("planilla"), "lat": e["lat"], "lon": e["lon"]}
+            for e in escuelas()]
 
 
 def _publico(f):

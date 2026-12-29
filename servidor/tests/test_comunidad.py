@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(not DSN, reason="sin TEST_DATABASE_URL")
 ORIGEN = {"Origin": "https://comoestaeltiempoentuescuela.github.io"}
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "estaciones.yaml"
 CIELO = {"tipo": "cielo", "escuela": "ep23_bavio", "grado": "4.º grado", "reportero": "Juana Pérez",
-         "cielo": {"nubes": ["cirros", "cumulos"], "octas": 5, "sol": "entre_nubes", "extras": []}}
+         "cielo": {"nubes": ["cirrus", "cumulus"], "octas": 5, "sol": "parcial", "extras": []}}
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_enviar_y_publicar(buzon, cuentas, monkeypatch):  # noqa: F811
     pub = c.get("/api/comunidad/reportes").json()
     assert len(pub) == 1 and "reportero" not in pub[0] and "grado" not in pub[0]
     assert pub[0]["escuela_nombre"] == "EP N°23 (Bavío)" and pub[0]["lat"] == -35.0254
-    assert pub[0]["cielo"]["octas"] == 5 and pub[0]["cielo"]["nubes"] == ["cumulos", "cirros"]
+    assert pub[0]["cielo"]["octas"] == 5 and pub[0]["cielo"]["nubes"] == ["cumulus", "cirrus"]
     assert c.get(pub[0]["foto_url"]).headers["content-type"] == "image/jpeg"
     assert any(e["id"] == "ep23_bavio" for e in c.get("/api/comunidad/escuelas").json())
 

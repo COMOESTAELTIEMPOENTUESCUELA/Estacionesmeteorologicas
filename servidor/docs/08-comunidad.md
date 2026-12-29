@@ -37,8 +37,8 @@ Cuerpo **JSON** (`Content-Type: application/json`). La foto va adentro, en base6
 | `foto` | opcional: JPEG, PNG o WebP en base64 (puede empezar con `data:image/...;base64,`). La página la achica antes (lado mayor 1600 px) |
 | `sitio_web` | campo **oculto**, siempre vacío: es la trampa para bots |
 
-- `nubes`: `cumulos`, `altocumulos`, `cirros`, `estratos`, `nimboestratos`, `cumulonimbos`. Si `octas` > 0, al menos una.
-- `sol`: `brilla`, `entre_nubes`, `no_se_ve`, `noche`.
+- `nubes`: `cumulus`, `stratus`, `stratocumulus`, `nimbostratus`, `altocumulus`, `altostratus`, `cirrus`, `cumulonimbus` (las 8 tarjetas del formulario). Si `octas` > 0, al menos una.
+- `sol`: `si`, `parcial`, `no` (¿se ve el sol?). Opcional.
 - `extras`: `lluvia`, `truenos`, `niebla`, `viento`.
 
 Respuestas: `200 {"ok": true, "id": N}` · `400` dato inválido (el `detail` dice
@@ -46,7 +46,7 @@ cuál) · `403` no vino de la página · `413` muy grande · `429` demasiados en
 
 ### Leer
 
-- `GET /api/comunidad/escuelas` → `[{"id", "nombre", "lat", "lon"}]` (sale de `config/estaciones.yaml`, `comunidad.escuelas`).
+- `GET /api/comunidad/escuelas` → `[{"id", "nombre", "planilla", "lat", "lon"}]` (`planilla` = el valor del `<select>` actual, por ejemplo `"EP 23 Bavio"`) (sale de `config/estaciones.yaml`, `comunidad.escuelas`).
 - `GET /api/comunidad/reportes?dias=7` → lo aprobado: `id, ts (UTC), tipo, escuela, escuela_nombre, lat, lon, cielo, lluvia_mm, instrumento, periodo, resumen, foto_url`.
 - `GET /api/comunidad/fotos/{id}.jpg` → la foto, solo si el reporte está aprobado.
 
