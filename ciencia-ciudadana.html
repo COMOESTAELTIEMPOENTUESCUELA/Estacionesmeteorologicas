@@ -423,8 +423,48 @@
                             <option value="escarcha">❄️ Escarcha / Helada</option>
                             <option value="granizo">🧊 Granizo</option>
                             <option value="niebla">🌫️ Niebla</option>
+                            <option value="cielo">☁️ Cielo (nubes, sol, octas)</option>
                             <option value="otro">📝 Otro</option>
                         </select>
+                    </div>
+
+                    <!-- REPORTE DE CIELO: solo se ve si eligieron "Cielo" arriba. Los campos
+                         se mandan igual que los demás, como columnas nuevas al mismo Apps
+                         Script (ver payload en el submit) -->
+                    <div id="seccion-cielo" class="hidden bg-sky-50 p-6 rounded-3xl border-4 border-sky-100 space-y-6">
+                        <div>
+                            <label class="block text-sm font-black text-sky-800 mb-3">☁️ ¿Qué nubes ves? (podés elegir varias)</label>
+                            <div id="tarjetas-nubes" class="grid grid-cols-2 md:grid-cols-4 gap-2"></div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                            <div class="text-center">
+                                <label class="block text-sm font-black text-sky-800 mb-2">🥧 ¿Cuánto cielo está tapado? (octas)</label>
+                                <svg id="rueda-octas" viewBox="0 0 200 200" width="160" height="160" class="mx-auto cursor-pointer"></svg>
+                                <p class="font-black text-sky-900 mt-1"><span id="octas-numero">0</span> de 8 octavos tapados</p>
+                                <button type="button" id="btn-octas-reset" class="text-xs font-bold text-sky-500 underline mt-1">Despejado (0)</button>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-black text-sky-800 mb-2">☀️ ¿Se ve el sol (o la luna de noche)?</label>
+                                <div id="selector-sol" class="flex gap-2">
+                                    <button type="button" data-sol="si" class="sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 transition">Sí</button>
+                                    <button type="button" data-sol="parcial" class="sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 transition">A medias</button>
+                                    <button type="button" data-sol="no" class="sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 transition">No</button>
+                                </div>
+
+                                <label class="block text-sm font-black text-sky-800 mb-2 mt-4">➕ Extras</label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border-2 border-sky-100 font-bold text-sky-800 text-sm"><input type="checkbox" id="extra-lluvia"> 🌧️ Lluvia</label>
+                                    <label class="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border-2 border-sky-100 font-bold text-sky-800 text-sm"><input type="checkbox" id="extra-truenos"> ⚡ Truenos</label>
+                                    <label class="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border-2 border-sky-100 font-bold text-sky-800 text-sm"><input type="checkbox" id="extra-niebla"> 🌫️ Niebla</label>
+                                    <label class="flex items-center gap-2 bg-white rounded-xl px-3 py-2 border-2 border-sky-100 font-bold text-sky-800 text-sm"><input type="checkbox" id="extra-viento"> 🌬️ Viento</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <input type="hidden" name="Nubes_Elegidas" id="input-nubes">
+                        <input type="hidden" name="Octas" id="input-octas" value="0">
+                        <input type="hidden" name="Sol_Visible" id="input-sol">
                     </div>
 
                     <div>
@@ -475,7 +515,7 @@
 
                     <!-- LA FOTO (Opcional pero divertido) -->
                     <div>
-                        <label class="block text-sm font-black text-slate-700 mb-2">📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)</label>
+                        <label id="label-foto" class="block text-sm font-black text-slate-700 mb-2">📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)</label>
                         <label class="file-upload-label flex flex-col items-center justify-center w-full h-32 border-4 border-dashed border-blue-300 bg-blue-50 rounded-2xl hover:bg-blue-100">
                             <i data-lucide="image-plus" class="w-8 h-8 text-blue-500 mb-2"></i>
                             <span class="font-bold text-blue-700 text-sm px-4 text-center">Toca acá para sacar una foto<br>con el celu</span>
@@ -554,6 +594,21 @@
             </div>
             <div id="mapa-reportes-lluvia" class="w-full h-[420px] rounded-[2rem] border-4 border-sky-200 shadow-xl overflow-hidden bg-slate-100"></div>
             <div id="mapa-reportes-fenomenos" class="w-full h-[420px] rounded-[2rem] border-4 border-slate-300 shadow-xl overflow-hidden bg-slate-100"></div>
+        </div>
+
+        <!-- MAPA DE CIELO: con DATOS DE EJEMPLO mientras el servidor no esté listo
+             (ver REPORTES_CIELO_EJEMPLO más abajo). Cuando el servidor pueda
+             devolver reportes de cielo reales, esto se reemplaza por una carga
+             real, igual que el resto de los mapas de esta página. -->
+        <div id="mapa-cielo-seccion" class="mt-8 mb-20 scroll-mt-28">
+            <div class="text-center mb-6 relative">
+                <div class="inline-flex items-center gap-2 bg-indigo-100 text-indigo-800 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-4 shadow-sm border-2 border-indigo-200 -rotate-2">
+                    <i data-lucide="cloud-sun" class="w-4 h-4"></i> Ejemplo (datos de prueba)
+                </div>
+                <h2 class="text-3xl md:text-5xl font-black mb-4 text-slate-800 tracking-tight">¿Cómo está el cielo?</h2>
+                <p class="text-lg text-slate-600 font-bold max-w-2xl mx-auto mb-6">Tocá el ícono de una escuela para ver las nubes que reportaron y dónde estaba el sol en ese momento. <span class="font-black text-indigo-600">(Datos de ejemplo — todavía no son reportes reales.)</span></p>
+            </div>
+            <div id="mapa-cielo" class="w-full h-[420px] rounded-[2rem] border-4 border-indigo-200 shadow-xl overflow-hidden bg-slate-100"></div>
         </div>
 
         <!-- DIVISOR ESTRELLAS -->
@@ -852,6 +907,101 @@
             }
         });
 
+        // ── REPORTE DE CIELO ────────────────────────────────────────────────
+        // Set de 8 nubes (nombre fácil + nombre real), una por "familia" visible
+        // a simple vista: bajas, medias, altas y la de desarrollo vertical.
+        // "color" y "altura" los reusa después el dibujo del cielo en el popup del mapa.
+        const NUBES = [
+            { slug: 'cumulus', facil: 'Algodones esponjosos', real: 'Cúmulos', emoji: '⛅', altura: 'baja', color: '#ffffff' },
+            { slug: 'stratus', facil: 'Manta gris pareja', real: 'Estratos', emoji: '☁️', altura: 'baja', color: '#cbd5e1' },
+            { slug: 'stratocumulus', facil: 'Techo de panqueques', real: 'Estratocúmulos', emoji: '🌥️', altura: 'baja', color: '#b6c2d1' },
+            { slug: 'nimbostratus', facil: 'Manta oscura de lluvia', real: 'Nimbostratos', emoji: '🌧️', altura: 'baja', color: '#64748b' },
+            { slug: 'altocumulus', facil: 'Ovejitas en fila', real: 'Altocúmulos', emoji: '🐑', altura: 'media', color: '#e2e8f0' },
+            { slug: 'altostratus', facil: 'Vidrio esmerilado', real: 'Altostratos', emoji: '🌫️', altura: 'media', color: '#d6dee8' },
+            { slug: 'cirrus', facil: 'Plumas finitas', real: 'Cirros', emoji: '🪶', altura: 'alta', color: '#f8fafc' },
+            { slug: 'cumulonimbus', facil: 'Torre de tormenta', real: 'Cumulonimbos', emoji: '⛈️', altura: 'vertical', color: '#475569' },
+        ];
+        const nubesSeleccionadas = new Set();
+
+        function crearTarjetasNubes() {
+            const cont = document.getElementById('tarjetas-nubes');
+            cont.innerHTML = NUBES.map(function(n) {
+                return '<button type="button" data-nube="' + n.slug + '" class="nube-chip flex flex-col items-center gap-1 p-3 rounded-2xl border-4 border-sky-100 bg-white hover:border-sky-300 transition text-center">' +
+                    '<span class="text-2xl">' + n.emoji + '</span>' +
+                    '<span class="text-[11px] font-black text-sky-900 leading-tight">' + n.facil + '</span>' +
+                    '<span class="text-[9px] font-bold text-sky-400">' + n.real + '</span>' +
+                '</button>';
+            }).join('');
+            cont.querySelectorAll('.nube-chip').forEach(function(chip) {
+                chip.addEventListener('click', function() {
+                    const slug = chip.dataset.nube;
+                    if (nubesSeleccionadas.has(slug)) nubesSeleccionadas.delete(slug);
+                    else nubesSeleccionadas.add(slug);
+                    chip.classList.toggle('border-sky-500', nubesSeleccionadas.has(slug));
+                    chip.classList.toggle('bg-sky-100', nubesSeleccionadas.has(slug));
+                    document.getElementById('input-nubes').value = Array.from(nubesSeleccionadas).join(',');
+                });
+            });
+        }
+        crearTarjetasNubes();
+
+        // Rueda de octas: un círculo de 8 porciones. Tocar una porción "llena" el
+        // cielo hasta ahí (como un medidor), que es más fácil de usar con el dedo
+        // que tildar cada octavo por separado.
+        let octasActual = 0;
+        function polarACartesiano(cx, cy, r, anguloGrados) {
+            const anguloRad = (anguloGrados - 90) * Math.PI / 180;
+            return { x: cx + r * Math.cos(anguloRad), y: cy + r * Math.sin(anguloRad) };
+        }
+        function crearRuedaOctas() {
+            const svg = document.getElementById('rueda-octas');
+            const cx = 100, cy = 100, r = 90;
+            let html = '';
+            for (let i = 0; i < 8; i++) {
+                const inicio = polarACartesiano(cx, cy, r, i * 45);
+                const fin = polarACartesiano(cx, cy, r, (i + 1) * 45);
+                const d = 'M' + cx + ',' + cy + ' L' + inicio.x + ',' + inicio.y + ' A' + r + ',' + r + ' 0 0,1 ' + fin.x + ',' + fin.y + ' Z';
+                html += '<path d="' + d + '" data-octa="' + (i + 1) + '" fill="#f1f5f9" stroke="#38bdf8" stroke-width="2"></path>';
+            }
+            svg.innerHTML = html;
+            svg.querySelectorAll('path').forEach(function(p) {
+                p.addEventListener('click', function() { fijarOctas(+p.dataset.octa); });
+            });
+        }
+        function fijarOctas(n) {
+            octasActual = n;
+            document.getElementById('octas-numero').textContent = n;
+            document.getElementById('input-octas').value = n;
+            document.querySelectorAll('#rueda-octas path').forEach(function(p) {
+                p.setAttribute('fill', (+p.dataset.octa <= n) ? '#38bdf8' : '#f1f5f9');
+            });
+        }
+        crearRuedaOctas();
+        document.getElementById('btn-octas-reset').addEventListener('click', function() { fijarOctas(0); });
+
+        // Sol visible: Sí / A medias / No (un solo botón activo a la vez)
+        document.querySelectorAll('.sol-btn').forEach(function(btn) {
+            btn.className = 'sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 border-sky-100 bg-white text-sky-800 transition';
+            btn.addEventListener('click', function() {
+                document.getElementById('input-sol').value = btn.dataset.sol;
+                document.querySelectorAll('.sol-btn').forEach(function(b) {
+                    b.className = 'sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 transition ' +
+                        (b === btn ? 'border-sky-500 bg-sky-500 text-white' : 'border-sky-100 bg-white text-sky-800');
+                });
+            });
+        });
+
+        // Mostrar la sección de cielo solo cuando eligen ese tipo de reporte, y
+        // cambiar el texto de la foto para pedir que no salgan personas.
+        const labelFoto = document.getElementById('label-foto');
+        document.querySelector('select[name="Tipo_Reporte"]').addEventListener('change', function(e) {
+            const esCielo = e.target.value === 'cielo';
+            document.getElementById('seccion-cielo').classList.toggle('hidden', !esCielo);
+            labelFoto.textContent = esCielo
+                ? '📸 ¡Sacá una foto del cielo (sin que salgan personas)! (Opcional)'
+                : '📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)';
+        });
+
         // Mapa del formulario: tocarlo marca el lugar exacto del reporte.
         const mapaFormulario = L.map('mapa-formulario').setView([-34.95, -57.7], 9);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -939,6 +1089,17 @@
                 lon: form.Longitud.value,
             };
 
+            // Campos del reporte de cielo (vacíos/sin efecto si eligieron otro tipo).
+            if (form.Tipo_Reporte.value === 'cielo') {
+                payload.clouds = form.Nubes_Elegidas.value;
+                payload.octas = form.Octas.value;
+                payload.sun_visible = form.Sol_Visible.value;
+                payload.extra_rain = document.getElementById('extra-lluvia').checked;
+                payload.extra_thunder = document.getElementById('extra-truenos').checked;
+                payload.extra_fog = document.getElementById('extra-niebla').checked;
+                payload.extra_wind = document.getElementById('extra-viento').checked;
+            }
+
             const fotoInputEl = document.getElementById('foto-input');
             if (fotoInputEl.files[0]) {
                 payload.imageBase64 = await fileToBase64(fotoInputEl.files[0]);
@@ -958,6 +1119,18 @@
                 status.textContent = '¡Gracias! Tu reporte quedó pendiente de confirmación. 🌦️';
                 form.reset();
                 document.getElementById('nombre-archivo').classList.add('hidden');
+                // form.reset() limpia los <input> pero no el estado propio de las
+                // tarjetas de nubes/rueda de octas/botón de sol, hay que limpiarlo a mano.
+                nubesSeleccionadas.clear();
+                document.querySelectorAll('.nube-chip').forEach(function(chip) {
+                    chip.classList.remove('border-sky-500', 'bg-sky-100');
+                });
+                fijarOctas(0);
+                document.querySelectorAll('.sol-btn').forEach(function(b) {
+                    b.className = 'sol-btn flex-1 py-3 rounded-2xl font-black text-sm border-4 border-sky-100 bg-white text-sky-800 transition';
+                });
+                document.getElementById('seccion-cielo').classList.add('hidden');
+                labelFoto.textContent = '📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)';
             } catch (err) {
                 status.className = 'text-sm font-bold mt-3 text-red-500';
                 status.textContent = 'No se pudo enviar. Probá de nuevo en un rato.';
@@ -1022,11 +1195,12 @@
             escarcha: { label: '❄️ Escarcha / Helada', icon: 'snowflake', border: 'border-cyan-200', badge: 'bg-cyan-100 text-cyan-600 border-cyan-300', dot: '#06b6d4' },
             granizo: { label: '🧊 Granizo', icon: 'cloud-hail', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-600 border-indigo-300', dot: '#6366f1' },
             niebla: { label: '🌫️ Niebla', icon: 'cloud-fog', border: 'border-slate-200', badge: 'bg-slate-100 text-slate-600 border-slate-300', dot: '#94a3b8' },
+            cielo: { label: '☁️ Cielo', icon: 'cloud-sun', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-600 border-indigo-300', dot: '#6366f1' },
             otro: { label: '📝 Otro', icon: 'message-circle', border: 'border-yellow-200', badge: 'bg-yellow-100 text-yellow-600 border-yellow-300', dot: '#64748b' },
         };
 
         // Tipos que van al mapa de "otros fenómenos" (todo menos lluvia)
-        const TIPOS_OTROS_FENOMENOS = ['rocio', 'escarcha', 'granizo', 'niebla', 'otro'];
+        const TIPOS_OTROS_FENOMENOS = ['rocio', 'escarcha', 'granizo', 'niebla', 'cielo', 'otro'];
 
         function formatearFecha(fechaISO) {
             const f = new Date(fechaISO);
@@ -1262,6 +1436,146 @@
             };
             document.body.appendChild(script);
         }
+
+        // ── CIELO: posición solar y dibujo del cielo (mapa de ejemplo) ───────
+        // Fórmulas estándar de posición solar (declinación de Cooper + ecuación
+        // del tiempo aproximada + ángulo horario): error típico menor a 1°, de
+        // sobra para un dibujo esquemático (no para navegación astronómica).
+        const TIMEZONE_ARGENTINA = -3; // UTC-3, sin horario de verano
+
+        function diaDelAnio(fecha) {
+            const inicio = new Date(fecha.getFullYear(), 0, 1);
+            return Math.floor((fecha - inicio) / 86400000) + 1;
+        }
+
+        function posicionSolar(lat, lon, fechaLocal) {
+            const rad = Math.PI / 180;
+            const n = diaDelAnio(fechaLocal);
+
+            // 1) Declinación solar: cuánto se "inclina" el sol hacia el hemisferio
+            //    norte o sur según la época del año (más alto en verano).
+            const declinacion = 23.45 * Math.sin(rad * (360 / 365) * (284 + n));
+
+            // 2) Ecuación del tiempo: el sol se adelanta o atrasa unos minutos
+            //    respecto del reloj a lo largo del año (la órbita no es un círculo
+            //    perfecto ni a velocidad constante).
+            const B = rad * (360 / 365) * (n - 81);
+            const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // minutos
+
+            // 3) Hora solar real del lugar: corrige el huso horario usado contra
+            //    la longitud exacta (Magdalena no está justo en el meridiano de
+            //    referencia de UTC-3) más la ecuación del tiempo.
+            const meridianoHuso = 15 * TIMEZONE_ARGENTINA;
+            const correccionMin = 4 * (lon - meridianoHuso) + eot;
+            const horaLocal = fechaLocal.getHours() + fechaLocal.getMinutes() / 60;
+            const horaSolar = horaLocal + correccionMin / 60;
+
+            // 4) Ángulo horario: 0° al mediodía solar, 15° por cada hora de diferencia.
+            const anguloHorario = 15 * (horaSolar - 12);
+
+            // 5) Con la latitud del lugar, la altura (elevación) y el azimut del sol.
+            const latR = lat * rad, decR = declinacion * rad, haR = anguloHorario * rad;
+            const elevacionR = Math.asin(Math.sin(decR) * Math.sin(latR) + Math.cos(decR) * Math.cos(latR) * Math.cos(haR));
+            let cosAz = (Math.sin(decR) - Math.sin(latR) * Math.sin(elevacionR)) / (Math.cos(latR) * Math.cos(elevacionR));
+            cosAz = Math.max(-1, Math.min(1, cosAz)); // recorte por errores de redondeo cerca de ±1
+            let azimut = Math.acos(cosAz) / rad;
+            if (anguloHorario > 0) azimut = 360 - azimut;
+
+            return { elevacion: elevacionR / rad, azimut: azimut };
+        }
+
+        // Datos de EJEMPLO (no son reportes reales) para mostrar cómo va a quedar
+        // este mapa una vez que el servidor pueda guardar y devolver reportes de
+        // cielo de verdad. Cuando esté listo, esto se reemplaza por datos reales,
+        // igual que el resto de los mapas de esta página.
+        const REPORTES_CIELO_EJEMPLO = [
+            { escuela: 'EP N°23 (Magdalena)', fecha: '2026-12-29T09:30:00', nubes: ['cumulus'], octas: 3, sol: 'si' },
+            { escuela: 'EP N°2 (Monte Veloz)', fecha: '2026-12-29T13:00:00', nubes: ['cumulonimbus', 'altocumulus'], octas: 7, sol: 'parcial' },
+            { escuela: 'San Vicente de Paul (La Plata)', fecha: '2026-12-29T20:00:00', nubes: ['stratus'], octas: 8, sol: 'no' },
+            { escuela: 'EP N°27 (Paraje El Destino)', fecha: '2026-12-28T21:30:00', nubes: ['cirrus'], octas: 1, sol: 'si' },
+        ];
+
+        // Dibuja un cielo esquemático en SVG para el popup: color de fondo según
+        // si el sol está sobre el horizonte, el sol ubicado en su altura/azimut
+        // real, y una nube ovalada por cada octavo tapado.
+        function dibujarCieloSVG(reporte, lat, lon) {
+            const fecha = new Date(reporte.fecha);
+            const pos = posicionSolar(lat, lon, fecha);
+            const esDeNoche = pos.elevacion < 0;
+            const colorCielo = esDeNoche ? '#0f172a' : '#7dd3fc';
+
+            let astro;
+            if (esDeNoche) {
+                // De noche no calculamos la posición real de la luna (requiere
+                // otra serie de fórmulas, bastante más largas que las del sol):
+                // solo mostramos que es de noche, con una luna decorativa.
+                astro = '<circle cx="170" cy="20" r="9" fill="#e2e8f0"></circle>' +
+                    '<circle cx="30" cy="15" r="1.5" fill="#fff"></circle>' +
+                    '<circle cx="70" cy="30" r="1.5" fill="#fff"></circle>' +
+                    '<circle cx="110" cy="12" r="1.5" fill="#fff"></circle>';
+            } else {
+                // El azimut (0-360°, desde el norte) se reparte en el ancho del
+                // dibujo -no es una proyección geográfica exacta, es un esquema-,
+                // y la altura sí es la elevación solar real (90° = arriba de
+                // todo, 0° = en el horizonte).
+                const x = (pos.azimut / 360) * 200;
+                const y = 95 - (pos.elevacion / 90) * 85;
+                astro = '<circle cx="' + x + '" cy="' + y + '" r="10" fill="#fbbf24"></circle>';
+            }
+
+            let nubesHtml = '';
+            const colorNube = (NUBES.find(function(n) { return reporte.nubes.indexOf(n.slug) !== -1; }) || {}).color || '#e2e8f0';
+            for (let i = 0; i < reporte.octas; i++) {
+                const cx = 14 + (i % 8) * 24;
+                const cy = 18 + (i % 3) * 11;
+                nubesHtml += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="16" ry="9" fill="' + colorNube + '" opacity="0.9" stroke="#64748b" stroke-width="1"></ellipse>';
+            }
+
+            return '<svg viewBox="0 0 200 100" width="220" height="110" style="border-radius:12px;display:block;margin-bottom:8px;">' +
+                '<rect x="0" y="0" width="200" height="100" fill="' + colorCielo + '"></rect>' +
+                astro + nubesHtml +
+                '<rect x="0" y="95" width="200" height="5" fill="#15803d"></rect>' +
+                '</svg>';
+        }
+
+        function pintarMapaCielo() {
+            const mapa = L.map('mapa-cielo').setView([-35.1, -57.7], 9);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap',
+                maxZoom: 19
+            }).addTo(mapa);
+
+            const iconoCielo = L.divIcon({
+                html: '<div style="background:#ffffff;border:2px solid #4f46e5;border-radius:9999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 4px rgba(0,0,0,0.3);">☁️</div>',
+                className: '',
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+
+            const puntos = [];
+            REPORTES_CIELO_EJEMPLO.forEach(function(r) {
+                const esc = ESCUELAS.find(function(e) { return e.n === r.escuela; });
+                if (!esc) return;
+                const nombresNubes = r.nubes.map(function(slug) {
+                    const n = NUBES.find(function(x) { return x.slug === slug; });
+                    return n ? n.emoji + ' ' + n.facil : slug;
+                }).join(', ');
+                const solTexto = { si: '☀️ Sí se ve el sol', parcial: '⛅ Se ve a medias', no: '🚫 No se ve' }[r.sol] || '';
+                const marcador = L.marker(esc.c, { icon: iconoCielo }).addTo(mapa);
+                marcador.bindPopup(
+                    dibujarCieloSVG(r, esc.c[0], esc.c[1]) +
+                    '<strong>' + esc.n + '</strong><br>' +
+                    nombresNubes + '<br>' +
+                    r.octas + '/8 octavos tapados<br>' +
+                    solTexto + '<br>' +
+                    '<span style="color:#64748b">' + formatearFecha(r.fecha) + '</span>'
+                );
+                puntos.push(esc.c);
+            });
+            if (puntos.length) mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 11 });
+            return mapa;
+        }
+        pintarMapaCielo();
 
         cargarReportes();
     </script>
