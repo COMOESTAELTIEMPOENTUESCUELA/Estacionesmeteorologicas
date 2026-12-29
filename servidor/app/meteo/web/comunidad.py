@@ -398,10 +398,7 @@ def foto_publica(id_: int):
 def puede_escuelas(u):
     """Administra la página de las escuelas: un administrador, o quien tenga
     el permiso «escuelas» (aparte del rol del grupo de pronóstico)."""
-    if u.get("rol") == "admin" or u.get("rol_real") == "admin":
-        return True
-    f = c._leer("SELECT escuelas FROM usuario WHERE id = %s", (u["id"],))
-    return bool(f and f[0].get("escuelas"))
+    return u.get("rol") == "admin" or u.get("rol_real") == "admin" or bool(u.get("escuelas"))
 
 
 def _coordinador(request):

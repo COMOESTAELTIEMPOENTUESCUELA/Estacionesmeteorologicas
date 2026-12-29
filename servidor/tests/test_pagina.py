@@ -39,7 +39,7 @@ def test_permisos_noticias_y_galeria(pagina, cuentas, monkeypatch):  # noqa: F81
     c = pagina
     c.cookies.clear()
     ingresar(c, cuentas, monkeypatch, "beto@gmail.com")
-    assert c.get("/api/yo/escuelas/yo").json() == {"puede": False, "admin": False}
+    assert c.get("/api/yo/escuelas/yo").json()["puede"] is False
     assert c.get("/api/yo/escuelas/noticias").status_code == 403
     assert c.get("/api/yo/escuelas/permisos").status_code == 403           # solo administradores
     with psycopg.connect(DSN) as conn:
@@ -91,7 +91,7 @@ def test_admin_da_permiso_y_descarga_ema(pagina, cuentas, monkeypatch):  # noqa:
     try:
         c.cookies.clear()
         ingresar(c, cuentas, monkeypatch, "coord@gmail.com")
-        assert c.get("/api/yo/escuelas/yo").json() == {"puede": True, "admin": True}
+        assert c.get("/api/yo/escuelas/yo").json()["admin"] is True
         beto = next(u for u in c.get("/api/yo/escuelas/permisos").json() if u["email"] == "beto@gmail.com")
         assert c.post(f"/api/yo/escuelas/permisos/{beto['id']}", json={"escuelas": True}, headers=X).json()["escuelas"] is True
         assert any(e["id"] == "ema_prueba_pag" for e in c.get("/api/yo/escuelas/emas").json())
@@ -106,4 +106,44 @@ def test_admin_da_permiso_y_descarga_ema(pagina, cuentas, monkeypatch):  # noqa:
             conn.execute("UPDATE usuario SET rol = 'coordinador' WHERE email = 'coord@gmail.com'")
             conn.execute("DELETE FROM observacion WHERE estacion_id = 'ema_prueba_pag'")
             conn.execute("DELETE FROM estacion WHERE id = 'ema_prueba_pag'")
+            conn.commit()
+
+
+def test_cuenta_solo_de_las_escuelas(pagina, cuentas, monkeypatch):  # noqa: F811
+    """Dos proyectos, una lista de cuentas: quien es solo de las escuelas usa
+    /escuelas y el servidor le niega todo lo del grupo de pronóstico."""
+    c = pagina
+    with psycopg.connect(DSN) as conn:
+        conn.execute("UPDATE usuario SET rol = 'admin' WHERE email = 'coord@gmail.com'")
+        conn.execute("DELETE FROM usuario WHERE email = 'docente@escuela.edu.ar'")
+        conn.commit()
+    try:
+        c.cookies.clear()
+        ingresar(c, cuentas, monkeypatch, "beto@gmail.com")
+        assert c.post("/api/yo/escuelas/cuentas", json={"nombre": "Ana", "email": "docente@escuela.edu.ar"},
+                      headers=X).status_code == 403                       # solo administradores
+        c.cookies.clear()
+        ingresar(c, cuentas, monkeypatch, "coord@gmail.com")
+        assert c.post("/api/yo/escuelas/cuentas", json={"nombre": "Ana", "email": "no-es-mail"}, headers=X).status_code == 400
+        n = c.post("/api/yo/escuelas/cuentas", json={"nombre": "Ana", "email": "Docente@Escuela.edu.ar"}, headers=X).json()
+        assert n["grupo"] is False and n["escuelas"] is True and n["email"] == "docente@escuela.edu.ar"
+        # Sumar a alguien que ya está en el grupo: le da el permiso, sigue en el grupo.
+        b = c.post("/api/yo/escuelas/cuentas", json={"nombre": "Beto", "email": "beto@gmail.com"}, headers=X).json()
+        assert b["grupo"] is True and b["escuelas"] is True
+        assert all(p["id"] != n["id"] for p in c.get("/api/yo/usuarios").json())   # no aparece en el grupo
+        c.cookies.clear()
+        ingresar(c, cuentas, monkeypatch, "docente@escuela.edu.ar")
+        assert c.get("/api/yo").json()["usuario"]["nombre"] == "Ana"
+        assert c.get("/api/yo/escuelas/yo").json() == {"puede": True, "admin": False, "grupo": False, "nombre": "Ana"}
+        assert c.get("/api/yo/escuelas/noticias").status_code == 200
+        assert c.get("/api/yo/comunidad/reportes").status_code == 200
+        for ruta in ("/api/yo/personas", "/api/yo/usuarios", "/api/yo/avisos"):
+            assert c.get(ruta).status_code == 403, ruta                    # nada del grupo
+        r = c.get("/", follow_redirects=False)
+        assert r.status_code == 302 and r.headers["location"] == "/escuelas"
+        assert "Panel" in c.get("/escuelas").text
+    finally:
+        with psycopg.connect(DSN) as conn:
+            conn.execute("UPDATE usuario SET rol = 'coordinador' WHERE email = 'coord@gmail.com'")
+            conn.execute("DELETE FROM usuario WHERE email = 'docente@escuela.edu.ar'")
             conn.commit()

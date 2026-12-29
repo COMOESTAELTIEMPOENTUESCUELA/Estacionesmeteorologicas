@@ -128,7 +128,7 @@ def usuario_actual(request: Request):
     token = request.cookies.get(COOKIE)
     if token and _pools:
         filas = _leer("""
-            SELECT u.id, u.email, u.nombre, u.rol, u.firmas, u.bio, u.metricas_publicas,
+            SELECT u.id, u.email, u.nombre, u.rol, u.firmas, u.bio, u.metricas_publicas, u.grupo, u.escuelas,
                    s.ultimo_uso IS NULL OR s.ultimo_uso < now() - interval '10 minutes' AS anotar_uso
             FROM sesion s JOIN usuario u ON u.id = s.usuario_id
             WHERE s.huella = %s AND s.expira > now() AND u.activo""", (_huella(token),))
@@ -174,7 +174,7 @@ def _pagina(titulo, texto, codigo=200):
 
 
 @router.get("/auth/google")
-def ingresar():
+def ingresar(a: str = ""):
     if not login_disponible():
         return _pagina("Ingreso no configurado", "Falta configurar el ingreso con Google en el servidor.", 503)
     state = secrets.token_urlsafe(24)
@@ -186,7 +186,8 @@ def ingresar():
         "code_challenge": desafio, "code_challenge_method": "S256", "prompt": "select_account"})
     r = RedirectResponse(url, status_code=302)
     # state y verificador quedan en una cookie corta, solo para /auth.
-    r.set_cookie(COOKIE_OAUTH, f"{state}.{verificador}", max_age=600, httponly=True, secure=_seguro(),
+    destino = "escuelas" if a == "escuelas" else ""          # de dónde vino: /escuelas o la plataforma
+    r.set_cookie(COOKIE_OAUTH, f"{state}.{verificador}.{destino}", max_age=600, httponly=True, secure=_seguro(),
                  samesite="lax", path="/auth")
     return r
 
@@ -194,7 +195,8 @@ def ingresar():
 @router.get("/auth/google/volver")
 def volver(request: Request, code: str = "", state: str = "", error: str = ""):
     guardado = request.cookies.get(COOKIE_OAUTH, "")
-    st, _, verificador = guardado.partition(".")
+    st, _, resto = guardado.partition(".")
+    verificador, _, destino = resto.partition(".")
     if error or not code or not st or not secrets.compare_digest(st, state):
         return _pagina("No se pudo ingresar", "El ingreso se canceló o venció. Probá de nuevo.", 400)
     try:
@@ -212,14 +214,15 @@ def volver(request: Request, code: str = "", state: str = "", error: str = ""):
     email = (info.get("email") or "").lower()
     if not email or not info.get("email_verified"):
         return _pagina("No se pudo ingresar", "Google no confirmó el mail de esa cuenta.", 403)
-    filas = _leer("SELECT id FROM usuario WHERE email = %s AND activo", (email,))
+    filas = _leer("SELECT id, grupo FROM usuario WHERE email = %s AND activo", (email,))
     if not filas:
         log.info("ingreso rechazado: %s", email)
         return _pagina("Cuenta no habilitada",
                        f"La cuenta <b>{email}</b> no está en la lista del grupo. Pedile a un coordinador que la agregue.", 403)
     token = _abrir_sesion(request, filas[0]["id"])
     log.info("ingresó %s", email)
-    r = RedirectResponse("/#perfil", status_code=302)
+    # Quien es solo del proyecto de las escuelas, o vino de /escuelas, vuelve ahí.
+    r = RedirectResponse("/escuelas" if destino == "escuelas" or not filas[0]["grupo"] else "/#perfil", status_code=302)
     r.set_cookie(COOKIE, token, max_age=int(DURACION.total_seconds()), httponly=True, secure=_seguro(), samesite="lax")
     r.delete_cookie(COOKIE_OAUTH, path="/auth")
     return r
@@ -604,7 +607,7 @@ def usuarios(request: Request):
     u = requiere_usuario(request)
     if not es_coordinador(u):
         raise HTTPException(403, "Solo coordinadores")
-    return _leer("SELECT id, nombre, rol, firmas, ultimo_ingreso FROM usuario WHERE activo ORDER BY nombre")
+    return _leer("SELECT id, nombre, rol, firmas, ultimo_ingreso FROM usuario WHERE activo AND grupo ORDER BY nombre")
 
 
 # ---------------------------------------------------------------------------
@@ -987,7 +990,7 @@ def personas(request: Request):
     notas_n = {r["usuario_id"]: r["n"] for r in _leer(
         "SELECT usuario_id, count(*) AS n FROM nota WHERE compartida OR usuario_id = %s GROUP BY usuario_id", (u["id"],))}
     salida, con_usuario = [], set()
-    for p in _leer("SELECT id, nombre, rol, firmas, bio, metricas_publicas, ultimo_ingreso FROM usuario WHERE activo AND email NOT LIKE '%%@local' ORDER BY nombre"):
+    for p in _leer("SELECT id, nombre, rol, firmas, bio, metricas_publicas, ultimo_ingreso FROM usuario WHERE activo AND grupo AND email NOT LIKE '%%@local' ORDER BY nombre"):
         mias = [f for f in pares if f["pronosticador"] in p["firmas"]]
         con_usuario.update(p["firmas"])
         ver = puede_ver_metricas(u, p)

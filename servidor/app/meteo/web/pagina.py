@@ -1,13 +1,15 @@
 """
 🏫 Administración de la página de las escuelas («¿Cómo está el tiempo en tu
-escuela?»), para los coordinadores de ese proyecto. La pantalla está en la
-plataforma (pestaña Escuelas del perfil); la página pública lee lo publicado.
+escuela?»), para el proyecto de extensión. La pantalla es /escuelas
+(static/escuelas.html), aparte de la plataforma del grupo de pronóstico; la
+página pública lee lo publicado.
 
-Quién puede: los administradores, y quien tenga el permiso «escuelas» (lo da
-un administrador desde la misma pantalla). Es aparte del rol del grupo de
-pronóstico: alguien puede editar la página sin pronosticar, y al revés.
+Son dos proyectos con una sola lista de cuentas (ver pagina.sql): quien tiene
+el permiso «escuelas» usa /escuelas; quien además está en el grupo usa también
+la plataforma. Una cuenta solo de las escuelas no ve nada del grupo.
 
-  Permisos (admin)   GET  /api/yo/escuelas/permisos   POST /api/yo/escuelas/permisos/{id}
+  Cuentas (admin)    GET  /api/yo/escuelas/permisos   POST /api/yo/escuelas/permisos/{id}
+                     POST /api/yo/escuelas/cuentas  (una cuenta nueva, solo de las escuelas)
   Noticias           GET/POST /api/yo/escuelas/noticias   PUT/DELETE /api/yo/escuelas/noticias/{id}
   Galería            GET/POST /api/yo/escuelas/galeria    PUT/DELETE /api/yo/escuelas/galeria/{id}
   Datos de las EMAs  GET  /api/yo/escuelas/emas         GET /api/yo/escuelas/emas/{id}.csv?desde&hasta
@@ -52,7 +54,8 @@ def editor(request, cambia=False):
 @router.get("/api/yo/escuelas/yo")
 def mi_permiso(request: Request):
     u = c.usuario_actual(request)
-    return {"puede": bool(u) and com.puede_escuelas(u), "admin": bool(u) and u["rol"] == "admin"}
+    return {"puede": bool(u) and com.puede_escuelas(u), "admin": bool(u) and u["rol"] == "admin",
+            "grupo": bool(u) and u.get("grupo", True), "nombre": u["nombre"] if u else None}
 
 
 @router.get("/api/yo/escuelas/permisos")
@@ -60,7 +63,28 @@ def listar_permisos(request: Request):
     u = c.requiere_usuario(request)
     if u["rol"] != "admin":
         raise HTTPException(403, "Solo administradores")
-    return c._leer("SELECT id, nombre, email, rol, escuelas FROM usuario WHERE activo ORDER BY nombre")
+    return c._leer("SELECT id, nombre, email, rol, grupo, escuelas FROM usuario WHERE activo AND email NOT LIKE '%%@local' "
+                   "ORDER BY escuelas DESC, nombre")
+
+
+@router.post("/api/yo/escuelas/cuentas")
+def crear_cuenta(request: Request, cuerpo: dict):
+    """Una cuenta para alguien del proyecto de las escuelas que no está en el
+    grupo: entra con Google (ese mail) y solo puede usar /escuelas. Si el mail
+    ya tiene cuenta, se le da el permiso y no se toca lo demás."""
+    u = c.requiere_usuario(request)
+    if u["rol"] != "admin":
+        raise HTTPException(403, "Solo administradores")
+    email = str(cuerpo.get("email") or "").strip().lower()
+    nombre = com._texto(cuerpo.get("nombre"), 80)
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 200:
+        raise HTTPException(400, "El mail no parece válido")
+    if not nombre:
+        raise HTTPException(400, "Falta el nombre")
+    f = c._escribir("""INSERT INTO usuario (email, nombre, grupo, escuelas) VALUES (%s, %s, false, true)
+                       ON CONFLICT (email) DO UPDATE SET escuelas = true, activo = true
+                       RETURNING id, nombre, email, rol, grupo, escuelas""", (email, nombre))
+    return f[0]
 
 
 @router.post("/api/yo/escuelas/permisos/{id_}")

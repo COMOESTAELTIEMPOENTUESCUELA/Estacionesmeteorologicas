@@ -182,7 +182,7 @@ SOLO_COORDINADORES_EN_CARTAS = ("/api/verificacion",)
 def permitido(ruta):
     if WEB_MODO != "cartas":
         return True
-    return ruta in ("/", "/index.html", "/placa.html") or ruta.startswith(PERMITIDO_EN_CARTAS + CUENTAS)
+    return ruta in ("/", "/index.html", "/placa.html", "/escuelas") or ruta.startswith(PERMITIDO_EN_CARTAS + CUENTAS)
 
 
 @app.middleware("http")
@@ -215,6 +215,35 @@ async def solo_lo_permitido(request, siguiente):
             and not (request.method == "POST" and ruta in BUZONES)):
         return Response("La copia pública es solo para mirar.", status_code=405)
     return await siguiente(request)
+
+
+# Lo que puede usar una cuenta que es solo del proyecto de las escuelas (grupo = false):
+# su panel, la moderación de reportes, quién es, y cambiar su contraseña o su foto.
+# Todo lo demás de /api/yo/ es del grupo de pronóstico (notas, chat, pronósticos...).
+SOLO_ESCUELAS = ("/api/yo/escuelas/", "/api/yo/comunidad/", "/api/yo/clave", "/api/yo/foto")
+
+
+@app.middleware("http")
+async def solo_su_proyecto(request, siguiente):
+    ruta = request.url.path
+    es_del_grupo = (ruta.startswith("/api/yo/") and not ruta.startswith(SOLO_ESCUELAS)) or ruta in ("/", "/index.html")
+    if es_del_grupo and request.cookies.get(cuentas.COOKIE):
+        try:
+            u = cuentas.usuario_actual(request)
+        except Exception:
+            u = None
+        if u and not u.get("grupo", True):
+            if ruta in ("/", "/index.html"):
+                return RedirectResponse("/escuelas", status_code=302)
+            return JSONResponse({"detail": "Esta cuenta es del proyecto de las escuelas, no del grupo de pronóstico"},
+                                status_code=403)
+    return await siguiente(request)
+
+
+@app.get("/escuelas", include_in_schema=False)
+def pagina_escuelas():
+    """El panel de la página de las escuelas (aparte de la plataforma del grupo)."""
+    return FileResponse(Path(ESTATICOS) / "escuelas.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.middleware("http")

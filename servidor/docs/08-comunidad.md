@@ -85,22 +85,42 @@ La carpeta se crea a mano para que quede a nombre de tu usuario (uid 1000, el
 mismo del contenedor). Si la crea Docker, queda a nombre de root y la web no
 puede guardar las fotos.
 
-## Panel para administrar la página (pestaña 🏫 Escuelas)
+## Panel para administrar la página: `/escuelas`
 
-En la plataforma, en el perfil, aparece **🏫 Escuelas** para quien tiene permiso.
-Tiene cinco partes:
+Es una página **aparte de la plataforma del grupo de pronóstico**, porque son
+dos proyectos distintos (el grupo y el proyecto de extensión) con gente en
+común y gente que está en uno solo. Dirección:
+`https://meteo-fcag.tail6408fd.ts.net/escuelas`.
 
 | Parte | Qué hace |
 |---|---|
 | 📨 Reportes | Aprobar, marcar dudoso o rechazar los reportes (con la foto y quién lo mandó) |
 | 📰 Noticias | Escribir, editar, publicar o borrar noticias, con una imagen opcional |
-| 🖼️ Galería | Imágenes (se suben) y videos (enlace de YouTube, pueden ser «no listados") con descripción y escuela |
+| 🖼️ Galería | Imágenes (se suben) y videos (enlace de YouTube, pueden ser «no listados») con descripción y escuela |
 | ⬇️ Datos de las EMAs | Descargar un CSV de una EMA (hasta un año). **Los datos se venden: no se comparten fuera** |
-| 👥 Quién puede | Solo administradores: dar o quitar el permiso |
+| 👥 Cuentas | Solo administradores: sumar gente del proyecto y dar o quitar el permiso |
 
-**El permiso es aparte del rol del grupo de pronóstico** (columna `usuario.escuelas`):
-alguien puede administrar la página sin pronosticar. Los administradores siempre pueden.
-Para sumar a un docente sin cuenta: crearle la cuenta (docs/07-cuentas.md) y tildarlo en «Quién puede».
+### Una lista de cuentas, dos proyectos
+
+Cada cuenta tiene dos marcas (tabla `usuario`):
+
+- `grupo`: está en el grupo de pronóstico. Todas las cuentas de antes, sí.
+- `escuelas`: puede usar el panel de las escuelas. Los administradores, siempre.
+
+| Persona | grupo | escuelas | Qué ve |
+|---|---|---|---|
+| Solo del grupo de pronóstico | sí | no | la plataforma |
+| De los dos proyectos | sí | sí | la plataforma y `/escuelas` (botón 🏫 Escuelas en el perfil) |
+| Solo del proyecto de las escuelas | no | sí | **solo `/escuelas`** |
+
+A alguien solo de las escuelas **el servidor** le niega todo lo del grupo
+(notas, chat, pronósticos, personas…): no alcanza con esconder botones, porque
+cualquiera puede pedir una dirección a mano (`app.py`, `solo_su_proyecto`).
+Tampoco aparece en las listas del grupo. Si entra a la plataforma, lo manda a `/escuelas`.
+
+Para sumar a un docente: en **👥 Cuentas**, nombre y su mail de Google. Entra con
+«Ingresar con Google» en `/escuelas`. Si el mail ya tenía cuenta del grupo, solo
+se le suma el permiso.
 
 Las imágenes se achican en el navegador, el servidor las vuelve a achicar y les borra
 los datos EXIF (como las fotos de los reportes), y se guardan en
