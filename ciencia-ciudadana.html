@@ -386,6 +386,14 @@
                     <input type="hidden" name="Latitud" id="input-latitud">
                     <input type="hidden" name="Longitud" id="input-longitud">
 
+                    <!-- Campo trampa para bots: una persona no lo ve ni lo completa (fuera
+                         de la pantalla, no display:none, para que un bot que SÍ mire eso
+                         igual caiga). El servidor descarta en silencio cualquier envío que
+                         lo traiga lleno. -->
+                    <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+                        <label>No completar <input type="text" name="sitio_web" tabindex="-1" autocomplete="off"></label>
+                    </div>
+
                     <!-- DÓNDE Y QUIÉN -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
@@ -596,17 +604,15 @@
             <div id="mapa-reportes-fenomenos" class="w-full h-[420px] rounded-[2rem] border-4 border-slate-300 shadow-xl overflow-hidden bg-slate-100"></div>
         </div>
 
-        <!-- MAPA DE CIELO: con DATOS DE EJEMPLO mientras el servidor no esté listo
-             (ver REPORTES_CIELO_EJEMPLO más abajo). Cuando el servidor pueda
-             devolver reportes de cielo reales, esto se reemplaza por una carga
-             real, igual que el resto de los mapas de esta página. -->
+        <!-- MAPA DE CIELO: reportes reales de tipo "cielo" del servidor (últimos
+             30 días), ver cargarReportes() y pintarMapaCielo() más abajo. -->
         <div id="mapa-cielo-seccion" class="mt-8 mb-20 scroll-mt-28">
             <div class="text-center mb-6 relative">
                 <div class="inline-flex items-center gap-2 bg-indigo-100 text-indigo-800 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-4 shadow-sm border-2 border-indigo-200 -rotate-2">
-                    <i data-lucide="cloud-sun" class="w-4 h-4"></i> Ejemplo (datos de prueba)
+                    <i data-lucide="cloud-sun" class="w-4 h-4"></i> Mapa en vivo
                 </div>
                 <h2 class="text-3xl md:text-5xl font-black mb-4 text-slate-800 tracking-tight">¿Cómo está el cielo?</h2>
-                <p class="text-lg text-slate-600 font-bold max-w-2xl mx-auto mb-6">Tocá el ícono de una escuela para ver las nubes que reportaron y dónde estaba el sol en ese momento. <span class="font-black text-indigo-600">(Datos de ejemplo — todavía no son reportes reales.)</span></p>
+                <p class="text-lg text-slate-600 font-bold max-w-2xl mx-auto mb-6">Tocá el ícono de una escuela para ver las nubes que reportaron y dónde estaba el sol en ese momento.</p>
             </div>
             <div id="mapa-cielo" class="w-full h-[420px] rounded-[2rem] border-4 border-indigo-200 shadow-xl overflow-hidden bg-slate-100"></div>
         </div>
@@ -893,7 +899,22 @@
 
         // URL del Google Apps Script (Web App) que recibe el formulario y arma la fila "Pendiente" en la Sheet.
         // Se completa cuando el coordinador despliega el script (ver scripts/apps-script-reportes.gs).
-        const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbydBaVNzAOtAvGkQbCZB7SpLFCKnPr8o-62lKbsTeGZcShuUs4ceNtnPycH0uwK7JmFwQ/exec';
+        // El servidor de la plataforma (ver servidor/docs/08-comunidad.md para el
+        // "acuerdo entre la página y el servidor"). Reemplaza al Google Apps
+        // Script: ahora el servidor es la fuente de verdad de los reportes.
+        const SERVIDOR_URL = 'https://meteo-fcag.tail6408fd.ts.net';
+
+        // El <select> de "¿De dónde sos?" sigue teniendo los mismos valores de
+        // siempre (ej. "EP 23 Bavio"); el servidor espera un id de escuela, así
+        // que armamos el mapa valor-del-select -> id a partir de GET /escuelas
+        // ("planilla" es justo ese valor, para no tener que tocar el <select>).
+        let planillaAId = {};
+        fetch(SERVIDOR_URL + '/api/comunidad/escuelas')
+            .then(function(r) { return r.json(); })
+            .then(function(lista) {
+                lista.forEach(function(e) { if (e.planilla) planillaAId[e.planilla] = e.id; });
+            })
+            .catch(function(e) { console.error('No se pudo cargar la lista de escuelas del servidor', e); });
 
         // Pequeño script para que cuando el vecino toque "subir foto", se muestre un cartel avisándole que la foto se cargó bien.
         const fileInput = document.getElementById('foto-input');
@@ -1050,23 +1071,50 @@
             });
         });
 
-        function fileToBase64(file) {
+        // Achica la foto en el navegador (lado mayor 1600px, igual que el
+        // servidor) antes de mandarla en base64: así las fotos de celular (que
+        // suelen pesar varios MB) no tardan tanto en subir ni arriesgan pasarse
+        // del tamaño máximo del pedido. El servidor la vuelve a procesar igual
+        // (y le borra el EXIF), esto es solo para que el envío sea liviano.
+        const FOTO_LADO_MAX = 1600;
+        function redimensionarFoto(file) {
             return new Promise(function(resolve, reject) {
-                const reader = new FileReader();
-                reader.onload = function() { resolve(reader.result); };
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
+                const img = new Image();
+                img.onload = function() {
+                    let w = img.width, h = img.height;
+                    if (w > FOTO_LADO_MAX || h > FOTO_LADO_MAX) {
+                        if (w >= h) { h = Math.round(h * FOTO_LADO_MAX / w); w = FOTO_LADO_MAX; }
+                        else { w = Math.round(w * FOTO_LADO_MAX / h); h = FOTO_LADO_MAX; }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.85));
+                    URL.revokeObjectURL(img.src);
+                };
+                img.onerror = reject;
+                img.src = URL.createObjectURL(file);
             });
+        }
+
+        // Arma el objeto "extras" del reporte de cielo a partir de los 4 casilleros.
+        function extrasElegidos() {
+            const mapa = { 'extra-lluvia': 'lluvia', 'extra-truenos': 'truenos', 'extra-niebla': 'niebla', 'extra-viento': 'viento' };
+            return Object.keys(mapa).filter(function(id) { return document.getElementById(id).checked; }).map(function(id) { return mapa[id]; });
         }
 
         document.getElementById('reporteForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             const status = document.getElementById('envio-status');
             const boton = document.getElementById('btn-enviar-reporte');
+            const form = e.target;
 
-            if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.indexOf('PEGAR_ACA') !== -1) {
+            const valorEscuela = form.Escuela_Zona.value;
+            const idEscuela = valorEscuela === 'Otro Lugar' ? 'otro' : planillaAId[valorEscuela];
+            if (!idEscuela) {
                 status.className = 'text-sm font-bold mt-3 text-red-500';
-                status.textContent = 'El formulario todavía no está conectado. Avisale al coordinador.';
+                status.textContent = 'No se pudo identificar la escuela (recargá la página e intentá de nuevo).';
                 status.classList.remove('hidden');
                 return;
             }
@@ -1076,45 +1124,46 @@
             status.textContent = 'Enviando tu reporte...';
             status.classList.remove('hidden');
 
-            const form = e.target;
             const payload = {
-                reporter: form.Nombre_Apellido.value,
-                school: form.Escuela_Zona.value,
-                type: form.Tipo_Reporte.value,
-                rain_mm: form.Lluvia_mm.value,
-                instrument: form.Instrumento.value,
-                period: form.Periodo.value,
-                summary: form.Notas_Adicionales.value,
-                lat: form.Latitud.value,
-                lon: form.Longitud.value,
+                tipo: form.Tipo_Reporte.value,
+                escuela: idEscuela,
+                reportero: form.Nombre_Apellido.value || undefined,
+                resumen: form.Notas_Adicionales.value || undefined,
+                sitio_web: form.sitio_web.value, // campo trampa: tiene que llegar vacío
             };
-
-            // Campos del reporte de cielo (vacíos/sin efecto si eligieron otro tipo).
-            if (form.Tipo_Reporte.value === 'cielo') {
-                payload.clouds = form.Nubes_Elegidas.value;
-                payload.octas = form.Octas.value;
-                payload.sun_visible = form.Sol_Visible.value;
-                payload.extra_rain = document.getElementById('extra-lluvia').checked;
-                payload.extra_thunder = document.getElementById('extra-truenos').checked;
-                payload.extra_fog = document.getElementById('extra-niebla').checked;
-                payload.extra_wind = document.getElementById('extra-viento').checked;
+            if (idEscuela === 'otro') {
+                payload.lat = form.Latitud.value;
+                payload.lon = form.Longitud.value;
+            }
+            if (payload.tipo === 'lluvia') {
+                payload.lluvia_mm = form.Lluvia_mm.value;
+                payload.instrumento = form.Instrumento.value;
+                payload.periodo = form.Periodo.value;
+            }
+            if (payload.tipo === 'cielo') {
+                payload.cielo = {
+                    nubes: Array.from(nubesSeleccionadas),
+                    octas: octasActual,
+                    sol: form.Sol_Visible.value || null,
+                    extras: extrasElegidos(),
+                };
             }
 
             const fotoInputEl = document.getElementById('foto-input');
             if (fotoInputEl.files[0]) {
-                payload.imageBase64 = await fileToBase64(fotoInputEl.files[0]);
-                payload.imageName = fotoInputEl.files[0].name;
+                payload.foto = await redimensionarFoto(fotoInputEl.files[0]);
             }
 
             try {
-                // mode: 'no-cors' porque Apps Script no siempre responde con headers CORS legibles;
-                // no podemos leer la respuesta, pero el envío llega igual y el doPost se ejecuta.
-                await fetch(APPS_SCRIPT_URL, {
+                const res = await fetch(SERVIDOR_URL + '/api/comunidad/reporte', {
                     method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    mode: 'cors',
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload),
                 });
+                const data = await res.json().catch(function() { return {}; });
+                if (!res.ok) throw new Error(data.detail || 'No se pudo enviar el reporte.');
+
                 status.className = 'text-sm font-bold mt-3 text-emerald-600';
                 status.textContent = '¡Gracias! Tu reporte quedó pendiente de confirmación. 🌦️';
                 form.reset();
@@ -1133,7 +1182,7 @@
                 labelFoto.textContent = '📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)';
             } catch (err) {
                 status.className = 'text-sm font-bold mt-3 text-red-500';
-                status.textContent = 'No se pudo enviar. Probá de nuevo en un rato.';
+                status.textContent = err.message || 'No se pudo enviar. Probá de nuevo en un rato.';
             } finally {
                 boton.disabled = false;
             }
@@ -1217,6 +1266,15 @@
                 f.getDate() === hoy.getDate();
         }
 
+        // Campos del reporte tal como los devuelve el servidor (ver
+        // servidor/docs/08-comunidad.md): id, ts, tipo, escuela, escuela_nombre,
+        // lat, lon, cielo, lluvia_mm, instrumento, periodo, resumen, foto_url.
+        // A propósito NO viene ningún nombre de persona: la página pública solo
+        // muestra la escuela, nunca quién mandó el reporte.
+        function urlFoto(r) {
+            return r.foto_url ? SERVIDOR_URL + r.foto_url : '';
+        }
+
         function pintarMuro(reportes, contenedorId, mensajeVacio) {
             const contenedor = document.getElementById(contenedorId || 'muro-reportes');
             if (!reportes.length) {
@@ -1225,16 +1283,13 @@
                 return;
             }
             contenedor.innerHTML = reportes.map(function(r) {
-                const tipo = TIPO_INFO[r.type] || TIPO_INFO.otro;
-                const foto = r.image
-                    ? '<div class="w-full h-48 bg-slate-100 rounded-2xl overflow-hidden mb-4 border-2 border-slate-200"><img src="' + r.image + '" alt="' + (r.title || '') + '" draggable="false" class="reporte-foto w-full h-full object-cover cursor-zoom-in"></div>'
+                const tipo = TIPO_INFO[r.tipo] || TIPO_INFO.otro;
+                const foto = r.foto_url
+                    ? '<div class="w-full h-48 bg-slate-100 rounded-2xl overflow-hidden mb-4 border-2 border-slate-200"><img src="' + urlFoto(r) + '" alt="" draggable="false" class="reporte-foto w-full h-full object-cover cursor-zoom-in"></div>'
                     : '';
                 const datos = [];
-                if (r.rain_mm !== undefined && r.rain_mm !== null && r.rain_mm !== '') {
-                    datos.push('<span class="font-black text-slate-800">🌧️ Lluvia:</span> ' + r.rain_mm + ' mm');
-                }
-                if (r.road_status) {
-                    datos.push('<span class="font-black text-slate-800">🚜 Camino:</span> ' + r.road_status);
+                if (r.lluvia_mm !== undefined && r.lluvia_mm !== null) {
+                    datos.push('<span class="font-black text-slate-800">🌧️ Lluvia:</span> ' + r.lluvia_mm + ' mm');
                 }
                 const bloqueDatos = datos.length
                     ? '<div class="bg-slate-50 p-4 rounded-2xl border-2 border-slate-100 mb-2">' + datos.map(function(d) { return '<p class="text-sm font-semibold text-slate-600 mb-2">' + d + '</p>'; }).join('') + '</div>'
@@ -1247,14 +1302,14 @@
                                 '<i data-lucide="' + tipo.icon + '" class="w-6 h-6"></i>' +
                             '</div>' +
                             '<div>' +
-                                '<h4 class="font-black text-slate-800 leading-tight">' + (r.reporter || r.title || 'Reporte') + '</h4>' +
-                                '<span class="text-xs font-bold text-slate-500 uppercase tracking-wider">' + (r.school || tipo.label) + '</span>' +
+                                '<h4 class="font-black text-slate-800 leading-tight">' + (r.escuela_nombre || tipo.label) + '</h4>' +
+                                '<span class="text-xs font-bold text-slate-500 uppercase tracking-wider">' + tipo.label + '</span>' +
                             '</div>' +
                         '</div>' +
                         foto +
                         bloqueDatos +
-                        '<p class="text-sm font-semibold text-slate-600 flex-grow">' + (r.summary || '') + '</p>' +
-                        '<p class="text-[10px] text-right font-bold text-slate-400 mt-2">Recibido: ' + formatearFecha(r.date) + '</p>' +
+                        '<p class="text-sm font-semibold text-slate-600 flex-grow">' + (r.resumen || '') + '</p>' +
+                        '<p class="text-[10px] text-right font-bold text-slate-400 mt-2">Recibido: ' + formatearFecha(r.ts) + '</p>' +
                     '</div>';
             }).join('');
             lucide.createIcons();
@@ -1272,15 +1327,10 @@
 
             const puntos = ESCUELAS.map(function(esc) { return esc.c; });
             reportes.forEach(function(r) {
-                if (!r.location) return;
-                let geo;
-                try { geo = JSON.parse(r.location); } catch (e) { return; }
-                if (!geo || !geo.coordinates) return;
-                const lon = geo.coordinates[0];
-                const lat = geo.coordinates[1];
-                const tipo = TIPO_INFO[r.type] || TIPO_INFO.otro;
-                const hayLluvia = r.rain_mm !== undefined && r.rain_mm !== null && r.rain_mm !== '';
-                const marcador = L.circleMarker([lat, lon], {
+                if (r.lat == null || r.lon == null) return;
+                const tipo = TIPO_INFO[r.tipo] || TIPO_INFO.otro;
+                const hayLluvia = r.lluvia_mm !== undefined && r.lluvia_mm !== null;
+                const marcador = L.circleMarker([r.lat, r.lon], {
                     radius: 10,
                     color: '#fff',
                     weight: 2,
@@ -1290,7 +1340,7 @@
 
                 // Globito con el valor de lluvia siempre visible al lado del punto
                 if (mostrarValorLluvia && hayLluvia) {
-                    marcador.bindTooltip(r.rain_mm + ' mm', {
+                    marcador.bindTooltip(r.lluvia_mm + ' mm', {
                         permanent: true,
                         direction: 'top',
                         offset: [0, -8],
@@ -1298,18 +1348,17 @@
                     });
                 }
 
-                const fotoPopup = r.image
-                    ? '<img src="' + r.image + '" alt="" draggable="false" class="reporte-foto" style="width:160px;height:110px;object-fit:cover;border-radius:10px;margin-bottom:6px;display:block;cursor:zoom-in;">'
+                const fotoPopup = r.foto_url
+                    ? '<img src="' + urlFoto(r) + '" alt="" draggable="false" class="reporte-foto" style="width:160px;height:110px;object-fit:cover;border-radius:10px;margin-bottom:6px;display:block;cursor:zoom-in;">'
                     : '';
                 marcador.bindPopup(
                     fotoPopup +
-                    '<strong>' + (r.title || tipo.label) + '</strong><br>' +
-                    (r.school ? r.school + '<br>' : '') +
+                    '<strong>' + (r.escuela_nombre || tipo.label) + '</strong><br>' +
                     tipo.label + '<br>' +
-                    (hayLluvia ? '🌧️ ' + r.rain_mm + ' mm<br>' : '') +
-                    '<span style="color:#64748b">' + formatearFecha(r.date) + '</span>'
+                    (hayLluvia ? '🌧️ ' + r.lluvia_mm + ' mm<br>' : '') +
+                    '<span style="color:#64748b">' + formatearFecha(r.ts) + '</span>'
                 );
-                puntos.push([lat, lon]);
+                puntos.push([r.lat, r.lon]);
             });
 
             if (puntos.length) {
@@ -1319,87 +1368,21 @@
             return mapa;
         }
 
-        // ID de la Google Sheet donde los coordinadores cargan los reportes.
-        // La hoja debe estar compartida como "Cualquiera con el enlace puede ver".
-        const SHEET_ID = '1Zn_qMX4EIwkQ2qw33OYJfG4zOiPYOE6aqNErOG0-ERo';
-        const SHEET_GID = '0';
-
-        // Convierte un link de Google Drive ("...file/d/ID/view...") en un link directo de imagen.
-        function normalizarImagenDrive(url) {
-            if (!url) return '';
-            const m = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-            if (m) return 'https://lh3.googleusercontent.com/d/' + m[1];
-            return url;
-        }
-
-        // Las celdas de fecha de Google Sheets vienen como "Date(2026,5,18)" (mes 0-indexado) o como texto simple.
-        function parsearFechaCelda(v) {
-            if (!v) return new Date().toISOString();
-            const m = String(v).match(/^Date\((\d+),(\d+),(\d+)/);
-            if (m) return new Date(Number(m[1]), Number(m[2]), Number(m[3])).toISOString();
-            const partes = String(v).split('/');
-            if (partes.length === 3) {
-                const d = new Date(Number(partes[2]), Number(partes[1]) - 1, Number(partes[0]));
-                if (!isNaN(d)) return d.toISOString();
-            }
-            const d2 = new Date(v);
-            return isNaN(d2) ? new Date().toISOString() : d2.toISOString();
-        }
-
-        function celda(fila, i) {
-            return fila.c[i] && fila.c[i].v !== null && fila.c[i].v !== undefined ? fila.c[i].v : '';
-        }
-
-        function filasATabla(tabla) {
-            // Columnas esperadas (en orden): Fecha, Tipo, Escuela, Reportero, Lluvia_mm, Estado_Camino, Resumen, Imagen_URL, Lat, Lon
-            // (después pueden venir Instrumento y Periodo: este listado no los usa, los lee el servidor).
-            return tabla.rows.map(function(fila) {
-                const fecha = celda(fila, 0);
-                const tipo = celda(fila, 1) || 'otro';
-                const school = celda(fila, 2);
-                const reporter = celda(fila, 3);
-                const rainMm = celda(fila, 4);
-                const roadStatus = celda(fila, 5);
-                const summary = celda(fila, 6);
-                const imageUrl = celda(fila, 7);
-                const lat = celda(fila, 8);
-                const lon = celda(fila, 9);
-
-                const info = TIPO_INFO[tipo] || TIPO_INFO.otro;
-                const reporte = {
-                    title: info.label + (school ? ' — ' + school : ''),
-                    date: parsearFechaCelda(fecha),
-                    type: tipo,
-                    school: school,
-                    reporter: reporter,
-                    rain_mm: rainMm === '' ? null : rainMm,
-                    road_status: roadStatus,
-                    summary: summary,
-                    image: normalizarImagenDrive(imageUrl),
-                };
-                if (lat !== '' && lon !== '') {
-                    reporte.location = JSON.stringify({ type: 'Point', coordinates: [Number(lon), Number(lat)] });
-                }
-                return reporte;
-            }).filter(function(r) { return r.summary || r.school; }); // ignora filas vacías
-        }
-
+        // Trae los reportes aprobados directo del servidor (reemplaza la lectura
+        // de la Google Sheet por gviz: el servidor ya es la fuente de verdad).
+        // dias=30 para tener de sobra tanto los de "hoy" como los "anteriores".
         function cargarReportes() {
-            window.google = window.google || {};
-            window.google.visualization = window.google.visualization || {};
-            window.google.visualization.Query = window.google.visualization.Query || {};
-            window.google.visualization.Query.setResponse = function(data) {
-                try {
-                    const reportes = filasATabla(data.table).sort(function(a, b) {
-                        return new Date(b.date) - new Date(a.date);
-                    });
-                    const deHoy = reportes.filter(function(r) { return esDeHoy(r.date); });
-                    const anteriores = reportes.filter(function(r) { return !esDeHoy(r.date); });
+            fetch(SERVIDOR_URL + '/api/comunidad/reportes?dias=30')
+                .then(function(r) { return r.json(); })
+                .then(function(reportes) {
+                    reportes.sort(function(a, b) { return new Date(b.ts) - new Date(a.ts); });
+                    const deHoy = reportes.filter(function(r) { return esDeHoy(r.ts); });
+                    const anteriores = reportes.filter(function(r) { return !esDeHoy(r.ts); });
 
                     pintarMuro(deHoy, 'muro-reportes', 'Todavía no hay reportes de hoy. ¡Sé el primero en mandar uno!');
 
-                    const lluviaDeHoy = deHoy.filter(function(r) { return r.type === 'lluvia'; });
-                    const fenomenosDeHoy = deHoy.filter(function(r) { return TIPOS_OTROS_FENOMENOS.indexOf(r.type) !== -1; });
+                    const lluviaDeHoy = deHoy.filter(function(r) { return r.tipo === 'lluvia'; });
+                    const fenomenosDeHoy = deHoy.filter(function(r) { return TIPOS_OTROS_FENOMENOS.indexOf(r.tipo) !== -1; });
                     // Los dos mapas se crean mientras todavía están visibles (uno debajo
                     // del otro), para que Leaflet calcule bien su tamaño y el fitBounds
                     // inicial; recién después mostrarMapaComunidad('pp') oculta el que no
@@ -1408,6 +1391,10 @@
                     mapaFenomenosInstancia = pintarMapa(fenomenosDeHoy, 'mapa-reportes-fenomenos', false);
                     agregarEmasAlMapaLluvia(mapaLluviaInstancia);
                     mostrarMapaComunidad('pp');
+
+                    // Reportes de cielo de los últimos 30 días, con su dibujo esquemático.
+                    const cieloReciente = reportes.filter(function(r) { return r.tipo === 'cielo' && r.cielo; });
+                    pintarMapaCielo(cieloReciente);
 
                     const btnAnteriores = document.getElementById('btn-ver-anteriores');
                     document.getElementById('btn-ver-anteriores-texto').textContent = anteriores.length
@@ -1423,18 +1410,11 @@
                         }
                         contenedor.classList.toggle('hidden');
                     });
-                } catch (err) {
-                    console.error('No se pudieron procesar los reportes', err);
-                    document.getElementById('muro-reportes').innerHTML = '<p class="col-span-full text-center font-bold text-slate-400">No se pudieron cargar los reportes.</p>';
-                }
-            };
-
-            const script = document.createElement('script');
-            script.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?gid=' + SHEET_GID + '&tqx=out:json';
-            script.onerror = function() {
-                document.getElementById('muro-reportes').innerHTML = '<p class="col-span-full text-center font-bold text-slate-400">No se pudo conectar con la hoja de reportes.</p>';
-            };
-            document.body.appendChild(script);
+                })
+                .catch(function(err) {
+                    console.error('No se pudieron cargar los reportes del servidor', err);
+                    document.getElementById('muro-reportes').innerHTML = '<p class="col-span-full text-center font-bold text-slate-400">No se pudo conectar con el servidor.</p>';
+                });
         }
 
         // ── CIELO: posición solar y dibujo del cielo (mapa de ejemplo) ───────
@@ -1484,23 +1464,13 @@
             return { elevacion: elevacionR / rad, azimut: azimut };
         }
 
-        // Datos de EJEMPLO (no son reportes reales) para mostrar cómo va a quedar
-        // este mapa una vez que el servidor pueda guardar y devolver reportes de
-        // cielo de verdad. Cuando esté listo, esto se reemplaza por datos reales,
-        // igual que el resto de los mapas de esta página.
-        const REPORTES_CIELO_EJEMPLO = [
-            { escuela: 'EP N°23 (Magdalena)', fecha: '2026-12-29T09:30:00', nubes: ['cumulus'], octas: 3, sol: 'si' },
-            { escuela: 'EP N°2 (Monte Veloz)', fecha: '2026-12-29T13:00:00', nubes: ['cumulonimbus', 'altocumulus'], octas: 7, sol: 'parcial' },
-            { escuela: 'San Vicente de Paul (La Plata)', fecha: '2026-12-29T20:00:00', nubes: ['stratus'], octas: 8, sol: 'no' },
-            { escuela: 'EP N°27 (Paraje El Destino)', fecha: '2026-12-28T21:30:00', nubes: ['cirrus'], octas: 1, sol: 'si' },
-        ];
-
         // Dibuja un cielo esquemático en SVG para el popup: color de fondo según
         // si el sol está sobre el horizonte, el sol ubicado en su altura/azimut
         // real, y una nube ovalada por cada octavo tapado.
-        function dibujarCieloSVG(reporte, lat, lon) {
-            const fecha = new Date(reporte.fecha);
-            const pos = posicionSolar(lat, lon, fecha);
+        function dibujarCieloSVG(reporte) {
+            const fecha = new Date(reporte.ts);
+            const cielo = reporte.cielo;
+            const pos = posicionSolar(reporte.lat, reporte.lon, fecha);
             const esDeNoche = pos.elevacion < 0;
             const colorCielo = esDeNoche ? '#0f172a' : '#7dd3fc';
 
@@ -1524,8 +1494,8 @@
             }
 
             let nubesHtml = '';
-            const colorNube = (NUBES.find(function(n) { return reporte.nubes.indexOf(n.slug) !== -1; }) || {}).color || '#e2e8f0';
-            for (let i = 0; i < reporte.octas; i++) {
+            const colorNube = (NUBES.find(function(n) { return cielo.nubes.indexOf(n.slug) !== -1; }) || {}).color || '#e2e8f0';
+            for (let i = 0; i < cielo.octas; i++) {
                 const cx = 14 + (i % 8) * 24;
                 const cy = 18 + (i % 3) * 11;
                 nubesHtml += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="16" ry="9" fill="' + colorNube + '" opacity="0.9" stroke="#64748b" stroke-width="1"></ellipse>';
@@ -1538,12 +1508,16 @@
                 '</svg>';
         }
 
-        function pintarMapaCielo() {
+        let mapaCieloInstancia = null;
+        function pintarMapaCielo(reportes) {
             const mapa = L.map('mapa-cielo').setView([-35.1, -57.7], 9);
+            mapaCieloInstancia = mapa;
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; OpenStreetMap',
                 maxZoom: 19
             }).addTo(mapa);
+
+            agregarEscuelasAlMapa(mapa);
 
             const iconoCielo = L.divIcon({
                 html: '<div style="background:#ffffff;border:2px solid #4f46e5;border-radius:9999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 4px rgba(0,0,0,0.3);">☁️</div>',
@@ -1552,30 +1526,28 @@
                 iconAnchor: [15, 15]
             });
 
-            const puntos = [];
-            REPORTES_CIELO_EJEMPLO.forEach(function(r) {
-                const esc = ESCUELAS.find(function(e) { return e.n === r.escuela; });
-                if (!esc) return;
-                const nombresNubes = r.nubes.map(function(slug) {
+            const puntos = ESCUELAS.map(function(esc) { return esc.c; });
+            reportes.forEach(function(r) {
+                if (r.lat == null || r.lon == null) return;
+                const nombresNubes = r.cielo.nubes.map(function(slug) {
                     const n = NUBES.find(function(x) { return x.slug === slug; });
                     return n ? n.emoji + ' ' + n.facil : slug;
-                }).join(', ');
-                const solTexto = { si: '☀️ Sí se ve el sol', parcial: '⛅ Se ve a medias', no: '🚫 No se ve' }[r.sol] || '';
-                const marcador = L.marker(esc.c, { icon: iconoCielo }).addTo(mapa);
+                }).join(', ') || 'Sin nubes elegidas';
+                const solTexto = { si: '☀️ Sí se ve el sol', parcial: '⛅ Se ve a medias', no: '🚫 No se ve' }[r.cielo.sol] || '';
+                const marcador = L.marker([r.lat, r.lon], { icon: iconoCielo }).addTo(mapa);
                 marcador.bindPopup(
-                    dibujarCieloSVG(r, esc.c[0], esc.c[1]) +
-                    '<strong>' + esc.n + '</strong><br>' +
+                    dibujarCieloSVG(r) +
+                    '<strong>' + (r.escuela_nombre || 'Reporte de cielo') + '</strong><br>' +
                     nombresNubes + '<br>' +
-                    r.octas + '/8 octavos tapados<br>' +
+                    r.cielo.octas + '/8 octavos tapados<br>' +
                     solTexto + '<br>' +
-                    '<span style="color:#64748b">' + formatearFecha(r.fecha) + '</span>'
+                    '<span style="color:#64748b">' + formatearFecha(r.ts) + '</span>'
                 );
-                puntos.push(esc.c);
+                puntos.push([r.lat, r.lon]);
             });
             if (puntos.length) mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 11 });
             return mapa;
         }
-        pintarMapaCielo();
 
         cargarReportes();
     </script>
