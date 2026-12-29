@@ -12153,6 +12153,10 @@ async function verCeldasGlm(clave, p = "glm") {
 // con eso sale un rango de tiempo y un «cono» de paso. Todo en km, en el plano
 // tangente a la última posición (como celdas_glm.py). Es una extrapolación.
 const KM_LAT_GLM = 111.32;
+// Filtros de lo físicamente imposible o ya inútil (antes de dar una hora de llegada):
+const GLM_VEL_MAX = 100;        // km/h: las tormentas de acá van a 30-70; más rápido es casi siempre un salto del seguimiento
+const GLM_SIN_RAYOS_MIN = 30;   // min sin rayos antes del final del análisis: probablemente se disipó
+const GLM_RADIO_ENCIMA = 30;    // km: para «pasa por encima» no se usa un radio mayor (un sistema 🌀 puede medir 100 km)
 function llegadaGlm(tr, lat, lon, desdeMs) {
   if (!tr.vel || tr.puntos.length < 3) return null;
   const [mU, la0, lo0] = tr.puntos[tr.puntos.length - 1];
@@ -12174,7 +12178,7 @@ function llegadaGlm(tr, lat, lon, desdeMs) {
   const s = dx * ex + dy * ey;                                        // a lo largo (km; negativo: ya pasó)
   const c = ex * dy - ey * dx;                                        // de costado (km)
   const sigC = Math.hypot(sigPos, Math.max(s, 0) * sigV / V);         // el cono se abre con la distancia
-  const radio = tr.radio_km || 5, horas = s / V;
+  const radioReal = tr.radio_km || 5, radio = Math.min(radioReal, GLM_RADIO_ENCIMA), horas = s / V;
   const tUltMs = desdeMs + mU * 60000;
   const lento = V - sigV;
   const tMin = Math.max(0, (s - sigPos) / (V + sigV)), tMax = lento > 0.5 ? (s + sigPos) / lento : Infinity;
@@ -12183,10 +12187,11 @@ function llegadaGlm(tr, lat, lon, desdeMs) {
   const lado = rumboTxt(Math.atan2(s * ex - dx, s * ey - dy) * 180 / Math.PI);
   const qLat = la0 + (ay + s * ey) / KM_LAT_GLM, qLon = lo0 + (ax + s * ex) / kx;   // punto de paso más cercano
   const aLat = la0 + ay / KM_LAT_GLM, aLon = lo0 + ax / kx;
-  const encima = Math.abs(c) <= radio + sigC, cerca = !encima && Math.abs(c) - sigC <= radio + 10;
+  // «cerca»: a menos de 10 km del borde (radio acotado), o dentro del radio real de un sistema grande.
+  const encima = Math.abs(c) <= radio + sigC, cerca = !encima && Math.abs(c) - sigC <= Math.max(radio + 10, radioReal);
   const tipo = s < -radio ? "aleja" : s < 0 ? (encima ? "encima" : "aleja") : encima ? "llega" : cerca ? "cerca" : "costado";
   return { id: tr.id, tipo, s, c: Math.abs(c), sigC, lado, V, sigV, horas, tMin, tMax, cuandoMs: tUltMs + horas * 3600e3,
-           tUltMs, radio, desde: [aLat, aLon], paso: [qLat, qLon], conf: tr.vel.confianza, sistema: tr.sistema };
+           tUltMs, radio, radioReal, desde: [aLat, aLon], paso: [qLat, qLon], conf: tr.vel.confianza, sistema: tr.sistema };
 }
 const rumboTxt = (g) => ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"][Math.round((((g % 360) + 360) % 360) / 22.5) % 16];
 const durTxt = (h) => !isFinite(h) ? "?" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
@@ -12207,7 +12212,11 @@ function dibujarLlegada(p) {
   const d = V.datos, desdeMs = Date.parse(d.desde), hastaMs = Date.parse(d.hasta);
   const ahora = Date.now() - hastaMs < 45 * 60000;                    // análisis de recién: se habla en «dentro de»
   const ref = ahora ? Date.now() : hastaMs;
-  const res = d.trayectorias.map((tr) => llegadaGlm(tr, lat, lon, desdeMs)).filter(Boolean);
+  const todas = d.trayectorias.map((tr) => llegadaGlm(tr, lat, lon, desdeMs)).filter(Boolean);
+  // Aparte, sin hora de llegada: las demasiado rápidas y las que ya no dan rayos.
+  const rapidas = todas.filter((r) => r.V > GLM_VEL_MAX);
+  const apagadas = todas.filter((r) => r.V <= GLM_VEL_MAX && (hastaMs - r.tUltMs) / 60000 > GLM_SIN_RAYOS_MIN);
+  const res = todas.filter((r) => !rapidas.includes(r) && !apagadas.includes(r));
   const orden = { encima: 0, llega: 1, cerca: 2, costado: 3, aleja: 4 };
   res.sort((a, b) => orden[a.tipo] - orden[b.tipo] || a.horas - b.horas);
   // Las celdas sin velocidad cerca del punto (no se sabe adónde van).
@@ -12223,14 +12232,15 @@ function dibujarLlegada(p) {
     }
   }
   const km = (x) => `${Math.round(x)} km`;
-  const avisos = (r) => [
-    r.horas > 1.5 && "más de 1 h 30: poco confiable (la celda puede disiparse antes)",
-    r.horas > 1 && r.horas <= 1.5 && "más de 1 h: tomalo con cuidado",
+  // Los plazos de los avisos se cuentan desde el mismo momento que el «falta ~X» (ref).
+  const avisos = (r) => { const falta = (r.cuandoMs - ref) / 3600e3; return [
+    falta > 1.5 && "más de 1 h 30: poco confiable (la celda puede disiparse antes)",
+    falta > 1 && falta <= 1.5 && "más de 1 h: tomalo con cuidado",
     r.conf === "baja" && "trayectoria de confianza baja",
     r.sistema && "🌀 sistema: su centro se corre también porque crece",
-    hastaMs - r.tUltMs > 25 * 60000 && `dejó de dar rayos ${Math.round((hastaMs - r.tUltMs) / 60000)} min antes del final del análisis (¿se disipó?)`,
+    hastaMs - r.tUltMs > 15 * 60000 && `último rayo ${Math.round((hastaMs - r.tUltMs) / 60000)} min antes del final del análisis`,
     !isFinite(r.tMax) && "la velocidad tiene mucho error",
-  ].filter(Boolean);
+  ].filter(Boolean); };
   const cuando = (r) => {
     const falta = (r.cuandoMs - ref) / 3600e3;
     const rango = `entre ${durTxt(Math.max(0, r.tMin - (ref - r.tUltMs) / 3600e3))} y ${isFinite(r.tMax) ? durTxt(r.tMax - (ref - r.tUltMs) / 3600e3) : "?"}`;
@@ -12241,6 +12251,7 @@ function dibujarLlegada(p) {
     const c = CONF_COLOR[r.conf], nom = `<b style="color:${c}">Celda ${r.id}</b>${r.sistema ? " 🌀" : ""} <small class="tenue">${Math.round(r.V)} ± ${Math.round(r.sigV)} km/h</small>`;
     const txt = r.tipo === "encima" ? "⛈️ <b>ya está encima</b>"
       : r.tipo === "llega" ? `⛈️ <b>pasa por encima</b> ${cuando(r)} <small class="tenue">(a ${km(r.c)} ± ${km(r.sigC)} del centro)</small>`
+      : r.tipo === "cerca" && r.radioReal > r.radio && r.c <= r.radioReal ? `⚠️ el <b>borde del sistema</b> (radio ~${km(r.radioReal)}) alcanzaría el punto; su centro pasa a ${km(r.c)} al ${r.lado}, ${cuando(r)}`
       : r.tipo === "cerca" ? `⚠️ pasa <b>cerca</b>: a ${km(r.c)} ± ${km(r.sigC)} al ${r.lado} del punto, ${cuando(r)}`
       : r.tipo === "costado" ? `pasa lejos: a ${km(r.c)} al ${r.lado}`
       : `se aleja`;
@@ -12254,6 +12265,8 @@ function dibujarLlegada(p) {
       ${importan.length ? `<ul style="margin:0;padding-left:18px">${importan.map(linea).join("")}</ul>`
         : `<p style="margin:0">Ninguna celda con velocidad viene hacia este punto${res.length ? "" : " (ninguna tiene velocidad en este análisis)"}.</p>`}
       ${resto.length ? `<details style="margin-top:4px"><summary class="tenue">${resto.length === 1 ? "La otra celda" : `Las otras ${resto.length} celdas`}</summary><ul style="margin:0;padding-left:18px">${resto.map(linea).join("")}</ul></details>` : ""}
+      ${rapidas.length ? `<p class="tenue" style="margin:6px 0 0">Sin hora de llegada, <b>demasiado rápidas</b> (más de ${GLM_VEL_MAX} km/h: casi seguro un salto del seguimiento, por ejemplo dos celdas que se unieron): ${rapidas.map((r) => `celda ${r.id} (${Math.round(r.V)} km/h)`).join(", ")}.</p>` : ""}
+      ${apagadas.length ? `<p class="tenue" style="margin:6px 0 0">Sin hora de llegada, <b>probablemente disipadas</b> (más de ${GLM_SIN_RAYOS_MIN} min sin rayos al final del análisis): ${apagadas.map((r) => `celda ${r.id} (último rayo ${esc(fmtHoraAr.format(r.tUltMs))})`).join(", ")}.</p>` : ""}
       ${sinVel.length ? `<p class="tenue" style="margin:6px 0 0">Cerca y sin velocidad (no se sabe adónde van): ${sinVel.map((x) => `celda ${x.id} a ${km(x.km)}`).join(", ")}.</p>` : ""}
       <p class="tenue" style="margin:6px 0 0"><small>Extrapolación: supone que cada celda sigue con la misma velocidad y dirección. Miralo junto con el satélite y las cartas.</small></p>
     </div>`;
