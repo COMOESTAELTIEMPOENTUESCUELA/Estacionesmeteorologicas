@@ -578,6 +578,24 @@ dialog { max-height: calc(100dvh / var(--zoom, 1) - 16px); max-width: calc(100vw
 .adm-datos { max-height: 70vh; }
 .adm-datos td { white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; text-align: left; }
 .adm-datos th { cursor: pointer; position: sticky; top: 0; background: var(--superficie); }
+/* 🏫 Página de las escuelas */
+.ep-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 12px; }
+.ep-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.ep-item img, .ep-sinfoto { width: 110px; height: 76px; object-fit: cover; border-radius: 8px; flex: none; background: var(--plano); }
+.ep-sinfoto { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--tinta-2); }
+.ep-txt { flex: 1; min-width: 0; font-size: 14px; } .ep-resumen { margin-top: 3px; white-space: pre-wrap; }
+.ep-acc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.ep-estado { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--plano); }
+.ep-aprobado { background: #dcfce7; color: #166534; } .ep-pendiente { background: #fef3c7; color: #92400e; }
+.ep-dudoso { background: #fef9c3; color: #854d0e; } .ep-rechazado { background: #fee2e2; color: #991b1b; }
+.ep-form { display: grid; gap: 8px; max-width: 640px; margin-bottom: 14px; } .ep-form h3 { margin: 0; }
+.ep-form label { display: grid; gap: 3px; font-size: 13.5px; font-weight: 600; } .ep-form .ep-check { display: flex; gap: 6px; align-items: center; font-weight: 500; }
+.ep-form input:not([type=checkbox]), .ep-form textarea, .ep-form select { font: inherit; padding: 6px 8px; }
+.ep-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.ep-card { position: relative; display: grid; gap: 4px; border: 1px solid var(--borde); border-radius: 10px; padding: 8px; font-size: 13.5px; }
+.ep-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 7px; background: var(--plano); }
+.ep-play { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 30px; color: #fff; text-shadow: 0 0 8px #000; }
+.ep-card .ep-acc { justify-content: flex-start; }
 /* Celdas GLM (admin) */
 .glm-ley { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; margin: 6px 0; }
 .glm-ley i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
@@ -3509,6 +3527,7 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
           <button data-rv="chat" title="Mensajes privados y de grupo"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg></span> Mensajes <b class="cuenta-n" id="chat-n" hidden></b></button>
           <button data-rv="reunion" title="Tablero de la reunión sinóptica: preguntas propuestas, en discusión y tratadas"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg></span> Reunión sinóptica <b class="cuenta-n" id="rs-n" hidden></b></button>
           <button data-rv="metricas" id="rv-b-metricas" hidden title="Cómo viene el grupo: errores medios, aciertos de lluvia y comparación con el GFS"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/></svg></span> Métricas del grupo</button>
+          <button data-rv="escuelas" id="rv-b-escuelas" hidden title="Página de las escuelas: reportes de la comunidad, noticias, galería y datos de las EMAs"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg></span> Escuelas</button>
           <button data-rv="admin" id="rv-b-admin" hidden title="Administración: usuarios, ajustes de la verificación y la base"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L3 17.7 6.3 21l6.3-6.3a4 4 0 0 0 5.1-5.4l-2.5 2.5-2.6-.6-.6-2.6z"/></svg></span> Administración</button>
         </div>
       </aside>
@@ -3661,6 +3680,12 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
           </div>
           <p class="chat-aviso">🔒 Los mensajes los ven solo quienes están en cada conversación (y los administradores, que pueden ver la base de datos).
             Un mensaje tuyo lo podés pasar al Inicio con 📢.</p>
+        </div>
+
+        <!-- 🏫 Página de las escuelas: quien tiene el permiso (ver pagina.py) -->
+        <div class="rv" id="rv-escuelas" hidden>
+          <div class="red-subtabs" id="ep-tabs"><button data-ep="reportes" class="activa">📨 Reportes</button><button data-ep="noticias">📰 Noticias</button><button data-ep="galeria">🖼️ Galería</button><button data-ep="emas">⬇️ Datos de las EMAs</button><button data-ep="permisos" id="ep-b-permisos" hidden>👥 Quién puede</button></div>
+          <div id="ep-reportes"></div><div id="ep-noticias" hidden></div><div id="ep-galeria" hidden></div><div id="ep-emas" hidden></div><div id="ep-permisos" hidden></div>
         </div>
 
         <!-- Administración (solo rol admin): parámetros de la verificación y la base de datos -->
@@ -11988,6 +12013,195 @@ function iniciarChat() {
   cargarChats();
 }
 
+// ----- 🏫 Escuelas: administración de la página «¿Cómo está el tiempo en tu escuela?» -----
+// Reportes de la comunidad (aprobar), noticias, galería, datos de las EMAs y,
+// para administradores, quién puede editar. Ver comunidad.py y pagina.py.
+const EP = { sub: "reportes", escuelas: [], noticias: [], galeria: [], editN: null, editG: null };
+const EP_TIPOS = { cielo: "☁️ Cielo", lluvia: "🌧️ Lluvia", rocio: "💧 Rocío", escarcha: "❄️ Escarcha", granizo: "🧊 Granizo", niebla: "🌫️ Niebla", otro: "📝 Otro" };
+const EP_NUBES = { cumulos: "cúmulos", altocumulos: "altocúmulos", cirros: "cirros", estratos: "estratos", nimboestratos: "nimboestratos", cumulonimbos: "cumulonimbos" };
+const EP_ESTADOS = { pendiente: "Pendiente", aprobado: "Aprobado", dudoso: "Dudoso", rechazado: "Rechazado" };
+async function iniciarPanelEscuelas() {
+  try {
+    const p = await api("/api/yo/escuelas/yo");
+    $("#rv-b-escuelas").hidden = !p.puede;
+    $("#ep-b-permisos").hidden = !p.admin;
+  } catch { /* sin permiso: no se muestra */ }
+  $("#ep-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ep]"); if (b) verEp(b.dataset.ep); });
+}
+async function cargarPanelEscuelas() {
+  if (!EP.escuelas.length) { try { EP.escuelas = await api("/api/comunidad/escuelas"); } catch { EP.escuelas = []; } }
+  verEp(EP.sub);
+}
+function verEp(k) {
+  EP.sub = k;
+  $("#ep-tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("activa", x.dataset.ep === k));
+  for (const s of ["reportes", "noticias", "galeria", "emas", "permisos"]) $(`#ep-${s}`).hidden = s !== k;
+  ({ reportes: epReportes, noticias: epNoticias, galeria: epGaleria, emas: epEmas, permisos: epPermisos })[k]();
+}
+const epFecha = (t) => new Date(t).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const epOpcionesEscuela = (sel) => `<option value="">(ninguna)</option>` + EP.escuelas.map((e) => `<option value="${esc(e.id)}"${e.id === sel ? " selected" : ""}>${esc(e.nombre)}</option>`).join("");
+// Achica la imagen en el navegador antes de mandarla (lado mayor 1600 px): sube más rápido.
+function epAchicar(archivo) {
+  return new Promise((ok, mal) => {
+    const img = new Image(), url = URL.createObjectURL(archivo);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas"); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      ok(cv.toDataURL("image/jpeg", 0.86));
+    };
+    img.onerror = () => mal(new Error("No se pudo leer la imagen"));
+    img.src = url;
+  });
+}
+
+// Reportes de la comunidad
+async function epReportes() {
+  const caja = $("#ep-reportes"), estado = caja.dataset.estado || "pendiente";
+  caja.innerHTML = `<div class="acc ep-barra"><label>Ver <select id="ep-r-estado">${Object.entries({ ...EP_ESTADOS, todos: "Todos" }).map(([k, v]) => `<option value="${k}"${k === estado ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+    <span class="tenue">Los reportes llegan como «Pendiente». En la página pública se ve solo lo aprobado, sin el nombre de quien lo mandó.</span></div><div id="ep-r-lista"><p class="tenue">Cargando…</p></div>`;
+  $("#ep-r-estado").addEventListener("change", (e) => { caja.dataset.estado = e.target.value; epReportes(); });
+  let filas;
+  try { filas = await api(`/api/yo/comunidad/reportes?estado=${estado}&dias=60`); }
+  catch (err) { $("#ep-r-lista").innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  if (!filas.length) { $("#ep-r-lista").innerHTML = `<p class="tenue">No hay reportes ${estado === "todos" ? "" : `«${EP_ESTADOS[estado].toLowerCase()}»`} en los últimos 60 días.</p>`; return; }
+  $("#ep-r-lista").innerHTML = filas.map((r) => {
+    const cielo = r.cielo ? `${r.cielo.nubes.map((n) => EP_NUBES[n]).join(", ") || "sin nubes"} · ${r.cielo.octas}/8${r.cielo.extras.length ? " · " + r.cielo.extras.join(", ") : ""}` : "";
+    return `<div class="ep-item" data-id="${r.id}">
+      ${r.foto_url ? `<a href="${esc(r.foto_url)}" target="_blank" rel="noopener"><img src="${esc(r.foto_url)}" alt="Foto del reporte" loading="lazy"></a>` : `<div class="ep-sinfoto">sin foto</div>`}
+      <div class="ep-txt"><b>${esc(EP_TIPOS[r.tipo] || r.tipo)}</b> · ${esc(r.escuela || "?")} · <span class="tenue">${epFecha(r.ts)}${r.origen === "planilla" ? " · de la planilla" : ""}</span>
+        <div>${esc(cielo)}${r.lluvia_mm != null ? ` ${String(r.lluvia_mm).replace(".", ",")} mm` : ""}</div>
+        ${r.resumen ? `<div class="ep-resumen">${esc(r.resumen)}</div>` : ""}
+        <div class="tenue">${esc([r.reportero, r.grado].filter(Boolean).join(" · ") || "")}</div></div>
+      <div class="ep-acc"><span class="ep-estado ep-${r.estado}">${EP_ESTADOS[r.estado]}</span>
+        ${["aprobado", "dudoso", "rechazado"].filter((s) => s !== r.estado).map((s) => `<button class="boton" data-estado="${s}">${{ aprobado: "✔ Aprobar", dudoso: "? Dudoso", rechazado: "✖ Rechazar" }[s]}</button>`).join("")}</div></div>`;
+  }).join("");
+  $("#ep-r-lista").onclick = async (e) => {
+    const b = e.target.closest("[data-estado]"); if (!b) return;
+    const id = b.closest("[data-id]").dataset.id; b.disabled = true;
+    try { await apiEnviar(`/api/yo/comunidad/reportes/${id}/estado`, "POST", { estado: b.dataset.estado }); epReportes(); }
+    catch (err) { alert("No se pudo: " + err.message); b.disabled = false; }
+  };
+}
+
+// Noticias
+async function epNoticias() {
+  const caja = $("#ep-noticias");
+  try { EP.noticias = await api("/api/yo/escuelas/noticias"); } catch (err) { caja.innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  const n = EP.editN ? EP.noticias.find((x) => x.id === EP.editN) || {} : {};
+  caja.innerHTML = `<form class="tarjeta ep-form" id="ep-n-form">
+      <h3>${EP.editN ? "✏️ Editar noticia" : "➕ Nueva noticia"}</h3>
+      <label>Título <input name="titulo" required maxlength="160" value="${esc(n.titulo || "")}"></label>
+      <label>Fecha <input type="date" name="fecha" value="${esc(n.fecha || diaArg(new Date()))}"></label>
+      <label>Texto <textarea name="cuerpo" rows="7" placeholder="Separá los párrafos con una línea en blanco.">${esc(n.cuerpo || "")}</textarea></label>
+      <label>Imagen ${n.imagen_url ? `(ya tiene una: <a href="${esc(n.imagen_url)}" target="_blank" rel="noopener">ver</a>; elegí otra para cambiarla)` : "(opcional)"} <input type="file" name="imagen" accept="image/*"></label>
+      ${n.imagen_url ? `<label class="ep-check"><input type="checkbox" name="quitar"> Quitar la imagen</label>` : ""}
+      <label class="ep-check"><input type="checkbox" name="publicada"${n.publicada ? " checked" : ""}> Publicada (se ve en la página)</label>
+      <div class="acc"><button class="boton primario">Guardar</button>${EP.editN ? `<button type="button" class="boton" id="ep-n-cancelar">Cancelar</button>` : ""}<span class="tenue" id="ep-n-msg"></span></div>
+    </form>
+    <div class="ep-lista">${EP.noticias.map((x) => `<div class="ep-item" data-id="${x.id}">${x.imagen_url ? `<img src="${esc(x.imagen_url)}" alt="" loading="lazy">` : `<div class="ep-sinfoto">sin imagen</div>`}
+      <div class="ep-txt"><b>${esc(x.titulo)}</b> <span class="tenue">${esc(x.fecha)}</span><div class="ep-resumen">${esc(x.cuerpo.slice(0, 220))}${x.cuerpo.length > 220 ? "…" : ""}</div></div>
+      <div class="ep-acc"><span class="ep-estado ${x.publicada ? "ep-aprobado" : "ep-pendiente"}">${x.publicada ? "Publicada" : "Borrador"}</span>
+        <button class="boton" data-acc="editar">Editar</button><button class="boton" data-acc="borrar">Borrar</button></div></div>`).join("") || `<p class="tenue">Todavía no hay noticias.</p>`}</div>`;
+  $("#ep-n-cancelar")?.addEventListener("click", () => { EP.editN = null; epNoticias(); });
+  $("#ep-n-form").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = e.target, msg = $("#ep-n-msg"); msg.textContent = "Guardando…";
+    try {
+      const datos = { titulo: f.titulo.value, fecha: f.fecha.value, cuerpo: f.cuerpo.value, publicada: f.publicada.checked, quitar_imagen: !!f.quitar?.checked };
+      if (f.imagen.files[0]) datos.imagen = await epAchicar(f.imagen.files[0]);
+      await apiEnviar(EP.editN ? `/api/yo/escuelas/noticias/${EP.editN}` : "/api/yo/escuelas/noticias", EP.editN ? "PUT" : "POST", datos);
+      EP.editN = null; epNoticias();
+    } catch (err) { msg.textContent = "No se pudo: " + err.message; }
+  });
+  caja.querySelector(".ep-lista").onclick = async (e) => {
+    const b = e.target.closest("[data-acc]"); if (!b) return;
+    const id = +b.closest("[data-id]").dataset.id;
+    if (b.dataset.acc === "editar") { EP.editN = id; epNoticias(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (!confirm("¿Borrar esta noticia? No se puede deshacer.")) return;
+    try { await apiEnviar(`/api/yo/escuelas/noticias/${id}`, "DELETE"); epNoticias(); } catch (err) { alert("No se pudo: " + err.message); }
+  };
+}
+
+// Galería
+async function epGaleria() {
+  const caja = $("#ep-galeria");
+  try { EP.galeria = await api("/api/yo/escuelas/galeria"); } catch (err) { caja.innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  const g = EP.editG ? EP.galeria.find((x) => x.id === EP.editG) || {} : {}, tipo = g.tipo || "imagen";
+  caja.innerHTML = `<form class="tarjeta ep-form" id="ep-g-form">
+      <h3>${EP.editG ? "✏️ Editar" : "➕ Agregar a la galería"}</h3>
+      <label>Tipo <select name="tipo"${EP.editG ? " disabled" : ""}><option value="imagen"${tipo === "imagen" ? " selected" : ""}>📷 Imagen</option><option value="video"${tipo === "video" ? " selected" : ""}>🎬 Video (de YouTube)</option></select></label>
+      <label>Título <input name="titulo" required maxlength="160" value="${esc(g.titulo || "")}"></label>
+      <label>Descripción <textarea name="descripcion" rows="3">${esc(g.descripcion || "")}</textarea></label>
+      <label>Escuela <select name="escuela">${epOpcionesEscuela(g.escuela_id)}</select></label>
+      <label>Fecha <input type="date" name="fecha" value="${esc(g.fecha || diaArg(new Date()))}"></label>
+      <label class="ep-solo-imagen">Imagen ${g.imagen_url ? "(elegí otra para cambiarla)" : ""} <input type="file" name="imagen" accept="image/*"></label>
+      <label class="ep-solo-video">Enlace del video <input name="video_url" placeholder="https://youtu.be/…" value="${g.video_id ? `https://youtu.be/${esc(g.video_id)}` : ""}">
+        <small class="tenue">Los videos se suben a YouTube (pueden ser «no listados») y acá se pega el enlace: así no ocupan lugar en el servidor.</small></label>
+      <label class="ep-check"><input type="checkbox" name="publicada"${g.publicada ? " checked" : ""}> Publicado (se ve en la página)</label>
+      <p class="tenue">Sin caras de chicos ni datos que los identifiquen, salvo que haya autorización de las familias.</p>
+      <div class="acc"><button class="boton primario">Guardar</button>${EP.editG ? `<button type="button" class="boton" id="ep-g-cancelar">Cancelar</button>` : ""}<span class="tenue" id="ep-g-msg"></span></div>
+    </form>
+    <div class="ep-grilla">${EP.galeria.map((x) => `<div class="ep-card" data-id="${x.id}">
+      <img src="${esc(x.imagen_url || x.miniatura_url || "")}" alt="" loading="lazy">${x.tipo === "video" ? `<span class="ep-play">▶</span>` : ""}
+      <b>${esc(x.titulo)}</b><span class="tenue">${esc([x.escuela_nombre, x.fecha].filter(Boolean).join(" · "))}</span>
+      <div class="ep-acc"><span class="ep-estado ${x.publicada ? "ep-aprobado" : "ep-pendiente"}">${x.publicada ? "Publicado" : "Borrador"}</span>
+        <button class="boton" data-acc="editar">Editar</button><button class="boton" data-acc="borrar">Borrar</button></div></div>`).join("") || `<p class="tenue">Todavía no hay nada en la galería.</p>`}</div>`;
+  const f = $("#ep-g-form");
+  const mostrarTipo = () => { const v = f.tipo.value; f.querySelector(".ep-solo-imagen").hidden = v !== "imagen"; f.querySelector(".ep-solo-video").hidden = v !== "video"; };
+  f.tipo.addEventListener("change", mostrarTipo); mostrarTipo();
+  $("#ep-g-cancelar")?.addEventListener("click", () => { EP.editG = null; epGaleria(); });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); const msg = $("#ep-g-msg"); msg.textContent = "Guardando…";
+    try {
+      const datos = { tipo: f.tipo.value, titulo: f.titulo.value, descripcion: f.descripcion.value, escuela: f.escuela.value,
+                      fecha: f.fecha.value, video_url: f.video_url.value, publicada: f.publicada.checked };
+      if (f.imagen.files[0]) datos.imagen = await epAchicar(f.imagen.files[0]);
+      await apiEnviar(EP.editG ? `/api/yo/escuelas/galeria/${EP.editG}` : "/api/yo/escuelas/galeria", EP.editG ? "PUT" : "POST", datos);
+      EP.editG = null; epGaleria();
+    } catch (err) { msg.textContent = "No se pudo: " + err.message; }
+  });
+  caja.querySelector(".ep-grilla").onclick = async (e) => {
+    const b = e.target.closest("[data-acc]"); if (!b) return;
+    const id = +b.closest("[data-id]").dataset.id;
+    if (b.dataset.acc === "editar") { EP.editG = id; epGaleria(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (!confirm("¿Borrar de la galería? No se puede deshacer.")) return;
+    try { await apiEnviar(`/api/yo/escuelas/galeria/${id}`, "DELETE"); epGaleria(); } catch (err) { alert("No se pudo: " + err.message); }
+  };
+}
+
+// Datos de las EMAs (se venden: solo con permiso)
+async function epEmas() {
+  const caja = $("#ep-emas");
+  let emas;
+  try { emas = await api("/api/yo/escuelas/emas"); } catch (err) { caja.innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  const hoy = diaArg(new Date()), hace7 = diaArg(new Date(Date.now() - 7 * 864e5));
+  caja.innerHTML = `<div class="tarjeta ep-form"><h3>⬇️ Descargar datos de una EMA</h3>
+    <p class="adm-ayuda">Una fila por medición, en hora argentina. Hasta un año por descarga. <b>Estos datos no se comparten fuera del proyecto</b>: se venden.</p>
+    <label>Estación <select id="ep-e-est">${emas.map((e) => `<option value="${esc(e.id)}">${esc(e.nombre)}${e.activa ? "" : " (retirada)"}${e.ultimo ? ` · último dato ${epFecha(e.ultimo)}` : " · sin datos"}</option>`).join("")}</select></label>
+    <label>Desde <input type="date" id="ep-e-desde" value="${hace7}"></label>
+    <label>Hasta <input type="date" id="ep-e-hasta" value="${hoy}"></label>
+    <div class="acc"><a class="boton primario" id="ep-e-bajar" href="#">Descargar CSV</a></div></div>`;
+  const armar = () => { $("#ep-e-bajar").href = `/api/yo/escuelas/emas/${encodeURIComponent($("#ep-e-est").value)}.csv?desde=${$("#ep-e-desde").value}&hasta=${$("#ep-e-hasta").value}`; };
+  ["#ep-e-est", "#ep-e-desde", "#ep-e-hasta"].forEach((s) => $(s).addEventListener("change", armar)); armar();
+}
+
+// Quién puede editar (solo administradores)
+async function epPermisos() {
+  const caja = $("#ep-permisos");
+  let us;
+  try { us = await api("/api/yo/escuelas/permisos"); } catch (err) { caja.innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  caja.innerHTML = `<div class="tarjeta"><h3>👥 Quién puede administrar la página</h3>
+    <p class="adm-ayuda">Es aparte del rol en el grupo de pronóstico. Para sumar a alguien que todavía no tiene cuenta, primero hay que crearle una (ver docs/07-cuentas.md).</p>
+    <table class="pron-tabla"><tr><th>Persona</th><th>Rol en el grupo</th><th>Página de las escuelas</th></tr>
+    ${us.map((u) => `<tr><td>${esc(u.nombre)} <span class="tenue">${esc(u.email)}</span></td><td>${esc(u.rol)}</td>
+      <td>${u.rol === "admin" ? "siempre (administrador)" : `<label class="ep-check"><input type="checkbox" data-u="${u.id}"${u.escuelas ? " checked" : ""}> puede editar</label>`}</td></tr>`).join("")}</table></div>`;
+  caja.onchange = async (e) => {
+    const x = e.target.closest("[data-u]"); if (!x) return;
+    try { await apiEnviar(`/api/yo/escuelas/permisos/${x.dataset.u}`, "POST", { escuelas: x.checked }); }
+    catch (err) { alert("No se pudo: " + err.message); x.checked = !x.checked; }
+  };
+}
+
 // ----- Administración (solo rol admin) -----
 // Verificación: los parámetros (números con límites: el servidor los revisa),
 // las estaciones de cada ciudad y el código, SOLO para leer. Desde la página
@@ -12399,6 +12613,7 @@ function verRed(v, cargar = true) {
   if (v === "reunion") cargarReunion();
   if (v === "metricas") cargarGrupo();
   if (v === "admin") cargarAdmin();
+  if (v === "escuelas") cargarPanelEscuelas();
   if (v === "chat") cargarChats();
   if (v === "agenda") cargarAgenda();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -12804,6 +13019,7 @@ async function iniciarPerfil() {
   $("#red-yo").addEventListener("click", () => verRed("perfil"));
   $("#rv-b-metricas").hidden = !esCoord();
   $("#rv-b-admin").hidden = YO.rol !== "admin";
+  iniciarPanelEscuelas();
   iniciarChat();
   $("#adm-tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-adm]"); if (!b) return;

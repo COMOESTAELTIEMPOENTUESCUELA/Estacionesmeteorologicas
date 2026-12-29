@@ -84,3 +84,36 @@ docker compose exec ingesta python -m meteo.herramientas.importar_reportes
 La carpeta se crea a mano para que quede a nombre de tu usuario (uid 1000, el
 mismo del contenedor). Si la crea Docker, queda a nombre de root y la web no
 puede guardar las fotos.
+
+## Panel para administrar la página (pestaña 🏫 Escuelas)
+
+En la plataforma, en el perfil, aparece **🏫 Escuelas** para quien tiene permiso.
+Tiene cinco partes:
+
+| Parte | Qué hace |
+|---|---|
+| 📨 Reportes | Aprobar, marcar dudoso o rechazar los reportes (con la foto y quién lo mandó) |
+| 📰 Noticias | Escribir, editar, publicar o borrar noticias, con una imagen opcional |
+| 🖼️ Galería | Imágenes (se suben) y videos (enlace de YouTube, pueden ser «no listados") con descripción y escuela |
+| ⬇️ Datos de las EMAs | Descargar un CSV de una EMA (hasta un año). **Los datos se venden: no se comparten fuera** |
+| 👥 Quién puede | Solo administradores: dar o quitar el permiso |
+
+**El permiso es aparte del rol del grupo de pronóstico** (columna `usuario.escuelas`):
+alguien puede administrar la página sin pronosticar. Los administradores siempre pueden.
+Para sumar a un docente sin cuenta: crearle la cuenta (docs/07-cuentas.md) y tildarlo en «Quién puede».
+
+Las imágenes se achican en el navegador, el servidor las vuelve a achicar y les borra
+los datos EXIF (como las fotos de los reportes), y se guardan en
+`<ARCHIVO_DIR>/privado/comunidad/pagina/`. Lo que está en borrador no se ve afuera, ni su imagen.
+
+### Lo que lee la página pública (para el otro chat)
+
+Desde `https://meteo-fcag.tail6408fd.ts.net` (permitido para el origen de GitHub Pages):
+
+- `GET /api/pagina/noticias?n=20` → `[{id, titulo, cuerpo, fecha, imagen_url}]`.
+  `cuerpo` es texto plano; los párrafos van separados por una línea en blanco.
+  **Mostrarlo con `textContent`, nunca con `innerHTML`.**
+- `GET /api/pagina/galeria?n=60` → `[{id, tipo: "imagen"|"video", titulo, descripcion, fecha,
+  escuela_id, escuela_nombre, imagen_url, video_url, miniatura_url}]`.
+  Para videos, `video_url` es para un `<iframe>` de youtube-nocookie.
+- Las `imagen_url` son relativas (`/api/pagina/imagenes/…`): anteponer la dirección del servidor.

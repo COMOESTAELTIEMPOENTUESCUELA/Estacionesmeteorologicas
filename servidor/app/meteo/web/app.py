@@ -72,7 +72,8 @@ pool_escritura = ConnectionPool(
 # Tablas que crea la propia web al arrancar (si no existen).
 TABLAS_PROPIAS = [Path(__file__).parent / "dibujos.sql", Path(__file__).parent / "incidentes.sql",
                   Path(__file__).parent / "cuentas.sql", Path(__file__).parent / "placas.sql",
-                  Path(__file__).parent / "personal.sql", Path(__file__).parent / "comunidad.sql"]
+                  Path(__file__).parent / "personal.sql", Path(__file__).parent / "comunidad.sql",
+                  Path(__file__).parent / "pagina.sql"]
 
 
 @asynccontextmanager
@@ -114,6 +115,9 @@ app.include_router(alertas.router)
 from . import comunidad  # noqa: E402  (reportes de la comunidad que llegan al servidor y su moderación)
 
 app.include_router(comunidad.router)
+from . import pagina  # noqa: E402  (🏫 administración de la página de las escuelas: noticias, galería, datos)
+
+app.include_router(pagina.router)
 
 
 # ---------------------------------------------------------------------------
@@ -163,7 +167,7 @@ PERMITIDO_EN_CARTAS = ("/api/modo", "/api/cartas", "/api/verificacion/dia", "/ap
                        # datos los da /api/yo/pronostico/placa, que pide haber entrado
                        "/placa/",
                        # reportes de la comunidad: lo aprobado, las escuelas y el buzón (ver comunidad.py)
-                       "/api/comunidad/")
+                       "/api/comunidad/", "/api/pagina/")
 # Lo único que alguien SIN cuenta puede mandar en la copia pública: un
 # reporte de la comunidad (con sus propios límites, ver comunidad.py).
 BUZONES = ("/api/comunidad/reporte",)

@@ -70,6 +70,10 @@ def test_enviar_y_publicar(buzon, cuentas, monkeypatch):  # noqa: F811
     assert c.get("/api/yo/comunidad/reportes").status_code == 403
     c.cookies.clear()
     ingresar(c, cuentas, monkeypatch, "coord@gmail.com")
+    assert c.get("/api/yo/comunidad/reportes").status_code == 403      # coordinador del grupo, sin el permiso
+    with psycopg.connect(DSN) as conn:
+        conn.execute("UPDATE usuario SET escuelas = true WHERE email = 'coord@gmail.com'")
+        conn.commit()
     pend = c.get("/api/yo/comunidad/reportes").json()
     assert [p["id"] for p in pend] == [id_] and pend[0]["reportero"] == "Juana Pérez"
     assert c.get(pend[0]["foto_url"]).status_code == 200

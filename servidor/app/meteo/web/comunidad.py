@@ -141,7 +141,7 @@ async def cors(request: Request, siguiente):
     """Se registra en app.py como el middleware de más afuera, para contestar
     la «consulta previa» (OPTIONS) del navegador antes que nada."""
     ruta = request.url.path
-    if not ruta.startswith("/api/comunidad/"):
+    if not ruta.startswith(("/api/comunidad/", "/api/pagina/")):
         return await siguiente(request)
     origen = request.headers.get("origin", "")
     cab = {}
@@ -390,10 +390,19 @@ def foto_publica(id_: int):
 # ---------------------------------------------------------------------------
 # Moderar (coordinadores; la pantalla viene en la etapa 2)
 # ---------------------------------------------------------------------------
+def puede_escuelas(u):
+    """Administra la página de las escuelas: un administrador, o quien tenga
+    el permiso «escuelas» (aparte del rol del grupo de pronóstico)."""
+    if u.get("rol") == "admin" or u.get("rol_real") == "admin":
+        return True
+    f = c._leer("SELECT escuelas FROM usuario WHERE id = %s", (u["id"],))
+    return bool(f and f[0].get("escuelas"))
+
+
 def _coordinador(request):
     u = c.requiere_usuario(request)
-    if not c.es_coordinador(u):
-        raise HTTPException(403, "Solo coordinadores")
+    if not puede_escuelas(u):
+        raise HTTPException(403, "Hace falta el permiso para editar la página de las escuelas")
     return u
 
 
