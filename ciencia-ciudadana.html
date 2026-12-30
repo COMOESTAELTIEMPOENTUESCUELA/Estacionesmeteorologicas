@@ -134,7 +134,17 @@
         .cron-grilla {
             display: grid;
             grid-template-columns: 140px repeat(21, minmax(44px, 1fr));
-            min-width: max-content;
+        }
+        /* En compu hay lugar de sobra: en vez de insistir en un ancho mínimo
+           (que dejaba el domingo afuera, obligando a scrollear incluso cuando
+           entraba todo), las columnas se reparten el ancho real disponible. */
+        @media (min-width: 900px) {
+            .cron-grilla { grid-template-columns: 130px repeat(21, minmax(0, 1fr)); }
+        }
+        /* En el celular, escuela más angosta para que se note más grilla. */
+        @media (max-width: 480px) {
+            .cron-grilla { grid-template-columns: 92px repeat(21, minmax(40px, 1fr)); }
+            .cron-celda-escuela { font-size: 9px; padding-left: 6px; }
         }
         .cron-celda {
             border-top: 1px solid #f1f5f9;
@@ -165,6 +175,11 @@
             color: #94a3b8;
             text-transform: uppercase;
             background: #f8fafc;
+        }
+        .cron-cabecera-dia {
+            font-size: 11px;
+            color: #475569;
+            background: #f1f5f9;
         }
         .cron-icono-reporte {
             cursor: pointer;
@@ -318,7 +333,7 @@
                     <p class="text-xs md:text-sm font-bold text-slate-300 mt-2">Reportes de chicos y docentes del proyecto · datos aprobados por coordinadores</p>
                 </div>
 
-                <button id="btn-vista-3d" type="button" class="absolute top-4 right-4 md:top-6 md:right-6 bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
+                <button id="btn-vista-3d" type="button" class="absolute bottom-4 right-4 md:top-6 md:right-6 md:bottom-auto bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
                     Vista simple
                 </button>
 
@@ -1211,12 +1226,19 @@
                 : '📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)';
         });
 
+        // Capa base de todos los mapas de Leaflet de esta página: Argenmap del
+        // IGN (tiene que decir "Malvinas", nunca "Falkland").
+        function capaArgenmap() {
+            return L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
+                attribution: 'Instituto Geográfico Nacional',
+                tms: true,
+                maxZoom: 18
+            });
+        }
+
         // Mapa del formulario: tocarlo marca el lugar exacto del reporte.
         const mapaFormulario = L.map('mapa-formulario').setView([-34.95, -57.7], 9);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap',
-            maxZoom: 19
-        }).addTo(mapaFormulario);
+        capaArgenmap().addTo(mapaFormulario);
         let marcadorFormulario = null;
 
         function marcarUbicacionFormulario(lat, lon, centrar) {
@@ -1515,10 +1537,7 @@
         function pintarMapa(reportes, contenedorId, mostrarValorLluvia) {
             const mapa = L.map(contenedorId).setView([-34.95, -57.7], 9);
             mapasReportesInstancias.push(mapa);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-                maxZoom: 19
-            }).addTo(mapa);
+            capaArgenmap().addTo(mapa);
 
             agregarEscuelasAlMapa(mapa);
 
@@ -1709,10 +1728,7 @@
         function pintarMapaCielo(reportes) {
             const mapa = L.map('mapa-cielo').setView([-35.1, -57.7], 9);
             mapaCieloInstancia = mapa;
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap',
-                maxZoom: 19
-            }).addTo(mapa);
+            capaArgenmap().addTo(mapa);
 
             agregarEscuelasAlMapa(mapa);
 
@@ -1753,6 +1769,17 @@
         // una nube/sol flotando arriba, y un título armado con los datos.
         const PREFIERE_MENOS_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const CENTRO_MAPA_3D = [-57.65, -35.1]; // [lon, lat]: entre La Plata, Magdalena y Punta Indio
+
+        // MapLibre GL JS 4 no tiene un maplibregl.supported() como el viejo
+        // mapboxgl.supported(): hay que chequear WebGL a mano.
+        function hayWebGL() {
+            try {
+                const c = document.createElement('canvas');
+                return !!(c.getContext('webgl2') || c.getContext('webgl'));
+            } catch (e) {
+                return false;
+            }
+        }
         const COLOR_DESPEJADO = '#fbbf24';
         const COLOR_PARCIAL = '#38bdf8';
         const COLOR_CUBIERTO = '#64748b';
@@ -1818,7 +1845,10 @@
                     return {
                         type: 'Feature',
                         id: i,
-                        properties: { height: Math.min(6000, g.total * 300), color: colorDeGrupo(g) },
+                        // Con 1500m de base para el primer reporte (y 800m más
+                        // por cada uno extra) el relieve ya se nota aunque una
+                        // escuela tenga un solo reporte en la semana.
+                        properties: { height: Math.min(12000, 1500 + (g.total - 1) * 800), color: colorDeGrupo(g) },
                         geometry: hexagonoGeoJSON(g.lat, g.lon, 2)
                     };
                 })
@@ -1902,15 +1932,15 @@
                 if (!g.ultimoCielo) return;
                 const octas = g.ultimoCielo.cielo.octas;
                 const esDespejado = octas <= 2;
-                const cantidadIconos = esDespejado ? 1 : Math.min(4, Math.max(1, Math.ceil(octas / 2)));
+                // Un solo ícono por escuela (más grande cuantas más octas), no
+                // uno por octavo: con varias escuelas cerca, varios íconos por
+                // marcador se superponían entre escuelas vecinas.
                 const el = document.createElement('div');
                 el.className = 'marcador-cielo-3d';
-                for (let i = 0; i < cantidadIconos; i++) {
-                    const span = document.createElement('span');
-                    span.textContent = (esDespejado && i === 0) ? '☀️' : '☁️';
-                    span.style.animationDelay = (i * 0.3) + 's';
-                    el.appendChild(span);
-                }
+                const span = document.createElement('span');
+                span.textContent = esDespejado ? '☀️' : '☁️';
+                span.style.fontSize = (18 + octas * 2) + 'px';
+                el.appendChild(span);
                 const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
                     .setLngLat([g.lon, g.lat])
                     .addTo(mapa);
@@ -1955,11 +1985,7 @@
             if (mapaSimpleInstancia) { mapaSimpleInstancia.remove(); mapaSimpleInstancia = null; }
             const mapa = L.map('mapa-3d-simple', { scrollWheelZoom: false }).setView([CENTRO_MAPA_3D[1], CENTRO_MAPA_3D[0]], 8);
             mapaSimpleInstancia = mapa;
-            L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
-                attribution: 'Instituto Geográfico Nacional',
-                tms: true,
-                maxZoom: 18
-            }).addTo(mapa);
+            capaArgenmap().addTo(mapa);
             grupos.forEach(function(g) {
                 const marcador = L.circleMarker([g.lat, g.lon], {
                     radius: 8 + Math.min(12, g.total * 2),
@@ -2024,7 +2050,7 @@
                 container: 'mapa-3d',
                 style: estiloArgenmap(hayOscuro),
                 center: CENTRO_MAPA_3D,
-                zoom: 7.5,
+                zoom: 8.5,
                 pitch: 0,
                 bearing: 0,
                 cooperativeGestures: true
@@ -2034,9 +2060,9 @@
             });
             mapa3D.on('load', function() {
                 if (PREFIERE_MENOS_MOVIMIENTO) {
-                    mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 8.6, pitch: 50, bearing: -15 });
+                    mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 50, bearing: -15 });
                 } else {
-                    mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 8.6, pitch: 50, bearing: -15, duration: 2500, curve: 1.4 });
+                    mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 50, bearing: -15, duration: 2500, curve: 1.4 });
                     mapa3D.once('moveend', iniciarRotacionLenta);
                 }
                 cuandoListo();
@@ -2044,7 +2070,7 @@
         }
 
         function iniciarMapaDeReportes3D() {
-            const soportaWebGL = !!(window.maplibregl && maplibregl.supported());
+            const soportaWebGL = !!window.maplibregl && hayWebGL();
             const boton = document.getElementById('btn-vista-3d');
             const estado = document.getElementById('mapa-3d-estado');
 
@@ -2093,7 +2119,11 @@
                 cargarDatos();
             }
         }
-        iniciarMapaDeReportes3D();
+        try {
+            iniciarMapaDeReportes3D();
+        } catch (err) {
+            console.error('No se pudo iniciar el mapa 3D de reportes', err);
+        }
 
         // ── 📅 ASÍ ESTUVO EL CIELO: cronología (semana en grilla / por evento) ──
         const TIPOS_EVENTO_CRON = ['lluvia', 'rocio', 'escarcha', 'niebla', 'granizo'];
@@ -2158,6 +2188,20 @@
         const DIAS_SEMANA_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         const FRANJAS_CRON = [['manana', '🌅'], ['tarde', '🌞'], ['noche', '🌙']];
 
+        // Abrevia el nombre oficial de la escuela para que entre en la columna
+        // angosta de la grilla (ej. "Escuela de Enseñanza Primaria N°23..." ->
+        // "EP N°23..."); el nombre completo queda en el title (tooltip).
+        function nombreCortoEscuela(nombre) {
+            if (!nombre) return 'Otro lugar';
+            let corto = nombre
+                .replace(/Escuela de Enseñanza Primaria/i, 'EP')
+                .replace(/Escuela Primaria/i, 'EP')
+                .replace(/Escuela de Enseñanza Secundaria( Técnica)?/i, 'ES')
+                .replace(/['"“”].*?['"“”]/, '')
+                .trim();
+            return corto.length > 16 ? corto.slice(0, 15) + '…' : corto;
+        }
+
         function iconoDeReporte(r) {
             const el = document.createElement('span');
             el.className = 'cron-icono-reporte';
@@ -2199,14 +2243,27 @@
                 return nombresPorClave.get(a).localeCompare(nombresPorClave.get(b));
             });
 
+            // Cabecera en 2 filas: arriba el día (una celda que abarca sus 3
+            // franjas), abajo 🌅/☀️/🌙. La celda vacía de la esquina abarca
+            // las 2 filas de cabecera, para que la columna de escuelas
+            // arranque recién en la fila 3.
             const cabeceraVacia = document.createElement('div');
             cabeceraVacia.className = 'cron-celda cron-cabecera cron-celda-escuela';
+            cabeceraVacia.style.gridRow = 'span 2';
             grilla.appendChild(cabeceraVacia);
             for (let d = 0; d < 7; d++) {
-                FRANJAS_CRON.forEach(function(franja, fi) {
+                const fecha = new Date(desde); fecha.setDate(fecha.getDate() + d);
+                const cabDia = document.createElement('div');
+                cabDia.className = 'cron-celda cron-cabecera-dia';
+                cabDia.style.gridColumn = 'span 3';
+                cabDia.textContent = DIAS_SEMANA_CORTOS[d] + ' ' + fecha.getDate();
+                grilla.appendChild(cabDia);
+            }
+            for (let d = 0; d < 7; d++) {
+                FRANJAS_CRON.forEach(function(franja) {
                     const cab = document.createElement('div');
                     cab.className = 'cron-celda cron-cabecera';
-                    cab.textContent = fi === 1 ? DIAS_SEMANA_CORTOS[d] : franja[1];
+                    cab.textContent = franja[1];
                     grilla.appendChild(cab);
                 });
             }
@@ -2221,9 +2278,11 @@
             }
 
             claves.forEach(function(clave) {
+                const nombreCompleto = nombresPorClave.get(clave);
                 const nombreFila = document.createElement('div');
                 nombreFila.className = 'cron-celda cron-celda-escuela';
-                nombreFila.textContent = nombresPorClave.get(clave);
+                nombreFila.textContent = nombreCortoEscuela(nombreCompleto);
+                nombreFila.title = nombreCompleto;
                 grilla.appendChild(nombreFila);
 
                 for (let d = 0; d < 7; d++) {
@@ -2388,9 +2447,7 @@
             const puntos = [];
             const vistos = new Set();
             const mapa = L.map(idMapa, { scrollWheelZoom: false, zoomControl: false }).setView([-35.1, -57.65], 8);
-            L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
-                attribution: 'Instituto Geográfico Nacional', tms: true, maxZoom: 18
-            }).addTo(mapa);
+            capaArgenmap().addTo(mapa);
             ev.reportes.forEach(function(r) {
                 const clave = r.escuela || 'otros';
                 if (vistos.has(clave) || r.lat == null) return;
@@ -2594,10 +2651,14 @@
                 .catch(function() { estado.textContent = 'No se pudo cargar el evento.'; });
         }
 
-        actualizarBotonesTipoCron();
-        mostrarVistaCron('semana');
-        cargarYPintarSemana();
-        manejarHashEventoCron();
+        try {
+            actualizarBotonesTipoCron();
+            mostrarVistaCron('semana');
+            cargarYPintarSemana();
+            manejarHashEventoCron();
+        } catch (err) {
+            console.error('No se pudo iniciar la cronología de reportes', err);
+        }
 
         cargarReportes();
     </script>
