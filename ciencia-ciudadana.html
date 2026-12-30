@@ -168,6 +168,10 @@
             justify-content: flex-start;
             text-align: left;
             padding-left: 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
         }
         .cron-cabecera {
             font-size: 9px;
@@ -333,7 +337,7 @@
                     <p class="text-xs md:text-sm font-bold text-slate-300 mt-2">Reportes de chicos y docentes del proyecto · datos aprobados por coordinadores</p>
                 </div>
 
-                <button id="btn-vista-3d" type="button" class="absolute bottom-4 right-4 md:top-6 md:right-6 md:bottom-auto bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
+                <button id="btn-vista-3d" type="button" class="absolute bottom-4 left-4 md:top-6 md:left-auto md:right-6 md:bottom-auto bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
                     Vista simple
                 </button>
 
@@ -1112,10 +1116,16 @@
         // que armamos el mapa valor-del-select -> id a partir de GET /escuelas
         // ("planilla" es justo ese valor, para no tener que tocar el <select>).
         let planillaAId = {};
+        // Inversa, para la cronología: id de escuela -> nombre corto fijo (ver
+        // NOMBRE_CORTO_POR_PLANILLA), sin depender de recortar el nombre
+        // completo (dos escuelas pueden empezar igual y volverse indistinguibles).
+        let idAPlanilla = {};
         fetch(SERVIDOR_URL + '/api/comunidad/escuelas')
             .then(function(r) { return r.json(); })
             .then(function(lista) {
-                lista.forEach(function(e) { if (e.planilla) planillaAId[e.planilla] = e.id; });
+                lista.forEach(function(e) {
+                    if (e.planilla) { planillaAId[e.planilla] = e.id; idAPlanilla[e.id] = e.planilla; }
+                });
             })
             .catch(function(e) { console.error('No se pudo cargar la lista de escuelas del servidor', e); });
 
@@ -2188,18 +2198,27 @@
         const DIAS_SEMANA_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         const FRANJAS_CRON = [['manana', '🌅'], ['tarde', '🌞'], ['noche', '🌙']];
 
-        // Abrevia el nombre oficial de la escuela para que entre en la columna
-        // angosta de la grilla (ej. "Escuela de Enseñanza Primaria N°23..." ->
-        // "EP N°23..."); el nombre completo queda en el title (tooltip).
-        function nombreCortoEscuela(nombre) {
-            if (!nombre) return 'Otro lugar';
-            let corto = nombre
-                .replace(/Escuela de Enseñanza Primaria/i, 'EP')
-                .replace(/Escuela Primaria/i, 'EP')
-                .replace(/Escuela de Enseñanza Secundaria( Técnica)?/i, 'ES')
-                .replace(/['"“”].*?['"“”]/, '')
-                .trim();
-            return corto.length > 16 ? corto.slice(0, 15) + '…' : corto;
+        // Nombres cortos fijos para la columna angosta de la grilla (recortar
+        // el nombre completo con "…" dejaba escuelas indistinguibles, ej. "EP
+        // N°23 (Los Ta…" y "EP N°20 / ES N°…"). Clave = "planilla" (el mismo
+        // valor del <select> del formulario, ver planillaAId/idAPlanilla).
+        const NOMBRE_CORTO_POR_PLANILLA = {
+            'EP 10': 'EP 10 Arditi',
+            'EP 2': 'EP 2 Monte Veloz',
+            'EP 20 / ES 7': 'EP 20 La Hermosura',
+            'EP 21': 'EP 21 Starace',
+            'EP 23 Bavio': 'EP 23 Bavío',
+            'EP 23 Los Talas': 'EP 23 Los Talas',
+            'EP 24': 'EP 24 Payró',
+            'EP 26': 'EP 26 Vergara',
+            'EP 27': 'EP 27 El Destino',
+            'EP 34': 'EP 34 Malagamba',
+            'San Vicente': 'San Vicente de Paul'
+        };
+        function nombreCortoEscuela(idEscuela, nombreCompleto) {
+            const planilla = idAPlanilla[idEscuela];
+            if (planilla && NOMBRE_CORTO_POR_PLANILLA[planilla]) return NOMBRE_CORTO_POR_PLANILLA[planilla];
+            return nombreCompleto || 'Otro lugar';
         }
 
         function iconoDeReporte(r) {
@@ -2281,7 +2300,7 @@
                 const nombreCompleto = nombresPorClave.get(clave);
                 const nombreFila = document.createElement('div');
                 nombreFila.className = 'cron-celda cron-celda-escuela';
-                nombreFila.textContent = nombreCortoEscuela(nombreCompleto);
+                nombreFila.textContent = nombreCortoEscuela(clave, nombreCompleto);
                 nombreFila.title = nombreCompleto;
                 grilla.appendChild(nombreFila);
 
