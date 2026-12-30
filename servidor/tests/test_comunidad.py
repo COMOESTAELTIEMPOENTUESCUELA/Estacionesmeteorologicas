@@ -86,6 +86,16 @@ def test_enviar_y_publicar(buzon, cuentas, monkeypatch):  # noqa: F811
     assert pub[0]["escuela_nombre"] == "EP N°23 (Bavío)" and pub[0]["lat"] == -35.0254
     assert pub[0]["cielo"]["octas"] == 5 and pub[0]["cielo"]["nubes"] == ["cumulus", "cirrus"]
     assert c.get(pub[0]["foto_url"]).headers["content-type"] == "image/jpeg"
+    # Filtros de la cronología: por tipo, escuela y período (días argentinos).
+    from datetime import datetime, timedelta
+    from meteo.ingesta.base import HORA_ARG
+    hoy = datetime.now(HORA_ARG).date()
+    assert len(c.get("/api/comunidad/reportes?tipo=cielo,niebla&escuela=ep23_bavio").json()) == 1
+    assert c.get("/api/comunidad/reportes?tipo=niebla").json() == []
+    assert c.get("/api/comunidad/reportes?escuela=ep34_malagamba").json() == []
+    assert len(c.get(f"/api/comunidad/reportes?desde={hoy}&hasta={hoy}").json()) == 1
+    assert c.get(f"/api/comunidad/reportes?desde={hoy - timedelta(days=9)}&hasta={hoy - timedelta(days=8)}").json() == []
+    assert c.get(f"/api/comunidad/reportes?desde={hoy}&hasta={hoy - timedelta(days=1)}").status_code == 400
     assert any(e["id"] == "ep23_bavio" for e in c.get("/api/comunidad/escuelas").json())
 
 

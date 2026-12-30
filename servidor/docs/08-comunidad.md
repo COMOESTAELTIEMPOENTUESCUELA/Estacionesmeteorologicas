@@ -47,7 +47,7 @@ cuál) · `403` no vino de la página · `413` muy grande · `429` demasiados en
 ### Leer
 
 - `GET /api/comunidad/escuelas` → `[{"id", "nombre", "planilla", "lat", "lon"}]` (`planilla` = el valor del `<select>` actual, por ejemplo `"EP 23 Bavio"`) (sale de `config/estaciones.yaml`, `comunidad.escuelas`).
-- `GET /api/comunidad/reportes?dias=7` → lo aprobado: `id, ts (UTC), tipo, escuela, escuela_nombre, lat, lon, cielo, lluvia_mm, instrumento, periodo, resumen, foto_url`.
+- `GET /api/comunidad/reportes?dias=7` (o `?desde=2026-12-10&hasta=2026-12-12`, días argentinos; filtros opcionales `tipo=niebla,rocio` y `escuela=ep23_bavio,ep34_malagamba`) → lo aprobado: `id, ts (UTC), tipo, escuela, escuela_nombre, lat, lon, cielo, lluvia_mm, instrumento, periodo, resumen, foto_url`.
 - `GET /api/comunidad/fotos/{id}.jpg` → la foto, solo si el reporte está aprobado.
 
 ### Moderar (coordinadores, con sesión; los POST llevan `X-Pedido: libreta`)

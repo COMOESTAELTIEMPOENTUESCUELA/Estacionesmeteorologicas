@@ -34,7 +34,7 @@ import json
 import logging
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -42,6 +42,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from psycopg.types.json import Jsonb
+from ..ingesta.base import HORA_ARG
 
 from . import cuentas as c
 
@@ -365,14 +366,31 @@ def _publico(f):
 
 
 @router.get("/api/comunidad/reportes")
-def listar_aprobados(dias: int = 7):
-    dias = max(1, min(dias, 400))
+def listar_aprobados(dias: int = 7, desde: date | None = None, hasta: date | None = None,
+                     tipo: str = "", escuela: str = ""):
+    """Lo aprobado. Período: los últimos `dias`, o de `desde` a `hasta` (días
+    argentinos, para mirar un evento pasado). `tipo` y `escuela`: uno o varios,
+    separados por coma (ej. tipo=niebla,rocio)."""
+    if desde or hasta:
+        hasta = hasta or datetime.now(HORA_ARG).date()
+        desde = desde or hasta
+        if hasta < desde or (hasta - desde).days > 400:
+            raise HTTPException(400, "Período inválido (hasta 400 días)")
+        t0 = datetime.combine(desde, time(0), HORA_ARG)
+        t1 = datetime.combine(hasta + timedelta(days=1), time(0), HORA_ARG)
+    else:
+        t1 = datetime.now(timezone.utc) + timedelta(minutes=5)
+        t0 = t1 - timedelta(days=max(1, min(dias, 400)))
+    tipos = [x for x in tipo.split(",") if x in TIPOS]
+    escuelas_ = [x for x in escuela.split(",") if x][:50]
     filas = c._leer("""
         SELECT id, ts, tipo, escuela, escuela_id, lat, lon, cielo, lluvia_mm, instrumento, periodo,
                resumen, foto, imagen_url
         FROM reporte_comunidad
-        WHERE estado = 'aprobado' AND ts > now() - make_interval(days => %s)
-        ORDER BY ts DESC LIMIT 2000""", (dias,))
+        WHERE estado = 'aprobado' AND ts >= %s AND ts < %s
+          AND (%s::text[] = '{}' OR tipo = ANY(%s::text[]))
+          AND (%s::text[] = '{}' OR escuela_id = ANY(%s::text[]))
+        ORDER BY ts DESC LIMIT 2000""", (t0, t1, tipos, tipos, escuelas_, escuelas_))
     return JSONResponse([_publico(f) for f in filas], headers={"Cache-Control": "public, max-age=60"})
 
 
