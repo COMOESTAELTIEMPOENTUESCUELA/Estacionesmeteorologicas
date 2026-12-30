@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔭 Mirá el cielo con el celu · ¿Como esta el tiempo en tu escuela?</title>
+    <link rel="icon" type="image/jpeg" href="imagenes/Logo1.jpg">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        html, body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #0f172a;
+            overflow: hidden;
+            height: 100%;
+        }
+        .kid-btn { border-bottom-width: 6px; transition: all .2s cubic-bezier(.34,1.56,.64,1); }
+        .kid-btn:active { border-bottom-width: 0; transform: translateY(6px); }
+
+        #video-camara { object-fit: cover; }
+        #vista-ar.sin-camara {
+            background: linear-gradient(to bottom, #38bdf8 0%, #bae6fd 60%, #e0f2fe 100%);
+        }
+        #lienzo-ar { touch-action: none; }
+
+        .tab-herramienta { opacity: .55; transition: all .15s; }
+        .tab-herramienta.activo { opacity: 1; transform: translateY(-3px); }
+
+        .chip-nube-ar { flex-shrink: 0; }
+        .chip-nube-ar.activo { outline: 3px solid #0ea5e9; }
+
+        .sector-pregunta-btn:active { transform: scale(.95); }
+
+        /* Cartel grande de seguridad: no debe poder "tocarse sin querer" */
+        #gate { -webkit-user-select: none; user-select: none; }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- PASO 1: aviso de seguridad + privacidad, antes de pedir cualquier permiso. -->
+    <div id="gate" class="fixed inset-0 z-50 bg-slate-900 flex flex-col items-center justify-center p-6 text-center gap-5 overflow-y-auto">
+        <a href="ciencia-ciudadana.html" class="absolute top-4 left-4 text-slate-400 hover:text-white font-bold text-sm flex items-center gap-1">
+            ← Volver
+        </a>
+
+        <div class="text-6xl">🔭</div>
+        <h1 class="text-2xl md:text-3xl font-black">Mirá el cielo con el celu</h1>
+
+        <div class="bg-red-500/15 border-4 border-red-500 rounded-3xl p-5 max-w-md">
+            <p class="text-3xl mb-2">⚠️</p>
+            <p class="font-black text-red-300 text-lg leading-snug">Nunca mires el sol directamente,<br>ni con el celular ni sin él.</p>
+        </div>
+
+        <div class="bg-sky-500/15 border-4 border-sky-400 rounded-3xl p-5 max-w-md">
+            <p class="text-2xl mb-1">📷</p>
+            <p class="font-bold text-sky-200 text-sm leading-snug">La cámara solo se ve en tu celu.<br>No se graba ni se manda a ningún lado.</p>
+        </div>
+
+        <p class="text-xs text-slate-400 max-w-sm">Vamos a pedirte permiso para usar la cámara, la brújula del celular y tu ubicación. Si no los das, igual podés usar las herramientas arrastrando con el dedo.</p>
+
+        <button id="btn-empezar" type="button" class="kid-btn bg-sky-500 hover:bg-sky-400 border-sky-700 text-white font-black text-lg px-8 py-4 rounded-full shadow-lg">
+            ¡Empezar! 🔭
+        </button>
+        <p id="gate-estado" class="text-xs font-bold text-slate-400 h-4"></p>
+    </div>
+
+    <!-- PASO 2: vista de realidad aumentada -->
+    <div id="vista-ar" class="fixed inset-0 hidden">
+        <video id="video-camara" autoplay playsinline muted class="absolute inset-0 w-full h-full hidden"></video>
+        <canvas id="lienzo-ar" class="absolute inset-0 w-full h-full"></canvas>
+
+        <!-- Banner de modo manual (solo si no hay sensores) -->
+        <div id="aviso-manual" class="hidden absolute top-14 inset-x-0 text-center px-4">
+            <span class="bg-black/60 text-xs font-bold px-4 py-2 rounded-full inline-block">📱 Sin sensores: arrastrá con el dedo para mirar alrededor</span>
+        </div>
+
+        <!-- Barra superior -->
+        <div class="absolute top-0 inset-x-0 p-3 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent">
+            <a href="ciencia-ciudadana.html" class="bg-white/15 hover:bg-white/25 font-black text-sm px-4 py-2 rounded-full">← Volver</a>
+            <button id="btn-ajustes" type="button" class="bg-white/15 hover:bg-white/25 font-black text-lg w-10 h-10 rounded-full">⚙️</button>
+        </div>
+
+        <!-- Panel de ajustes (Calibrar + Campo de visión) -->
+        <div id="panel-ajustes" class="hidden absolute top-16 right-3 bg-slate-900/95 border-4 border-slate-700 rounded-3xl p-4 w-64 z-20">
+            <button id="btn-calibrar" type="button" class="w-full bg-yellow-400 hover:bg-yellow-300 text-yellow-950 font-black text-sm px-4 py-3 rounded-2xl mb-3">📐 Calibrar con el sol</button>
+            <p class="text-xs font-bold text-slate-300 mb-1">Campo de visión: <span id="fov-numero">63</span>°</p>
+            <div class="flex gap-2">
+                <button id="btn-fov-menos" type="button" class="flex-1 bg-slate-700 hover:bg-slate-600 font-black py-2 rounded-xl">−</button>
+                <button id="btn-fov-mas" type="button" class="flex-1 bg-slate-700 hover:bg-slate-600 font-black py-2 rounded-xl">+</button>
+            </div>
+            <p id="estado-ubicacion" class="text-[11px] font-bold text-slate-400 mt-3"></p>
+        </div>
+
+        <!-- Panel de calibración -->
+        <div id="panel-calibrar" class="hidden absolute inset-0 z-30 bg-slate-950/90 flex items-center justify-center p-6">
+            <div class="bg-white text-slate-800 rounded-3xl p-6 max-w-sm text-center">
+                <p class="text-4xl mb-2">☀️</p>
+                <p class="font-black text-lg mb-2">Calibrar con el sol</p>
+                <p class="font-bold text-sm text-slate-600 mb-4">Apuntá el celu hacia el sol, <b>de costado, sin mirarlo directamente</b>, y tocá "Listo".</p>
+                <div class="flex gap-2">
+                    <button id="btn-calibrar-cancelar" type="button" class="flex-1 bg-slate-100 hover:bg-slate-200 font-black py-3 rounded-2xl">Cancelar</button>
+                    <button id="btn-calibrar-listo" type="button" class="flex-1 bg-sky-500 hover:bg-sky-400 text-white font-black py-3 rounded-2xl">Listo</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal "¿Cómo lo calculé?" -->
+        <div id="modal-triangulo" class="hidden absolute inset-0 z-30 bg-slate-950/90 flex items-center justify-center p-6">
+            <div class="bg-white text-slate-800 rounded-3xl p-6 max-w-sm text-center">
+                <p class="font-black text-lg mb-3">¿Cómo lo calculé?</p>
+                <div id="dibujo-triangulo" class="mx-auto mb-3"></div>
+                <p class="text-xs font-bold text-slate-600 mb-4">Con la altura de la nube y el ángulo al que la ves, un triángulo rectángulo nos da la distancia: <b>distancia = altura ÷ tangente(ángulo)</b>.</p>
+                <button id="btn-cerrar-triangulo" type="button" class="bg-sky-500 hover:bg-sky-400 text-white font-black px-6 py-3 rounded-2xl">Entendido</button>
+            </div>
+        </div>
+
+        <!-- Selector manual de escuela (si no hay ubicación) -->
+        <div id="panel-escuela-manual" class="hidden absolute inset-0 z-30 bg-slate-950/90 flex items-center justify-center p-6">
+            <div class="bg-white text-slate-800 rounded-3xl p-6 max-w-sm text-center w-full">
+                <p class="font-black text-lg mb-2">📍 ¿Desde dónde mirás el cielo?</p>
+                <p class="text-xs font-bold text-slate-500 mb-4">No pudimos usar tu ubicación. Elegí tu escuela para calcular distancias y la posición del sol.</p>
+                <select id="select-escuela-manual" class="w-full border-4 border-slate-100 p-3 rounded-2xl font-bold text-slate-700 bg-slate-50 mb-4"></select>
+                <button id="btn-escuela-manual-listo" type="button" class="bg-sky-500 hover:bg-sky-400 text-white font-black px-6 py-3 rounded-2xl w-full">Listo</button>
+            </div>
+        </div>
+
+        <!-- Panel propio de cada herramienta -->
+        <div id="panel-herramienta" class="absolute bottom-20 inset-x-0 px-4"></div>
+
+        <!-- Pestañas -->
+        <div id="tabs" class="absolute bottom-0 inset-x-0 flex bg-black/70 border-t-4 border-slate-800">
+            <button data-tool="brujula" class="tab-herramienta activo flex-1 py-3 flex flex-col items-center gap-0.5">
+                <span class="text-2xl">🧭</span><span class="text-[10px] font-black">Brújula</span>
+            </button>
+            <button data-tool="distancia" class="tab-herramienta flex-1 py-3 flex flex-col items-center gap-0.5">
+                <span class="text-2xl">📏</span><span class="text-[10px] font-black">Nube</span>
+            </button>
+            <button data-tool="octas" class="tab-herramienta flex-1 py-3 flex flex-col items-center gap-0.5">
+                <span class="text-2xl">🥧</span><span class="text-[10px] font-black">Octas</span>
+            </button>
+            <button data-tool="sol" class="tab-herramienta flex-1 py-3 flex flex-col items-center gap-0.5">
+                <span class="text-2xl">☀️</span><span class="text-[10px] font-black">Sol</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ─── Constantes y estado compartido ──────────────────────────────────
+        const SERVIDOR_URL = 'https://meteo-fcag.tail6408fd.ts.net';
+        const TIMEZONE_ARGENTINA = -3;
+        // La brújula del celular marca el norte MAGNÉTICO; en la zona de La
+        // Plata hay que sumar unos -9° para llevarlo al norte geográfico (el
+        // que usamos para todos los cálculos de rumbo/posición solar).
+        const DECLINACION_MAGNETICA = -9;
+
+        // Mismos "slugs" que ciencia-ciudadana.html/el servidor, con la altura
+        // de base típica de cada tipo (en km) para la herramienta de distancia.
+        const NUBES = [
+            { slug: 'cumulus', facil: 'Algodones esponjosos', emoji: '⛅', alturaKm: 1 },
+            { slug: 'stratus', facil: 'Manta gris pareja', emoji: '☁️', alturaKm: 0.5 },
+            { slug: 'stratocumulus', facil: 'Techo de panqueques', emoji: '🌥️', alturaKm: 1 },
+            { slug: 'nimbostratus', facil: 'Manta oscura de lluvia', emoji: '🌧️', alturaKm: 1 },
+            { slug: 'altocumulus', facil: 'Ovejitas en fila', emoji: '🐑', alturaKm: 3 },
+            { slug: 'altostratus', facil: 'Vidrio esmerilado', emoji: '🌫️', alturaKm: 3 },
+            { slug: 'cirrus', facil: 'Plumas finitas', emoji: '🪶', alturaKm: 8 },
+            { slug: 'cumulonimbus', facil: 'Torre de tormenta', emoji: '⛈️', alturaKm: 1 }
+        ];
+
+        let FOV_H = 63; // grados, ajustable
+        let lat = null, lon = null;
+        let escuelas = [];
+
+        let rumboBrutoSuavizado = 0; // rumbo del sensor, ya promediado, SIN declinación ni calibración
+        let ajusteCalibracion = 0;
+        let rumboActual = 0;   // lo que se usa para proyectar (con declinación + calibración ya aplicadas)
+        let elevacionActual = 0;
+        let recibioOrientacion = false;
+        let modoManual = false;
+
+        let herramientaActual = 'brujula';
+
+        function normalizar360(x) { return ((x % 360) + 360) % 360; }
+        // Diferencia angular con signo, en (-180, 180], para no romperse cerca de 0°/360°.
+        function diferenciaAngular(a, b) { return ((a - b + 540) % 360) - 180; }
+
+        // ─── Posición solar (misma fórmula que ciencia-ciudadana.html) ───────
+        function diaDelAnio(fecha) {
+            const inicio = new Date(fecha.getFullYear(), 0, 1);
+            return Math.floor((fecha - inicio) / 86400000) + 1;
+        }
+        function posicionSolar(latitud, longitud, fechaLocal) {
+            const rad = Math.PI / 180;
+            const n = diaDelAnio(fechaLocal);
+            const declinacion = 23.45 * Math.sin(rad * (360 / 365) * (284 + n));
+            const B = rad * (360 / 365) * (n - 81);
+            const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+            const meridianoHuso = 15 * TIMEZONE_ARGENTINA;
+            const correccionMin = 4 * (longitud - meridianoHuso) + eot;
+            const horaLocal = fechaLocal.getHours() + fechaLocal.getMinutes() / 60;
+            const horaSolar = horaLocal + correccionMin / 60;
+            const anguloHorario = 15 * (horaSolar - 12);
+            const latR = latitud * rad, decR = declinacion * rad, haR = anguloHorario * rad;
+            const elevacionR = Math.asin(Math.sin(decR) * Math.sin(latR) + Math.cos(decR) * Math.cos(latR) * Math.cos(haR));
+            let cosAz = (Math.sin(decR) - Math.sin(latR) * Math.sin(elevacionR)) / (Math.cos(latR) * Math.cos(elevacionR));
+            cosAz = Math.max(-1, Math.min(1, cosAz));
+            let azimut = Math.acos(cosAz) / rad;
+            if (anguloHorario > 0) azimut = 360 - azimut;
+            return { elevacion: elevacionR / rad, azimut: azimut };
+        }
+        function calcularProximaSalida(latitud, longitud, desde) {
+            let t = new Date(desde);
+            for (let i = 0; i < 720; i++) { // hasta 24hs, de a 2 min
+                t = new Date(t.getTime() + 2 * 60000);
+                if (posicionSolar(latitud, longitud, t).elevacion > 0) return t;
+            }
+            return null;
+        }
+        function formatoHHMM(fecha) {
+            if (!fecha) return '¿?';
+            return String(fecha.getHours()).padStart(2, '0') + ':' + String(fecha.getMinutes()).padStart(2, '0');
+        }
+
+        // ─── Distancia y rumbo entre dos puntos (fórmulas estándar) ──────────
+        function distanciaHaversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371, rad = Math.PI / 180;
+            const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+        function rumboInicialGrados(lat1, lon1, lat2, lon2) {
+            const rad = Math.PI / 180;
+            const y = Math.sin((lon2 - lon1) * rad) * Math.cos(lat2 * rad);
+            const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos((lon2 - lon1) * rad);
+            return normalizar360(Math.atan2(y, x) / rad);
+        }
+
+        // ─── Proyección de un punto del cielo (rumbo az, elevación el) a la
+        // pantalla, según hacia dónde está apuntando el celu ahora mismo. ────
+        function proyectar(az, el, canvas) {
+            const ancho = canvas.width, alto = canvas.height;
+            const fovV = FOV_H * (alto / Math.max(1, ancho));
+            const dAz = diferenciaAngular(az, rumboActual);
+            const x = ancho / 2 + (dAz / FOV_H) * ancho;
+            const y = alto / 2 - ((el - elevacionActual) / fovV) * alto;
+            return { x: x, y: y, dentroDeVista: Math.abs(dAz) < FOV_H * 0.85 };
+        }
+
+        // ─── Cámara ───────────────────────────────────────────────────────
+        async function iniciarCamara() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                const video = document.getElementById('video-camara');
+                video.srcObject = stream;
+                await video.play();
+                video.classList.remove('hidden');
+                return true;
+            } catch (e) {
+                console.error('No se pudo usar la cámara', e);
+                return false;
+            }
+        }
+
+        // ─── Orientación (brújula + inclinación) ─────────────────────────────
+        const TAMANO_BUFFER = 6;
+        let bufSin = [], bufCos = [], bufElev = [];
+        function registrarLecturaOrientacion(rumboBruto, elevacionBruta) {
+            recibioOrientacion = true;
+            bufSin.push(Math.sin(rumboBruto * Math.PI / 180));
+            bufCos.push(Math.cos(rumboBruto * Math.PI / 180));
+            bufElev.push(elevacionBruta);
+            if (bufSin.length > TAMANO_BUFFER) { bufSin.shift(); bufCos.shift(); bufElev.shift(); }
+            const sumaSin = bufSin.reduce(function(a, b) { return a + b; }, 0);
+            const sumaCos = bufCos.reduce(function(a, b) { return a + b; }, 0);
+            rumboBrutoSuavizado = normalizar360(Math.atan2(sumaSin, sumaCos) / (Math.PI / 180));
+            const elevacionSuavizada = bufElev.reduce(function(a, b) { return a + b; }, 0) / bufElev.length;
+            elevacionActual = Math.max(-90, Math.min(90, elevacionSuavizada));
+            rumboActual = normalizar360(rumboBrutoSuavizado + DECLINACION_MAGNETICA + ajusteCalibracion);
+        }
+        function manejarOrientacionIOS(e) {
+            if (typeof e.webkitCompassHeading === 'number') {
+                registrarLecturaOrientacion(e.webkitCompassHeading, (e.beta || 0) - 90);
+            }
+        }
+        function manejarOrientacionAndroid(e) {
+            if (e.alpha == null) return;
+            registrarLecturaOrientacion(normalizar360(360 - e.alpha), (e.beta || 0) - 90);
+        }
+        async function pedirPermisoOrientacion() {
+            if (typeof DeviceOrientationEvent === 'undefined') return false;
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                // iPhone: hace falta pedir permiso explícito desde un botón.
+                try {
+                    const resultado = await DeviceOrientationEvent.requestPermission();
+                    if (resultado === 'granted') {
+                        window.addEventListener('deviceorientation', manejarOrientacionIOS);
+                        return true;
+                    }
+                } catch (e) { console.error('Permiso de orientación denegado', e); }
+                return false;
+            }
+            // Android y el resto: no suele hacer falta pedir permiso.
+            window.addEventListener('deviceorientationabsolute', manejarOrientacionAndroid);
+            setTimeout(function() {
+                // Si en un ratito no llegó nada "absoluto", probamos con el genérico
+                // (algunos navegadores Android solo disparan ese).
+                if (!recibioOrientacion) window.addEventListener('deviceorientation', manejarOrientacionAndroid);
+            }, 1200);
+            return true;
+        }
+
+        // ─── Modo manual (arrastrar con el dedo): cuando no hay cámara o no
+        // llegan lecturas de orientación en un par de segundos. ──────────────
+        function activarModoManual() {
+            if (modoManual) return;
+            modoManual = true;
+            document.getElementById('aviso-manual').classList.remove('hidden');
+            const lienzo = document.getElementById('lienzo-ar');
+            let arrastrando = false, ultimoX = 0, ultimoY = 0;
+            lienzo.addEventListener('pointerdown', function(e) { arrastrando = true; ultimoX = e.clientX; ultimoY = e.clientY; });
+            window.addEventListener('pointermove', function(e) {
+                if (!arrastrando) return;
+                const dx = e.clientX - ultimoX, dy = e.clientY - ultimoY;
+                ultimoX = e.clientX; ultimoY = e.clientY;
+                rumboActual = normalizar360(rumboActual - dx * 0.25);
+                elevacionActual = Math.max(-90, Math.min(90, elevacionActual + dy * 0.25));
+            });
+            window.addEventListener('pointerup', function() { arrastrando = false; });
+            window.addEventListener('pointercancel', function() { arrastrando = false; });
+        }
+
+        // ─── Ubicación (GPS, o la escuela elegida a mano) ────────────────────
+        function obtenerUbicacion() {
+            return new Promise(function(resolve) {
+                if (!navigator.geolocation) { resolve(false); return; }
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) { lat = pos.coords.latitude; lon = pos.coords.longitude; resolve(true); },
+                    function() { resolve(false); },
+                    { timeout: 6000, maximumAge: 300000 }
+                );
+            });
+        }
+        function mostrarSelectorEscuelaManual() {
+            const select = document.getElementById('select-escuela-manual');
+            select.innerHTML = escuelas.map(function(e) {
+                return '<option value="' + e.id + '">' + e.nombre + '</option>';
+            }).join('');
+            document.getElementById('panel-escuela-manual').classList.remove('hidden');
+        }
+        document.getElementById('btn-escuela-manual-listo').addEventListener('click', function() {
+            const id = document.getElementById('select-escuela-manual').value;
+            const e = escuelas.find(function(x) { return String(x.id) === String(id); });
+            if (e) { lat = e.lat; lon = e.lon; }
+            document.getElementById('panel-escuela-manual').classList.add('hidden');
+        });
+
+        // ─── Calibración con el sol ───────────────────────────────────────
+        document.getElementById('btn-calibrar').addEventListener('click', function() {
+            document.getElementById('panel-ajustes').classList.add('hidden');
+            document.getElementById('panel-calibrar').classList.remove('hidden');
+        });
+        document.getElementById('btn-calibrar-cancelar').addEventListener('click', function() {
+            document.getElementById('panel-calibrar').classList.add('hidden');
+        });
+        document.getElementById('btn-calibrar-listo').addEventListener('click', function() {
+            if (lat != null) {
+                const posSol = posicionSolar(lat, lon, new Date());
+                ajusteCalibracion = diferenciaAngular(posSol.azimut, rumboBrutoSuavizado + DECLINACION_MAGNETICA);
+            }
+            document.getElementById('panel-calibrar').classList.add('hidden');
+        });
+
+        // ─── Ajustes: panel + campo de visión ────────────────────────────
+        document.getElementById('btn-ajustes').addEventListener('click', function() {
+            document.getElementById('panel-ajustes').classList.toggle('hidden');
+        });
+        document.getElementById('btn-fov-menos').addEventListener('click', function() {
+            FOV_H = Math.max(30, FOV_H - 5);
+            document.getElementById('fov-numero').textContent = FOV_H;
+        });
+        document.getElementById('btn-fov-mas').addEventListener('click', function() {
+            FOV_H = Math.min(100, FOV_H + 5);
+            document.getElementById('fov-numero').textContent = FOV_H;
+        });
+
+        // ─── Pestañas / panel de cada herramienta ────────────────────────
+        function mostrarHerramienta(id) {
+            herramientaActual = id;
+            document.querySelectorAll('#tabs button').forEach(function(b) {
+                b.classList.toggle('activo', b.dataset.tool === id);
+            });
+            construirPanelHerramienta(id);
+        }
+        document.querySelectorAll('#tabs button').forEach(function(b) {
+            b.addEventListener('click', function() { mostrarHerramienta(b.dataset.tool); });
+        });
+
+        function construirPanelHerramienta(id) {
+            const cont = document.getElementById('panel-herramienta');
+            cont.innerHTML = '';
+            if (id === 'brujula') construirPanelBrujula(cont);
+            else if (id === 'distancia') construirPanelDistancia(cont);
+            else if (id === 'octas') construirPanelOctas(cont);
+            else if (id === 'sol') construirPanelSol(cont);
+        }
+
+        // ── 🧭 Brújula ──
+        function construirPanelBrujula(cont) {
+            cont.innerHTML = '<p class="text-center text-xs font-bold bg-black/50 inline-block mx-auto px-4 py-2 rounded-full block w-fit">Girá para ver hacia dónde quedan las otras escuelas</p>';
+        }
+        function dibujarBrujula(ctx, canvas) {
+            const RUMBOS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SO', 225], ['O', 270], ['NO', 315]];
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.shadowColor = 'rgba(0,0,0,.7)';
+            ctx.shadowBlur = 5;
+            RUMBOS.forEach(function(r) {
+                const p = proyectar(r[1], 2, canvas);
+                if (!p.dentroDeVista) return;
+                ctx.fillStyle = r[0] === 'N' ? '#fb7185' : '#ffffff';
+                ctx.font = 'bold 22px sans-serif';
+                ctx.fillText(r[0], p.x, p.y);
+            });
+            if (lat != null && escuelas.length) {
+                escuelas.forEach(function(e) {
+                    if (e.lat == null) return;
+                    const rumboEsc = rumboInicialGrados(lat, lon, e.lat, e.lon);
+                    const p = proyectar(rumboEsc, 10, canvas);
+                    if (!p.dentroDeVista) return;
+                    const dist = distanciaHaversineKm(lat, lon, e.lat, e.lon);
+                    if (dist < 0.1) return; // la propia escuela: no marcarla a sí misma
+                    ctx.font = '26px sans-serif';
+                    ctx.fillText('🏫', p.x, p.y);
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.fillText(e.nombre, p.x, p.y + 16);
+                    ctx.fillText(dist.toFixed(1) + ' km', p.x, p.y + 30);
+                });
+            }
+            ctx.restore();
+        }
+
+        // ── 📏 ¿A qué distancia está la nube? ──
+        let nubeElegidaDistancia = NUBES[0];
+        function construirPanelDistancia(cont) {
+            const chips = NUBES.map(function(n) {
+                return '<button type="button" data-slug="' + n.slug + '" class="chip-nube-ar ' + (n.slug === nubeElegidaDistancia.slug ? 'activo' : '') +
+                    ' bg-white/15 rounded-2xl px-3 py-2 text-center"><div class="text-xl">' + n.emoji + '</div><div class="text-[9px] font-black leading-tight w-16">' + n.facil + '</div></button>';
+            }).join('');
+            cont.innerHTML =
+                '<div class="flex gap-2 overflow-x-auto pb-2 mb-2">' + chips + '</div>' +
+                '<div class="bg-black/60 rounded-3xl p-4 text-center">' +
+                    '<p id="resultado-distancia" class="font-black text-sm mb-2">Apuntá a la base de la nube y tocá "Medir"</p>' +
+                    '<div class="flex gap-2">' +
+                        '<button id="btn-medir-distancia" type="button" class="flex-1 bg-sky-500 hover:bg-sky-400 font-black py-3 rounded-2xl">📏 Medir</button>' +
+                        '<button id="btn-como-calcule" type="button" class="bg-white/15 hover:bg-white/25 font-black px-4 py-3 rounded-2xl text-xs">¿Cómo lo calculé?</button>' +
+                    '</div>' +
+                '</div>';
+            cont.querySelectorAll('.chip-nube-ar').forEach(function(chip) {
+                chip.addEventListener('click', function() {
+                    nubeElegidaDistancia = NUBES.find(function(n) { return n.slug === chip.dataset.slug; });
+                    cont.querySelectorAll('.chip-nube-ar').forEach(function(c) { c.classList.remove('activo'); });
+                    chip.classList.add('activo');
+                });
+            });
+            cont.querySelector('#btn-medir-distancia').addEventListener('click', medirDistanciaNube);
+            cont.querySelector('#btn-como-calcule').addEventListener('click', function() { mostrarComoLoCalcule(); });
+        }
+        let ultimaMedicion = null;
+        function medirDistanciaNube() {
+            const angulo = elevacionActual;
+            const resultado = document.getElementById('resultado-distancia');
+            if (!resultado) return;
+            if (angulo <= 0.5) {
+                resultado.textContent = 'Apuntá un poco más arriba, hacia la base de la nube ☝️';
+                ultimaMedicion = null;
+                return;
+            }
+            const distancia = nubeElegidaDistancia.alturaKm / Math.tan(angulo * Math.PI / 180);
+            ultimaMedicion = { angulo: angulo, distancia: distancia, altura: nubeElegidaDistancia.alturaKm };
+            let texto = 'Ángulo: ' + angulo.toFixed(0) + '° · Esa nube está a unos ' + distancia.toFixed(1) + ' km';
+            resultado.textContent = texto;
+            if (angulo < 3) {
+                const aviso = document.createElement('p');
+                aviso.className = 'text-[11px] font-bold text-yellow-300 mt-1';
+                aviso.textContent = '⚠️ Con un ángulo tan chico, el resultado es poco preciso.';
+                resultado.after(aviso);
+            }
+        }
+        function dibujarMiraDistancia(ctx, canvas) {
+            const cx = canvas.width / 2, cy = canvas.height / 2;
+            ctx.save();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(cx - 22, cy); ctx.lineTo(cx + 22, cy); ctx.moveTo(cx, cy - 22); ctx.lineTo(cx, cy + 22); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx, cy, 28, 0, 2 * Math.PI); ctx.stroke();
+            ctx.restore();
+        }
+        function mostrarComoLoCalcule() {
+            const cont = document.getElementById('dibujo-triangulo');
+            const m = ultimaMedicion || { angulo: 20, distancia: NUBES[0].alturaKm / Math.tan(20 * Math.PI / 180), altura: NUBES[0].alturaKm };
+            // Triángulo rectángulo: el observador está en A (abajo a la izquierda),
+            // la base de la nube está justo arriba de B (ángulo recto en B).
+            const anguloDibujo = Math.max(15, Math.min(60, m.angulo));
+            const alto = 110, ancho = alto / Math.tan(anguloDibujo * Math.PI / 180);
+            const anchoClamp = Math.min(200, Math.max(60, ancho));
+            const ax = 20, ay = 140, bx = 20 + anchoClamp, by = 140, cx = bx, cy = 140 - alto;
+            cont.innerHTML =
+                '<svg viewBox="0 0 240 170" width="230" height="160">' +
+                    '<polygon points="' + ax + ',' + ay + ' ' + bx + ',' + by + ' ' + cx + ',' + cy + '" fill="#e0f2fe" stroke="#0ea5e9" stroke-width="3"/>' +
+                    '<text x="' + (bx + 8) + '" y="' + (by - alto / 2) + '" font-size="11" font-weight="900" fill="#0f172a">' + m.altura + ' km</text>' +
+                    '<text x="' + ((ax + bx) / 2 - 10) + '" y="' + (ay + 16) + '" font-size="11" font-weight="900" fill="#0f172a">' + m.distancia.toFixed(1) + ' km</text>' +
+                    '<text x="' + (ax + 22) + '" y="' + (ay - 10) + '" font-size="11" font-weight="900" fill="#0ea5e9">' + m.angulo.toFixed(0) + '°</text>' +
+                    '<text x="' + (cx - 10) + '" y="' + (cy - 8) + '" font-size="16">☁️</text>' +
+                '</svg>';
+            document.getElementById('modal-triangulo').classList.remove('hidden');
+        }
+        document.getElementById('btn-cerrar-triangulo').addEventListener('click', function() {
+            document.getElementById('modal-triangulo').classList.add('hidden');
+        });
+
+        // ── 🥧 Contador de octas ──
+        const NOMBRES_SECTOR = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+        let estadosSector = new Array(8).fill(null); // null | 'tapada' | 'despejada'
+        function sectorActual() { return Math.round(normalizar360(rumboActual) / 45) % 8; }
+        function construirPanelOctas(cont) {
+            cont.innerHTML =
+                '<div class="bg-black/60 rounded-3xl p-4 text-center">' +
+                    '<p class="font-black text-sm mb-1">Mirando hacia: <span id="sector-nombre" class="text-sky-300"></span></p>' +
+                    '<div class="flex gap-2 mb-3">' +
+                        '<button id="btn-sector-tapada" type="button" class="sector-pregunta-btn flex-1 bg-slate-500 hover:bg-slate-400 font-black py-3 rounded-2xl">☁️ Tapada</button>' +
+                        '<button id="btn-sector-despejada" type="button" class="sector-pregunta-btn flex-1 bg-yellow-400 hover:bg-yellow-300 text-yellow-950 font-black py-3 rounded-2xl">☀️ Despejada</button>' +
+                    '</div>' +
+                    '<svg id="rueda-octas-ar" viewBox="0 0 160 160" width="120" height="120" class="mx-auto"></svg>' +
+                    '<p id="octas-contador" class="font-black text-sm mt-1"></p>' +
+                    '<button id="btn-usar-reporte" type="button" class="hidden mt-2 w-full bg-pink-500 hover:bg-pink-400 font-black py-3 rounded-2xl">✅ Usar en mi reporte</button>' +
+                    '<button id="btn-reiniciar-octas" type="button" class="text-[11px] font-bold text-slate-400 underline mt-2">Volver a empezar</button>' +
+                '</div>';
+            cont.querySelector('#btn-sector-tapada').addEventListener('click', function() { registrarSector('tapada'); });
+            cont.querySelector('#btn-sector-despejada').addEventListener('click', function() { registrarSector('despejada'); });
+            cont.querySelector('#btn-reiniciar-octas').addEventListener('click', function() {
+                estadosSector = new Array(8).fill(null);
+                actualizarPanelOctas();
+            });
+            dibujarRuedaOctasAR();
+            actualizarPanelOctas();
+        }
+        function registrarSector(estado) {
+            estadosSector[sectorActual()] = estado;
+            actualizarPanelOctas();
+        }
+        function dibujarRuedaOctasAR() {
+            const svg = document.getElementById('rueda-octas-ar');
+            if (!svg) return;
+            const cx = 80, cy = 80, r = 70;
+            function polar(cx, cy, r, grados) {
+                const rad = (grados - 90) * Math.PI / 180;
+                return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+            }
+            let html = '';
+            for (let i = 0; i < 8; i++) {
+                const inicio = polar(cx, cy, r, i * 45), fin = polar(cx, cy, r, (i + 1) * 45);
+                const d = 'M' + cx + ',' + cy + ' L' + inicio.x + ',' + inicio.y + ' A' + r + ',' + r + ' 0 0,1 ' + fin.x + ',' + fin.y + ' Z';
+                html += '<path id="octa-ar-' + i + '" d="' + d + '" fill="#334155" stroke="#0f172a" stroke-width="2"></path>';
+            }
+            svg.innerHTML = html;
+        }
+        function actualizarPanelOctas() {
+            const nombreEl = document.getElementById('sector-nombre');
+            if (!nombreEl) return;
+            const sector = sectorActual();
+            nombreEl.textContent = NOMBRES_SECTOR[sector];
+            for (let i = 0; i < 8; i++) {
+                const wedge = document.getElementById('octa-ar-' + i);
+                if (!wedge) continue;
+                const estado = estadosSector[i];
+                wedge.setAttribute('fill', estado === 'tapada' ? '#64748b' : estado === 'despejada' ? '#fbbf24' : '#334155');
+                wedge.setAttribute('stroke', i === sector ? '#38bdf8' : '#0f172a');
+                wedge.setAttribute('stroke-width', i === sector ? '4' : '2');
+            }
+            const octas = estadosSector.filter(function(e) { return e === 'tapada'; }).length;
+            const respondidos = estadosSector.filter(function(e) { return e !== null; }).length;
+            document.getElementById('octas-contador').textContent = respondidos + ' de 8 direcciones · ' + octas + ' octavo' + (octas === 1 ? '' : 's') + ' tapado' + (octas === 1 ? '' : 's');
+            const btnUsar = document.getElementById('btn-usar-reporte');
+            const completo = respondidos === 8;
+            btnUsar.classList.toggle('hidden', !completo);
+            if (completo) {
+                btnUsar.onclick = function() { location.href = 'ciencia-ciudadana.html?octas=' + octas + '#enviar-reporte'; };
+            }
+        }
+
+        // ── ☀️ Camino del sol ──
+        function construirPanelSol(cont) {
+            cont.innerHTML = '<p id="estado-sol" class="text-center text-xs font-bold bg-black/50 inline-block mx-auto px-4 py-2 rounded-full block w-fit"></p>';
+        }
+        function dibujarCaminoSol(ctx, canvas) {
+            if (lat == null) return;
+            const ahora = new Date();
+            ctx.save();
+            ctx.lineWidth = 2;
+            let anterior = null;
+            for (let h = 5; h <= 21; h++) {
+                const fecha = new Date(ahora);
+                fecha.setHours(h, 0, 0, 0);
+                const pos = posicionSolar(lat, lon, fecha);
+                if (pos.elevacion < -2) { anterior = null; continue; }
+                const p = proyectar(pos.azimut, pos.elevacion, canvas);
+                if (p.dentroDeVista) {
+                    if (anterior) {
+                        ctx.strokeStyle = 'rgba(250,204,21,.85)';
+                        ctx.beginPath(); ctx.moveTo(anterior.x, anterior.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+                    }
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI); ctx.fill();
+                    ctx.font = 'bold 11px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(h + 'hs', p.x, p.y - 10);
+                }
+                anterior = p;
+            }
+            const posActual = posicionSolar(lat, lon, ahora);
+            const estadoEl = document.getElementById('estado-sol');
+            if (posActual.elevacion > 0) {
+                if (estadoEl) estadoEl.textContent = '';
+                const p = proyectar(posActual.azimut, posActual.elevacion, canvas);
+                if (p.dentroDeVista) {
+                    ctx.font = '38px sans-serif';
+                    ctx.fillText('☀️', p.x, p.y + 12);
+                }
+            } else if (estadoEl) {
+                const salida = calcularProximaSalida(lat, lon, ahora);
+                estadoEl.textContent = 'El sol está bajo el horizonte; sale a las ' + formatoHHMM(salida);
+            }
+            ctx.restore();
+        }
+
+        // ─── Ciclo de dibujo ────────────────────────────────────────────
+        function ajustarTamanioLienzo(canvas) {
+            const w = canvas.clientWidth, h = canvas.clientHeight;
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        }
+        function cicloDibujo() {
+            const canvas = document.getElementById('lienzo-ar');
+            const ctx = canvas.getContext('2d');
+            ajustarTamanioLienzo(canvas);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (herramientaActual === 'brujula') dibujarBrujula(ctx, canvas);
+            else if (herramientaActual === 'distancia') dibujarMiraDistancia(ctx, canvas);
+            else if (herramientaActual === 'octas') actualizarPanelOctas(); // solo actualiza textos/rueda, no dibuja en el lienzo
+            else if (herramientaActual === 'sol') dibujarCaminoSol(ctx, canvas);
+            requestAnimationFrame(cicloDibujo);
+        }
+
+        // ─── Arranque ─────────────────────────────────────────────────────
+        fetch(SERVIDOR_URL + '/api/comunidad/escuelas')
+            .then(function(r) { return r.json(); })
+            .then(function(lista) { escuelas = lista || []; })
+            .catch(function(e) { console.error('No se pudo cargar la lista de escuelas del servidor', e); });
+
+        document.getElementById('btn-empezar').addEventListener('click', async function() {
+            const estado = document.getElementById('gate-estado');
+            estado.textContent = 'Pidiendo permisos...';
+
+            const tieneCamara = await iniciarCamara();
+            await pedirPermisoOrientacion();
+
+            document.getElementById('gate').classList.add('hidden');
+            const vistaAR = document.getElementById('vista-ar');
+            vistaAR.classList.remove('hidden');
+
+            if (!tieneCamara) {
+                vistaAR.classList.add('sin-camara');
+                activarModoManual();
+            } else {
+                setTimeout(function() {
+                    if (!recibioOrientacion && !modoManual) activarModoManual();
+                }, 2500);
+            }
+
+            obtenerUbicacion().then(function(ok) {
+                const estadoUbic = document.getElementById('estado-ubicacion');
+                if (ok) {
+                    if (estadoUbic) estadoUbic.textContent = '📍 Usando tu ubicación actual';
+                } else {
+                    if (estadoUbic) estadoUbic.textContent = '📍 Sin ubicación: elegí tu escuela';
+                    mostrarSelectorEscuelaManual();
+                }
+            });
+
+            mostrarHerramienta('brujula');
+            requestAnimationFrame(cicloDibujo);
+        });
+    </script>
+</body>
+</html>

@@ -316,6 +316,9 @@
                 <a href="#mapa-comunidad" class="inline-flex items-center gap-2 bg-white hover:bg-sky-50 text-sky-700 font-black text-sm md:text-base px-6 py-3 rounded-full border-4 border-sky-200 hover:-translate-y-1 transition-all shadow-md">
                     <i data-lucide="map" class="w-5 h-5"></i> Ver el mapa
                 </a>
+                <a href="cielo-ar.html" class="inline-flex items-center gap-2 bg-white hover:bg-purple-50 text-purple-700 font-black text-sm md:text-base px-6 py-3 rounded-full border-4 border-purple-200 hover:-translate-y-1 transition-all shadow-md">
+                    <i data-lucide="telescope" class="w-5 h-5"></i> Mirá el cielo con el celu
+                </a>
             </div>
         </div>
 
@@ -1249,6 +1252,19 @@
                 ? '📸 ¡Sacá una foto del cielo (sin que salgan personas)! (Opcional)'
                 : '📸 ¡Subí una foto del cielo o el pluviómetro! (Opcional)';
         });
+
+        // Si venimos desde cielo-ar.html?octas=N (el contador de octas de la
+        // herramienta de realidad aumentada), precargar el formulario: tipo
+        // "cielo", esas octas ya marcadas, y bajar directo al formulario.
+        (function leerOctasDeQueryParam() {
+            const octas = new URLSearchParams(location.search).get('octas');
+            if (octas == null) return;
+            const n = Math.max(0, Math.min(8, parseInt(octas, 10) || 0));
+            const select = document.querySelector('select[name="Tipo_Reporte"]');
+            select.value = 'cielo';
+            select.dispatchEvent(new Event('change'));
+            fijarOctas(n);
+        })();
 
         // Capa base de todos los mapas de Leaflet de esta página: Argenmap del
         // IGN (tiene que decir "Malvinas", nunca "Falkland").
