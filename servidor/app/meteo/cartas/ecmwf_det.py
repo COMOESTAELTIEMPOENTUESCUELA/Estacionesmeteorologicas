@@ -82,6 +82,9 @@ def _pedir(sesion, direccion, esperas=None, **kw):
         time.sleep(espera)
 
 
+DEMORA_MIN_H = 6          # antes de esto, la corrida seguro no está publicada
+
+
 def url(inicio, plazo, extension):
     return (f"{BASE}/{inicio:%Y%m%d}/{inicio:%H}z/ifs/0p25/oper/"
             f"{inicio:%Y%m%d%H}0000-{plazo}h-oper-fc.{extension}")
@@ -167,7 +170,9 @@ def ultima_corrida(sesion, ahora=None, plazo_final=None):
     """La corrida de 00 o 12 UTC más nueva que ya tiene el último plazo, o None."""
     plazo_final = PLAZOS[-1] if plazo_final is None else plazo_final
     ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    t = ahora.replace(minute=0, second=0, microsecond=0)
+    # ECMWF publica cada corrida ~7 h después de su hora: no se pregunta por una
+    # que no puede existir (si Amazon contesta 503, no se sabe si «no está» y fallaba).
+    t = (ahora - timedelta(hours=DEMORA_MIN_H)).replace(minute=0, second=0, microsecond=0)
     t -= timedelta(hours=t.hour % 12)
     for _ in range(6):
         try:

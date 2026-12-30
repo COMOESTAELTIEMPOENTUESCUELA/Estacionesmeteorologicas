@@ -73,3 +73,16 @@ def test_corrida_y_api(tmp_path, monkeypatch, cliente):
     monkeypatch.setattr(web, "ARCHIVO_DIR", str(tmp_path))
     c = cliente.get("/api/cartas/ecmwf").json()["corridas"][0]
     assert c["plantilla"] == "/cartas-img/_ecmwf/2026120500/{zona}/{producto}_d{dia}.png" and len(c["ventanas"]) == 7
+
+
+def test_no_pregunta_por_una_corrida_que_no_puede_existir(monkeypatch):
+    """A las 00:15 UTC la corrida de las 00 no salió: no se la pide (si Amazon
+    contestaba 503, la tarea fallaba sin motivo). Se empieza por la de las 12."""
+    from datetime import datetime, timezone
+    from meteo.cartas import ecmwf, ecmwf_det
+    pedidas = []
+    monkeypatch.setattr(ecmwf_det, "_pedir", lambda sesion, u, **kw: pedidas.append(u))
+    ahora = datetime(2026, 12, 30, 0, 15, tzinfo=timezone.utc)
+    assert ecmwf.ultima_corrida(None, ahora) == datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+    assert ecmwf_det.ultima_corrida(None, ahora) == datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+    assert not any("20261230" in u for u in pedidas)

@@ -64,6 +64,9 @@ PALETAS = {"lluvia": ["#e0f3db", "#bfe6bf", "#8fd3a3", "#5bbf9a", "#2fa6a8", "#1
            "viento": ["#fff3c4", "#ffe08a", "#ffc65c", "#ffa63d", "#ff8330", "#f25c2a", "#d93a2b", "#b51f2e", "#8c1233", "#5e0a2e"]}
 
 
+DEMORA_MIN_H = 6          # antes de esto, la corrida seguro no está publicada
+
+
 def url(inicio, extension):
     return f"{BASE}/{inicio:%Y%m%d}/{inicio:%H}z/ifs/0p25/enfo/{inicio:%Y%m%d%H}0000-240h-enfo-ep.{extension}"
 
@@ -71,7 +74,9 @@ def url(inicio, extension):
 def ultima_corrida(sesion, ahora=None):
     """La corrida (00 o 12 UTC) más nueva con los productos publicados, o None."""
     ahora = (ahora or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    t = ahora.replace(minute=0, second=0, microsecond=0)
+    # ECMWF publica cada corrida ~7 h después de su hora: no se pregunta por una
+    # que no puede existir (si Amazon contesta 503, no se sabe si «no está» y fallaba).
+    t = (ahora - timedelta(hours=DEMORA_MIN_H)).replace(minute=0, second=0, microsecond=0)
     t -= timedelta(hours=t.hour % 12)
     from .ecmwf_det import _pedir         # reintenta ante un 503 (Amazon: «más despacio»)
     for _ in range(8):                                    # hasta 4 días para atrás
