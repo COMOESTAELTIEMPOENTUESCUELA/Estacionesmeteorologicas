@@ -1885,10 +1885,12 @@
                     return {
                         type: 'Feature',
                         id: i,
-                        // Con 1500m de base para el primer reporte (y 800m más
-                        // por cada uno extra) el relieve ya se nota aunque una
-                        // escuela tenga un solo reporte en la semana.
-                        properties: { height: Math.min(12000, 1500 + (g.total - 1) * 800), color: colorDeGrupo(g) },
+                        // 600m de base (se nota aunque haya un solo reporte) y
+                        // tope en 3000m: más alto que eso, con el pitch del
+                        // mapa, la columna se ve muy corrida de su propia nube
+                        // flotante (son dos objetos distintos, uno 2D a nivel
+                        // del suelo y otro 3D, y la perspectiva los separa).
+                        properties: { height: Math.min(3000, 600 + (g.total - 1) * 300), color: colorDeGrupo(g) },
                         geometry: hexagonoGeoJSON(g.lat, g.lon, 2)
                     };
                 })
@@ -2166,10 +2168,12 @@
                 mapa3D.on(ev, detenerRotacionLenta);
             });
             mapa3D.on('load', function() {
+                // pitch 28 (antes 50): con más inclinación, las columnas más
+                // altas se veían muy corridas de su propia nube/sol flotante.
                 if (PREFIERE_MENOS_MOVIMIENTO) {
-                    mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 50, bearing: -15 });
+                    mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 28, bearing: -15 });
                 } else {
-                    mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 50, bearing: -15, duration: 2500, curve: 1.4 });
+                    mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 28, bearing: -15, duration: 2500, curve: 1.4 });
                     mapa3D.once('moveend', iniciarRotacionLenta);
                 }
                 cuandoListo();
@@ -2184,36 +2188,6 @@
             const d = new Date(yyyymmdd + 'T12:00:00'); // mediodía local: inmune a husos horarios al sumar/restar días
             d.setDate(d.getDate() + delta);
             return aYYYYMMDD(d);
-        }
-
-        // DIAGNÓSTICO TEMPORAL (sacar después): muestra en pantalla, en texto,
-        // las coordenadas de cada grupo, cada marcador y cada columna, para
-        // comparar sin necesitar la consola del navegador.
-        function mostrarDiagnosticoTemporal(grupos) {
-            if (!mapa3D) return;
-            mapa3D.once('idle', function() {
-                const cont = document.getElementById('mapa-3d-seccion');
-                let caja = document.getElementById('diagnostico-temporal');
-                if (!caja) {
-                    caja = document.createElement('div');
-                    caja.id = 'diagnostico-temporal';
-                    caja.style.cssText = 'position:absolute;bottom:56px;left:8px;right:8px;max-height:200px;overflow:auto;' +
-                        'background:rgba(0,0,0,.88);color:#4ade80;font-size:10px;font-family:monospace;' +
-                        'padding:8px;border-radius:10px;z-index:9999;white-space:pre-wrap;';
-                    cont.appendChild(caja);
-                }
-                const gruposTexto = grupos.map(function(g) {
-                    return 'grupo "' + g.nombre + '": lat=' + g.lat + ' lon=' + g.lon + (g.ultimoCielo ? ' (tiene cielo)' : '');
-                }).join('\n');
-                const marcadoresTexto = marcadoresNubes3D.map(function(m) {
-                    const ll = m.getLngLat();
-                    return 'marcador: lat=' + ll.lat + ' lon=' + ll.lng;
-                }).join('\n');
-                const columnasTexto = mapa3D.querySourceFeatures('columnas-escuelas').map(function(f) {
-                    return 'columna: altura=' + f.properties.height + ' primer_vertice=' + JSON.stringify(f.geometry.coordinates[0][0]);
-                }).join('\n');
-                caja.textContent = 'GRUPOS:\n' + gruposTexto + '\n\nMARCADORES:\n' + marcadoresTexto + '\n\nCOLUMNAS:\n' + columnasTexto;
-            });
         }
 
         function iniciarMapaDeReportes3D() {
@@ -2268,7 +2242,6 @@
                         if (soportaWebGL && mapa3D) {
                             agregarColumnas(mapa3D, grupos);
                             agregarMarcadoresNubes(mapa3D, grupos);
-                            mostrarDiagnosticoTemporal(grupos);
                         }
                         estado.classList.add('hidden');
                         actualizarLabelDia();
