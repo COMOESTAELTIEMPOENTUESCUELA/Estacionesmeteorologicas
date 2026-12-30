@@ -2190,6 +2190,54 @@
             return aYYYYMMDD(d);
         }
 
+        // DIAGNÓSTICO TEMPORAL (sacar después): muestra en pantalla, en texto
+        // grande y con un botón "Copiar", las coordenadas de cada grupo, cada
+        // marcador y cada columna, para compararlas sin ambigüedad (una
+        // captura puede no dejar ver bien el signo "-" de la longitud).
+        function mostrarDiagnosticoTemporal(grupos) {
+            if (!mapa3D) return;
+            mapa3D.once('idle', function() {
+                const cont = document.getElementById('mapa-3d-seccion');
+                let caja = document.getElementById('diagnostico-temporal');
+                if (!caja) {
+                    caja = document.createElement('div');
+                    caja.id = 'diagnostico-temporal';
+                    caja.style.cssText = 'position:absolute;bottom:56px;left:8px;right:8px;max-height:220px;overflow:auto;' +
+                        'background:#000;color:#4ade80;font-size:13px;line-height:1.5;font-family:monospace;' +
+                        'padding:10px;border-radius:10px;z-index:9999;white-space:pre-wrap;';
+                    const botonCopiar = document.createElement('button');
+                    botonCopiar.type = 'button';
+                    botonCopiar.textContent = '📋 Copiar este texto';
+                    botonCopiar.style.cssText = 'display:block;margin-bottom:8px;background:#16a34a;color:#fff;font-weight:900;' +
+                        'border:none;padding:6px 12px;border-radius:999px;cursor:pointer;';
+                    botonCopiar.addEventListener('click', function() {
+                        const texto = caja.querySelector('#diagnostico-texto').textContent;
+                        navigator.clipboard.writeText(texto).then(function() {
+                            botonCopiar.textContent = '✅ ¡Copiado! Pegalo en el chat';
+                        }).catch(function() {
+                            botonCopiar.textContent = '⚠️ No se pudo copiar solo: seleccioná el texto a mano';
+                        });
+                    });
+                    caja.appendChild(botonCopiar);
+                    const pre = document.createElement('div');
+                    pre.id = 'diagnostico-texto';
+                    caja.appendChild(pre);
+                    cont.appendChild(caja);
+                }
+                const gruposTexto = grupos.map(function(g) {
+                    return 'GRUPO "' + g.nombre + '": lat=[' + g.lat + '] lon=[' + g.lon + ']' + (g.ultimoCielo ? ' (tiene cielo)' : '');
+                }).join('\n');
+                const marcadoresTexto = marcadoresNubes3D.map(function(m) {
+                    const ll = m.getLngLat();
+                    return 'MARCADOR: lat=[' + ll.lat + '] lon=[' + ll.lng + ']';
+                }).join('\n');
+                const columnasTexto = mapa3D.querySourceFeatures('columnas-escuelas').map(function(f) {
+                    return 'COLUMNA: altura=' + f.properties.height + ' vertice=' + JSON.stringify(f.geometry.coordinates[0][0]);
+                }).join('\n');
+                document.getElementById('diagnostico-texto').textContent = gruposTexto + '\n\n' + marcadoresTexto + '\n\n' + columnasTexto;
+            });
+        }
+
         function iniciarMapaDeReportes3D() {
             const soportaWebGL = !!window.maplibregl && hayWebGL();
             const boton = document.getElementById('btn-vista-3d');
