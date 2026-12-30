@@ -315,6 +315,15 @@ body.prov-abierta #tour-invita { display: none !important; }      /* que la invi
 /* Consenso de los modelos */
 #ccons { color: var(--ins-tinta); }
 #ccons .tenue, #ccons .ayuda { color: var(--ins-tenue); }
+.mm-graf { position: relative; height: 320px; margin-top: 8px; } .mm-graf.chico { height: 240px; }
+.mm-h3 { margin: 18px 0 4px; font-size: 15px; }
+.mm-tabla { overflow-x: auto; margin-top: 10px; }
+.mm-tabla table { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 100%; }
+.mm-tabla th, .mm-tabla td { padding: 4px 7px; border-bottom: 1px solid var(--grilla); text-align: center; white-space: nowrap; }
+.mm-tabla th:first-child, .mm-tabla td:first-child { text-align: left; position: sticky; left: 0; background: var(--superficie); }
+.mm-tabla tr.rango td { font-weight: 700; border-top: 2px solid var(--eje); }
+.mm-punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+#mm-dprog-txt { font-size: 13px; margin-top: 6px; }
 .cons-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
 .cons-dia { background: var(--ins-panel-2, #1a242e); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; border-top: 4px solid #64748b; }
 .cons-dia.alta { border-top-color: #22c55e; } .cons-dia.media { border-top-color: #eab308; } .cons-dia.baja { border-top-color: #ef4444; }
@@ -3059,6 +3068,33 @@ body.con-barra-abajo #tour-aviso, body.con-barra-abajo #tour-invita { bottom: 84
         <b>Temperaturas</b>: la mediana de los dos ensambles y, chico, el rango del 10 al 90 %. <b>Lluvia</b>: % de miembros con 1 mm o más,
         de 9 a 9 hs (como el pluviómetro). <b>GFS / WRF</b>: su valor y en qué percentil del ensamble cae (p50 = en el medio; p5 o p95 = en una punta).
         Las etiquetas son sugerencias automáticas con umbrales a calibrar: la decisión es de quien pronostica.</p>
+    </div>
+    <!-- Comparador de 7 modelos y dprog/dt (Open-Meteo; meteo/multimodelo.py). Solo para el grupo. -->
+    <div class="tarjeta" id="cmm" data-cvista="pron">
+      <div class="filtros">
+        <h2 style="margin:0; font-size:18px; flex:1 1 280px">Comparador de modelos <span class="tenue" id="mm-sub" style="font-size:13px;font-weight:400"></span></h2>
+        <label class="en-linea">Ciudad <select id="mm-ciudad"></select></label>
+        <label class="en-linea">Variable <select id="mm-var">
+          <option value="temperature_2m">Temperatura</option><option value="precipitation">Lluvia por día</option>
+          <option value="wind_speed_10m">Viento</option><option value="wind_gusts_10m">Ráfagas</option>
+          <option value="cloud_cover">Nubosidad</option><option value="pressure_msl">Presión</option></select></label>
+      </div>
+      <div class="mm-graf"><canvas id="mm-grafico" aria-label="Los 7 modelos en la ciudad elegida"></canvas></div>
+      <div class="mm-tabla" id="mm-tabla"><p class="tenue">Cargando…</p></div>
+      <h3 class="mm-h3">📉 dprog/dt · cómo fue cambiando el pronóstico</h3>
+      <div class="filtros">
+        <label class="en-linea">Para el día <select id="mm-dia"></select></label>
+        <label class="en-linea">Qué <select id="mm-pvar"><option value="tmax">Máxima</option><option value="tmin">Mínima</option><option value="lluvia">Lluvia (9 a 9 hs)</option></select></label>
+      </div>
+      <div class="mm-graf chico"><canvas id="mm-dprog" aria-label="Qué decía cada modelo para ese día, corrida a corrida"></canvas></div>
+      <div id="mm-dprog-txt"></div>
+      <p class="ayuda">Siete modelos globales en la misma ciudad: <b>ECMWF</b> (Europa), <b>GFS</b> (EE. UU.), <b>ICON</b> (Alemania), <b>GEM</b> (Canadá),
+        <b>UKMO</b> (Reino Unido), <b>ARPEGE</b> (Francia) y <b>JMA</b> (Japón). La línea cortada es el promedio. Si van juntos, hay consenso; si se abren,
+        la situación es dudosa y conviene mirar las cartas. En la tabla, el semáforo es la diferencia entre el modelo más alto y el más bajo
+        (🟢 hasta 3°, 🟡 hasta 6°, 🔴 más). <b>dprog/dt</b>: qué decía cada modelo para ese día 4, 3, 2 y 1 días antes. Una tendencia sostenida
+        suele ser real; si salta de ida y vuelta, es ruido: no lo persigas. Máxima y mínima: día argentino; lluvia, de 9 a 9 hs.
+        Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0), de ECMWF, NOAA, DWD,
+        ECCC, Met Office, Météo-France y JMA. Uso académico, no comercial.</p>
     </div>
     <!-- WRF del SMN (4 km): cartas cada 3 h de la provincia y meteograma por ciudad -->
     <div class="tarjeta" id="cwrf" data-cvista="pron">
@@ -10895,6 +10931,108 @@ function pintarConsenso() {
   });
   caja.innerHTML = tarjetas.join("") || `<p class="tenue">No hay datos para ${esc(GEFS.ciudad)}.</p>`;
 }
+
+// ----- Comparador de 7 modelos y dprog/dt (Open-Meteo, meteo/multimodelo.py) -----
+const MM = { datos: null, g1: null, g2: null, dia: null };
+const MM_COLOR = { ecmwf_ifs025: "#c084fc", gfs_seamless: "#facc15", icon_seamless: "#38bdf8", gem_seamless: "#f87171",
+                   ukmo_seamless: "#34d399", meteofrance_seamless: "#60a5fa", jma_seamless: "#fb923c" };
+const MM_UNIDAD = { temperature_2m: "°C", precipitation: "mm", wind_speed_10m: "km/h", wind_gusts_10m: "km/h", cloud_cover: "%", pressure_msl: "hPa" };
+const mmFechaAR = (t) => new Date((t - 3 * 3600) * 1000).toISOString().slice(0, 10);        // día argentino
+const mmFechaLluvia = (t) => new Date((t - 1800 - 12 * 3600) * 1000).toISOString().slice(0, 10);   // de 9 a 9 hs (hora media)
+// Por día: máxima, mínima (día argentino) o lluvia (9 a 9). Solo días casi completos.
+function mmDiario(horas, serie, tipo) {
+  const g = {};
+  (horas || []).forEach((t, i) => { const v = serie?.[i]; if (v == null) return;
+    const f = tipo === "lluvia" ? mmFechaLluvia(t) : mmFechaAR(t); (g[f] = g[f] || []).push(v); });
+  const out = {};
+  for (const [f, vs] of Object.entries(g)) if (vs.length >= 18)
+    out[f] = tipo === "tmax" ? Math.max(...vs) : tipo === "tmin" ? Math.min(...vs) : vs.reduce((a, b) => a + b, 0);
+  return out;
+}
+const mmNum = (v, d = 0) => (v == null ? "—" : (+v).toLocaleString("es-AR", { maximumFractionDigits: d }));
+const mmEtqDia = (f) => { const t = new Date(f + "T12:00:00-03:00"); return `${fmtSemanaAR.format(t).slice(0, 3)} ${fmtDia.format(t)}`; };
+const mmOpciones = (extra = {}) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+  plugins: { legend: { labels: { color: css("--tinta-2"), boxWidth: 10 } }, tooltip: { callbacks: { label: (it) => `${it.dataset.label}: ${mmNum(it.parsed.y, 1)}` } } },
+  scales: { x: { ticks: { color: css("--tenue"), maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { color: css("--grilla") } },
+            y: { ticks: { color: css("--tenue") }, grid: { color: css("--grilla") }, ...extra, title: { ...extra.title, color: css("--tenue") } } } });
+async function cargarMultimodelo() {
+  try { MM.datos = await api("/api/pronostico/multimodelo"); } catch (_) { MM.datos = null; }
+  const ciudades = Object.keys(MM.datos?.ciudades || {});
+  if (!ciudades.length) { $("#cmm").hidden = !MM.datos; $("#mm-tabla").innerHTML = '<p class="tenue">Todavía no hay datos: aparecen con la próxima vuelta de la ingesta (cada 3 h).</p>'; return; }
+  const orden = ["La Plata", "Junín", "Bolívar", "Tandil", "Mar del Plata", "Bahía Blanca", "Ezeiza"];
+  const lista = [...orden.filter((n) => ciudades.includes(n)), ...ciudades.filter((n) => !orden.includes(n))];
+  const elegida = lista.includes(GEFS.ciudad) ? GEFS.ciudad : lista[0];
+  $("#mm-ciudad").innerHTML = lista.map((n) => `<option${n === elegida ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const b = new Date(MM.datos.bajado);
+  $("#mm-sub").textContent = `· 7 modelos · bajado ${fmtDia.format(b)} ${b.toLocaleTimeString("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}`;
+  pintarMultimodelo();
+}
+function pintarMultimodelo() {
+  const d = MM.datos, c = d?.ciudades?.[$("#mm-ciudad").value]; if (!c) return;
+  const v = $("#mm-var").value, modelos = d.modelos.filter((m) => c.pronostico[v]?.[m.id]);
+  MM.g1?.destroy();
+  if (v === "precipitation") {          // por día de 9 a 9: barras agrupadas
+    const por = modelos.map((m) => mmDiario(c.horas, c.pronostico[v][m.id], "lluvia"));
+    const fechas = [...new Set(por.flatMap(Object.keys))].sort();
+    MM.g1 = new Chart($("#mm-grafico"), { type: "bar", data: { labels: fechas.map(mmEtqDia),
+      datasets: modelos.map((m, i) => ({ label: m.nombre, data: fechas.map((f) => por[i][f] ?? null), backgroundColor: MM_COLOR[m.id] })) },
+      options: mmOpciones({ min: 0, title: { display: true, text: "mm por día (9 a 9 hs)", color: "#93a0ad" } }) });
+  } else {
+    const etq = c.horas.map((t) => { const x = new Date(t * 1000); return `${fmtSemanaAR.format(x).slice(0, 3)} ${x.toLocaleTimeString("es-AR", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" })} h`; });
+    const prom = c.horas.map((_, i) => { const vs = modelos.map((m) => c.pronostico[v][m.id][i]).filter((x) => x != null); return vs.length >= 3 ? vs.reduce((a, b) => a + b, 0) / vs.length : null; });
+    MM.g1 = new Chart($("#mm-grafico"), { type: "line", data: { labels: etq, datasets: [
+      ...modelos.map((m) => ({ label: m.nombre, data: c.pronostico[v][m.id], borderColor: MM_COLOR[m.id], backgroundColor: MM_COLOR[m.id], borderWidth: 1.5, pointRadius: 0, tension: 0.2, spanGaps: true })),
+      { label: "promedio", data: prom, borderColor: css("--tinta"), borderDash: [6, 4], borderWidth: 2.5, pointRadius: 0, tension: 0.2 }] },
+      options: mmOpciones({ ...(v === "cloud_cover" ? { min: 0, max: 100 } : v.startsWith("wind") ? { min: 0 } : {}),
+        title: { display: true, text: MM_UNIDAD[v], color: "#93a0ad" } }) });
+  }
+  // Tabla por día: máx/mín y lluvia de cada modelo, y el rango entre modelos.
+  const T = modelos.length && c.pronostico.temperature_2m ? d.modelos.filter((m) => c.pronostico.temperature_2m[m.id]) : [];
+  const dia = T.map((m) => ({ m, tx: mmDiario(c.horas, c.pronostico.temperature_2m[m.id], "tmax"), tn: mmDiario(c.horas, c.pronostico.temperature_2m[m.id], "tmin"),
+                             ll: mmDiario(c.horas, c.pronostico.precipitation?.[m.id], "lluvia") }));
+  const fechas = [...new Set(dia.flatMap((x) => Object.keys(x.tx)))].sort().slice(0, 8);
+  const sem = (a) => (a <= 3 ? "🟢" : a <= 6 ? "🟡" : "🔴");
+  const rango = (k) => fechas.map((f) => { const vs = dia.map((x) => x[k][f]).filter((y) => y != null); return vs.length >= 3 ? [Math.min(...vs), Math.max(...vs)] : null; });
+  const rx = rango("tx"), rn = rango("tn"), rl = rango("ll");
+  $("#mm-tabla").innerHTML = fechas.length ? `<table><tr><th>Máx / mín · lluvia</th>${fechas.map((f) => `<th>${esc(mmEtqDia(f))}</th>`).join("")}</tr>
+    ${dia.map((x) => `<tr><td><span class="mm-punto" style="background:${MM_COLOR[x.m.id]}"></span>${esc(x.m.nombre)}</td>${fechas.map((f) =>
+      `<td>${mmNum(x.tx[f])}° / ${mmNum(x.tn[f])}°${x.ll[f] >= 0.1 ? ` · <b>${mmNum(x.ll[f], 1)}</b>` : ""}</td>`).join("")}</tr>`).join("")}
+    <tr class="rango"><td>Rango entre modelos</td>${fechas.map((f, i) => `<td title="Máxima: del modelo más bajo al más alto">${rx[i] ? `${sem(rx[i][1] - rx[i][0])} ${mmNum(rx[i][0])}–${mmNum(rx[i][1])}°` : "—"}${rl[i] && rl[i][1] >= 1 ? `<br><small>💧 ${mmNum(rl[i][0], 0)}–${mmNum(rl[i][1], 0)} mm</small>` : ""}</td>`).join("")}</tr></table>` : "";
+  // dprog/dt: los días con previos
+  const p = c.previos;
+  if (!p) { $("#mm-dia").innerHTML = ""; MM.g2?.destroy(); $("#mm-dprog-txt").innerHTML = '<p class="tenue">Sin dprog/dt en esta bajada (Open-Meteo no lo devolvió).</p>'; return; }
+  const hoyAR = mmFechaAR(Date.now() / 1000);
+  const diasP = [...new Set(c.previos_horas.map(mmFechaAR))].filter((f) => f >= hoyAR).sort().slice(0, 6);
+  if (!diasP.includes(MM.dia)) MM.dia = diasP[1] || diasP[0];
+  $("#mm-dia").innerHTML = diasP.map((f) => `<option value="${f}"${f === MM.dia ? " selected" : ""}>${esc(mmEtqDia(f))}</option>`).join("");
+  pintarDprog();
+}
+function pintarDprog() {
+  const d = MM.datos, c = d?.ciudades?.[$("#mm-ciudad").value]; if (!c?.previos) return;
+  const k = $("#mm-pvar").value, v = k === "lluvia" ? "precipitation" : "temperature_2m", f = MM.dia;
+  const ofs = [...d.dias_previos].sort((a, b) => b - a).concat(0);                // 4, 3, 2, 1, 0
+  const etq = ofs.map((o) => (o === 0 ? "ahora" : o === 1 ? "hace 1 día" : `hace ${o} días`));
+  const filas = d.modelos.filter((m) => c.previos[v]?.[m.id]).map((m) => ({ m, vals: ofs.map((o) => mmDiario(c.previos_horas, c.previos[v][m.id][String(o)], k)[f] ?? null) }));
+  MM.g2?.destroy();
+  MM.g2 = new Chart($("#mm-dprog"), { type: "line", data: { labels: etq, datasets: filas.map((x) => ({ label: x.m.nombre, data: x.vals,
+    borderColor: MM_COLOR[x.m.id], backgroundColor: MM_COLOR[x.m.id], borderWidth: 2, pointRadius: 4, spanGaps: true })) },
+    options: mmOpciones({ ...(k === "lluvia" ? { min: 0 } : {}), title: { display: true, text: k === "lluvia" ? "mm" : "°C", color: "#93a0ad" } }) });
+  // Tendencia: el cambio promedio entre la corrida más vieja y la actual, y si los modelos se juntaron.
+  const cambios = filas.map((x) => { const a = x.vals.find((y) => y != null), b = x.vals[x.vals.length - 1]; return a != null && b != null && a !== b ? b - a : (a != null && b != null ? 0 : null); }).filter((y) => y != null);
+  const ancho = (i) => { const vs = filas.map((x) => x.vals[i]).filter((y) => y != null); return vs.length >= 3 ? Math.max(...vs) - Math.min(...vs) : null; };
+  const a0 = ancho(0), a1 = ancho(ofs.length - 1), u = k === "lluvia" ? " mm" : "°";
+  const prom = cambios.length ? cambios.reduce((a, b) => a + b, 0) / cambios.length : null;
+  const mismo = cambios.length >= 3 && (cambios.every((y) => y > 0) || cambios.every((y) => y < 0));
+  $("#mm-dprog-txt").innerHTML = prom == null ? "" : `<p>${mismo ? "📌 <b>Tendencia sostenida:</b> todos los modelos" : "↕️ Los modelos no coinciden en el cambio: en promedio"}
+    ${prom > 0 ? "subieron" : prom < 0 ? "bajaron" : "mantuvieron"} ${k === "lluvia" ? "la lluvia" : k === "tmax" ? "la máxima" : "la mínima"}
+    ${prom ? `${mmNum(Math.abs(prom), 1)}${u}` : ""} desde la corrida más vieja.
+    ${a0 != null && a1 != null ? (a1 < a0 * 0.7 ? `Además se fueron <b>juntando</b> (diferencia entre modelos: de ${mmNum(a0, 1)} a ${mmNum(a1, 1)}${u}): más confianza.`
+      : a1 > a0 * 1.3 ? `Pero se <b>separaron</b> (de ${mmNum(a0, 1)} a ${mmNum(a1, 1)}${u}): más duda.` : "") : ""}</p>`;
+}
+$("#mm-ciudad").addEventListener("change", pintarMultimodelo);
+$("#mm-var").addEventListener("change", pintarMultimodelo);
+$("#mm-dia").addEventListener("change", (e) => { MM.dia = e.target.value; pintarDprog(); });
+$("#mm-pvar").addEventListener("change", pintarDprog);
 async function cargarConsenso() { await datosConsenso(); pintarConsenso(); }
 $("#cons-ciudad").addEventListener("change", (e) => {
   GEFS.ciudad = e.target.value; try { localStorage.setItem("gefs-ciudad", GEFS.ciudad); } catch (_) {}
@@ -11107,7 +11245,7 @@ let wrfCargado = false;
 // La sección experimental se carga la primera vez que se abre (cerrada no pide nada ni dibuja gráficos).
 $("#exp-ens").addEventListener("toggle", (e) => {
   if (!e.target.open || wrfCargado) return;
-  wrfCargado = true; cargarConsenso(); cargarWrf(); cargarEns(); cargarGefs();
+  wrfCargado = true; cargarConsenso(); cargarMultimodelo(); cargarWrf(); cargarEns(); cargarGefs();
 });
 
 // ----- El pronóstico publicado de todas las ciudades sobre el mapa de la provincia -----

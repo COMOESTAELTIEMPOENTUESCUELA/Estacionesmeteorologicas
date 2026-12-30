@@ -147,6 +147,17 @@ class Ingesta:
             reg["filas"] = sum(1 for s in r.values() if not s.startswith("FALLÓ"))
             log.info("indices: %s", "; ".join(f"{k}: {s}" for k, s in r.items()))
 
+    def correr_multimodelo(self):
+        """Comparador de 7 modelos y dprog/dt en las ciudades (Open-Meteo: un JSON chico)."""
+        from .. import multimodelo
+        with db.registrar_tarea(self.conn, "multimodelo") as reg:
+            r = multimodelo.bajar(os.environ.get("ARCHIVO_DIR", "/archivo"), self.sesion)
+            reg["filas"] = r["modelos"]
+            if r["avisos"]:
+                reg["mensaje"] = "; ".join(r["avisos"])[:2000]
+            log.info("multimodelo: %d modelos, dprog/dt %s%s", r["modelos"], "sí" if r["previos"] else "no",
+                     f" ({'; '.join(r['avisos'])[:300]})" if r["avisos"] else "")
+
     def correr_bot(self):
         """El bot observador: si algo cambió de golpe, avisa en la red del grupo."""
         from . import bot
@@ -282,6 +293,8 @@ class Ingesta:
             return self.correr_cartas(desde, hasta if desde else None)
         if tarea == "gfs_pedidos":
             return self.correr_gfs_pedidos()
+        if tarea == "multimodelo":
+            return self.correr_multimodelo()
         if tarea == "indices":
             return self.correr_indices()
         if tarea == "bot":

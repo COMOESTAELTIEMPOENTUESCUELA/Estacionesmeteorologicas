@@ -1021,3 +1021,22 @@ cada dato señalado (`/api/cartas/ploteo/ejemplo.png`), cómo leer la presión y
 las tablas de la OMM (ww, nubosidad, CL, CM, CH, tendencia, tiempo pasado),
 en `app/meteo/cartas/simbolos.py`. Los símbolos se dibujan en el navegador con
 la misma fuente que usa MetPy (`/api/cartas/ploteo/simbolos.ttf`).
+
+## Comparador de modelos y dprog/dt (Open-Meteo)
+
+En la plataforma, **Cartas → 🧩 Análisis de ensambles y WRF → Comparador de
+modelos**: 7 modelos globales (ECMWF, GFS, ICON, GEM, UKMO, ARPEGE, JMA) en
+cada ciudad, hora por hora y resumidos por día, y el **dprog/dt**: qué decía
+cada modelo para un día 4, 3, 2 y 1 días antes.
+
+- Lo baja la ingesta (tarea `multimodelo`, cada 180 min en
+  `config/estaciones.yaml`) de la API gratuita de Open-Meteo: dos consultas
+  por vuelta (pronóstico y "Previous Runs"), todas las ciudades juntas.
+  Unas 400 consultas por día ponderadas, de 10.000 gratis.
+- Queda en `ARCHIVO_DIR/multimodelo/ultimo.json` (~1 MB). Si Open-Meteo no
+  contesta, queda el último bueno.
+- `GET /api/pronostico/multimodelo`: **solo para el grupo** (no está en la
+  copia pública).
+- Licencia: uso **no comercial**; citar «Weather data by Open-Meteo.com»
+  (CC BY 4.0) y a cada centro. No usarlo en lo que se vende de las estaciones.
+- Código: `app/meteo/multimodelo.py`.

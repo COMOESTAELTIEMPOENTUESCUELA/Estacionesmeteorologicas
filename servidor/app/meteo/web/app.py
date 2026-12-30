@@ -1071,6 +1071,14 @@ def pronostico_consenso():
     return consenso.consenso(ARCHIVO_DIR, umbrales=umbrales)
 
 
+@app.get("/api/pronostico/multimodelo")
+def pronostico_multimodelo():
+    """Comparador de 7 modelos y dprog/dt (meteo/multimodelo.py, de Open-Meteo).
+    Solo para el grupo: no está en la copia pública (uso no comercial y académico)."""
+    from .. import multimodelo
+    return multimodelo.leer(ARCHIVO_DIR) or {}
+
+
 @app.get("/api/cartas/ecmwf")
 def cartas_ecmwf():
     """Las probabilidades del ensamble del ECMWF: las corridas guardadas (la más
