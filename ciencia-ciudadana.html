@@ -10,9 +10,13 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@0.475.0/dist/umd/lucide.js"></script>
 
-    <!-- Leaflet (mapa de reportes) -->
+    <!-- Leaflet (mapa de reportes, y respaldo del mapa 3D si no hay WebGL) -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- MapLibre GL JS (mapa 3D de reportes) -->
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
     <!-- Fuentes divertidas y legibles -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
@@ -101,6 +105,103 @@
         }
         .leaflet-tooltip.tooltip-escuela.leaflet-tooltip-top::before {
             border-top-color: #1e293b;
+        }
+
+        /* Nube/sol flotando arriba de cada columna del mapa 3D de reportes */
+        @keyframes flotar-nube {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .marcador-cielo-3d {
+            display: flex;
+            gap: 2px;
+            cursor: pointer;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+        }
+        .marcador-cielo-3d span {
+            font-size: 22px;
+            animation: flotar-nube 3s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .marcador-cielo-3d span { animation: none; }
+        }
+
+        /* Grilla de "Así estuvo el cielo": filas = escuelas, columnas = días
+           (cada uno partido en mañana/tarde/noche). La primera columna
+           (nombre de la escuela) queda fija al deslizar de costado en el
+           celular -por eso el scroll horizontal va en el contenedor padre,
+           no acá-. */
+        .cron-grilla {
+            display: grid;
+            grid-template-columns: 140px repeat(21, minmax(44px, 1fr));
+            min-width: max-content;
+        }
+        .cron-celda {
+            border-top: 1px solid #f1f5f9;
+            border-left: 1px solid #f1f5f9;
+            padding: 6px 4px;
+            min-height: 52px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+        .cron-celda-escuela {
+            position: sticky;
+            left: 0;
+            z-index: 5;
+            background: #ffffff;
+            font-weight: 800;
+            font-size: 11px;
+            color: #334155;
+            justify-content: flex-start;
+            text-align: left;
+            padding-left: 10px;
+        }
+        .cron-cabecera {
+            font-size: 9px;
+            font-weight: 900;
+            color: #94a3b8;
+            text-transform: uppercase;
+            background: #f8fafc;
+        }
+        .cron-icono-reporte {
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            position: relative;
+        }
+        .cron-icono-reporte .cron-mm {
+            display: block;
+            font-size: 7px;
+            font-weight: 900;
+            color: #1d4ed8;
+            text-align: center;
+        }
+
+        /* Línea de tiempo de eventos */
+        .cron-evento-tarjeta { position: relative; }
+        .cron-evento-tarjeta::before {
+            content: '';
+            position: absolute;
+            left: -26px;
+            top: 6px;
+            width: 14px;
+            height: 14px;
+            border-radius: 999px;
+            background: #8b5cf6;
+            border: 3px solid #fff;
+            box-shadow: 0 0 0 2px #ddd6fe;
+        }
+        #cron-eventos-lista::before {
+            content: '';
+            position: absolute;
+            left: -20px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #ddd6fe;
         }
 
         /* Menú móvil: transición suave */
@@ -198,6 +299,93 @@
                 <a href="#mapa-comunidad" class="inline-flex items-center gap-2 bg-white hover:bg-sky-50 text-sky-700 font-black text-sm md:text-base px-6 py-3 rounded-full border-4 border-sky-200 hover:-translate-y-1 transition-all shadow-md">
                     <i data-lucide="map" class="w-5 h-5"></i> Ver el mapa
                 </a>
+            </div>
+        </div>
+
+        <!-- MAPA 3D DE REPORTES ("placa animada"): mapa oscuro inclinado del
+             IGN, una columna por escuela (alto = cantidad de reportes de la
+             semana, color = último cielo reportado), nubes/sol flotando arriba
+             y un título armado con los datos. Si el navegador no tiene WebGL,
+             se muestra directo la vista simple (Leaflet). Datos: GET
+             /api/comunidad/reportes?dias=7 del servidor (solo lo aprobado). -->
+        <div id="mapa-3d-seccion" class="relative mb-20 rounded-[2rem] overflow-hidden shadow-2xl border-4 border-slate-900">
+            <div class="relative w-full h-[70vh] bg-slate-900">
+                <div id="mapa-3d" class="absolute inset-0"></div>
+                <div id="mapa-3d-simple" class="absolute inset-0 hidden"></div>
+
+                <div class="absolute inset-x-0 top-0 p-5 md:p-8 bg-gradient-to-b from-slate-950/80 via-slate-950/40 to-transparent pointer-events-none">
+                    <h2 id="titulo-mapa-3d" class="text-2xl md:text-4xl font-black text-white drop-shadow-lg leading-tight max-w-2xl"></h2>
+                    <p class="text-xs md:text-sm font-bold text-slate-300 mt-2">Reportes de chicos y docentes del proyecto · datos aprobados por coordinadores</p>
+                </div>
+
+                <button id="btn-vista-3d" type="button" class="absolute top-4 right-4 md:top-6 md:right-6 bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
+                    Vista simple
+                </button>
+
+                <p id="mapa-3d-estado" class="absolute bottom-4 inset-x-0 text-center text-xs font-bold text-slate-300 hidden"></p>
+            </div>
+        </div>
+
+        <!-- 📅 ASÍ ESTUVO EL CIELO: cronología de reportes aprobados, en dos
+             vistas (semana en grilla / por evento). Datos: GET
+             /api/comunidad/reportes con dias= o desde=/hasta=, y los filtros
+             tipo=/escuela= (ver servidor/docs/08-comunidad.md). -->
+        <div id="cronologia" class="mb-20 scroll-mt-28">
+            <div class="text-center mb-8 relative">
+                <div class="inline-flex items-center gap-2 bg-violet-100 text-violet-800 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-4 shadow-sm border-2 border-violet-200 rotate-2">
+                    <i data-lucide="calendar-days" class="w-4 h-4"></i> Cronología
+                </div>
+                <h2 class="text-3xl md:text-5xl font-black mb-4 text-slate-800 tracking-tight">📅 Así estuvo el cielo</h2>
+                <p class="text-lg text-slate-600 font-bold max-w-2xl mx-auto mb-6">Todos los reportes aprobados, semana por semana o agrupados por evento.</p>
+
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <button id="btn-cron-semana" class="px-5 py-2.5 rounded-xl font-black text-sm border-2 transition">📅 La semana</button>
+                    <button id="btn-cron-eventos" class="px-5 py-2.5 rounded-xl font-black text-sm border-2 transition">🕐 Por evento</button>
+                </div>
+            </div>
+
+            <!-- VISTA 1: LA SEMANA, EN GRILLA -->
+            <div id="cron-vista-semana">
+                <div class="flex flex-wrap items-center justify-center gap-2 mb-4">
+                    <button data-tipo-cron="todo" class="cron-chip-tipo px-4 py-2 rounded-xl font-black text-xs border-2 transition">Todo</button>
+                    <button data-tipo-cron="cielo" class="cron-chip-tipo px-4 py-2 rounded-xl font-black text-xs border-2 transition">☁️ Cielo</button>
+                    <button data-tipo-cron="lluvia" class="cron-chip-tipo px-4 py-2 rounded-xl font-black text-xs border-2 transition">🌧️ Lluvia</button>
+                    <button data-tipo-cron="niebla,rocio,escarcha" class="cron-chip-tipo px-4 py-2 rounded-xl font-black text-xs border-2 transition">🌫️ Niebla/rocío/escarcha</button>
+                </div>
+                <div class="flex items-center justify-between mb-4 gap-2">
+                    <button id="btn-semana-anterior" class="shrink-0 bg-white border-2 border-slate-200 hover:border-violet-300 rounded-full p-2.5 shadow-sm" title="Semana anterior">
+                        <i data-lucide="chevron-left" class="w-5 h-5 text-slate-600"></i>
+                    </button>
+                    <p id="cron-rango-semana" class="font-black text-slate-700 text-sm md:text-base text-center"></p>
+                    <button id="btn-semana-siguiente" class="shrink-0 bg-white border-2 border-slate-200 hover:border-violet-300 rounded-full p-2.5 shadow-sm" title="Semana siguiente">
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-slate-600"></i>
+                    </button>
+                </div>
+                <div class="rounded-[2rem] border-4 border-white shadow-xl bg-white overflow-hidden">
+                    <div id="cron-grilla-scroll" class="overflow-x-auto">
+                        <div id="cron-grilla" class="cron-grilla"></div>
+                    </div>
+                </div>
+                <p id="cron-semana-estado" class="text-center text-sm font-bold text-slate-400 mt-3 hidden"></p>
+            </div>
+
+            <!-- VISTA 2: POR EVENTO, LÍNEA DE TIEMPO -->
+            <div id="cron-vista-eventos" class="hidden max-w-3xl mx-auto">
+                <div id="cron-eventos-lista" class="relative pl-8"></div>
+                <p id="cron-eventos-estado" class="text-center text-sm font-bold text-slate-400 mt-3 hidden"></p>
+            </div>
+        </div>
+
+        <!-- Detalle de un reporte o evento (modal) -->
+        <div id="cron-detalle-overlay" class="hidden fixed inset-0 z-[10002] bg-slate-900/70 backdrop-blur-sm items-center justify-center p-4">
+            <div class="bg-white rounded-[1.5rem] shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto border-4 border-white">
+                <div class="flex items-center justify-between gap-3 p-4 border-b-2 border-slate-100 sticky top-0 bg-white z-10">
+                    <h3 id="cron-detalle-titulo" class="text-base font-black text-slate-800"></h3>
+                    <button id="btn-cerrar-cron-detalle" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition" title="Cerrar">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div id="cron-detalle-cuerpo" class="p-5 space-y-4"></div>
             </div>
         </div>
 
@@ -1257,6 +1445,15 @@
             return f.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
         }
 
+        // "escuela_nombre" y "resumen" pueden venir de texto libre que alguien
+        // escribió (reporte de "otro lugar", o el resumen de cualquier reporte):
+        // nunca se arman como HTML directo, siempre se escapan antes.
+        function escaparHtml(v) {
+            const d = document.createElement('div');
+            d.textContent = v == null ? '' : String(v);
+            return d.innerHTML;
+        }
+
         function esDeHoy(fechaISO) {
             const f = new Date(fechaISO);
             const hoy = new Date();
@@ -1302,13 +1499,13 @@
                                 '<i data-lucide="' + tipo.icon + '" class="w-6 h-6"></i>' +
                             '</div>' +
                             '<div>' +
-                                '<h4 class="font-black text-slate-800 leading-tight">' + (r.escuela_nombre || tipo.label) + '</h4>' +
+                                '<h4 class="font-black text-slate-800 leading-tight">' + escaparHtml(r.escuela_nombre || tipo.label) + '</h4>' +
                                 '<span class="text-xs font-bold text-slate-500 uppercase tracking-wider">' + tipo.label + '</span>' +
                             '</div>' +
                         '</div>' +
                         foto +
                         bloqueDatos +
-                        '<p class="text-sm font-semibold text-slate-600 flex-grow">' + (r.resumen || '') + '</p>' +
+                        '<p class="text-sm font-semibold text-slate-600 flex-grow">' + escaparHtml(r.resumen || '') + '</p>' +
                         '<p class="text-[10px] text-right font-bold text-slate-400 mt-2">Recibido: ' + formatearFecha(r.ts) + '</p>' +
                     '</div>';
             }).join('');
@@ -1353,7 +1550,7 @@
                     : '';
                 marcador.bindPopup(
                     fotoPopup +
-                    '<strong>' + (r.escuela_nombre || tipo.label) + '</strong><br>' +
+                    '<strong>' + escaparHtml(r.escuela_nombre || tipo.label) + '</strong><br>' +
                     tipo.label + '<br>' +
                     (hayLluvia ? '🌧️ ' + r.lluvia_mm + ' mm<br>' : '') +
                     '<span style="color:#64748b">' + formatearFecha(r.ts) + '</span>'
@@ -1537,7 +1734,7 @@
                 const marcador = L.marker([r.lat, r.lon], { icon: iconoCielo }).addTo(mapa);
                 marcador.bindPopup(
                     dibujarCieloSVG(r) +
-                    '<strong>' + (r.escuela_nombre || 'Reporte de cielo') + '</strong><br>' +
+                    '<strong>' + escaparHtml(r.escuela_nombre || 'Reporte de cielo') + '</strong><br>' +
                     nombresNubes + '<br>' +
                     r.cielo.octas + '/8 octavos tapados<br>' +
                     solTexto + '<br>' +
@@ -1548,6 +1745,859 @@
             if (puntos.length) mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 11 });
             return mapa;
         }
+
+        // ── MAPA 3D DE REPORTES ("placa animada") ────────────────────────────
+        // Agrupa los reportes aprobados de los últimos 7 días por escuela (o por
+        // lat/lon redondeados para "otro lugar"), y arma con eso: una columna
+        // 3D por escuela (alto = cantidad de reportes, color = último cielo),
+        // una nube/sol flotando arriba, y un título armado con los datos.
+        const PREFIERE_MENOS_MOVIMIENTO = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const CENTRO_MAPA_3D = [-57.65, -35.1]; // [lon, lat]: entre La Plata, Magdalena y Punta Indio
+        const COLOR_DESPEJADO = '#fbbf24';
+        const COLOR_PARCIAL = '#38bdf8';
+        const COLOR_CUBIERTO = '#64748b';
+        const COLOR_LLUVIA_3D = '#1d4ed8';
+        const COLOR_TRUENOS = '#8b5cf6';
+        const COLOR_SIN_DATO = '#94a3b8';
+
+        function agruparReportesPorEscuela(reportes) {
+            const grupos = new Map(); // clave -> { lat, lon, nombre, reportes: [] }
+            reportes.forEach(function(r) {
+                if (r.lat == null || r.lon == null) return;
+                const clave = r.escuela || (r.lat.toFixed(1) + ',' + r.lon.toFixed(1));
+                if (!grupos.has(clave)) {
+                    grupos.set(clave, { lat: r.lat, lon: r.lon, nombre: r.escuela_nombre || 'Otros lugares', reportes: [] });
+                }
+                grupos.get(clave).reportes.push(r);
+            });
+            return Array.from(grupos.values()).map(function(g) {
+                g.reportes.sort(function(a, b) { return new Date(b.ts) - new Date(a.ts); });
+                // El más reciente manda la posición exacta (por si "otro lugar"
+                // varía un poco de un reporte a otro dentro del mismo casillero).
+                g.lat = g.reportes[0].lat;
+                g.lon = g.reportes[0].lon;
+                g.total = g.reportes.length;
+                g.ultimoCielo = g.reportes.find(function(r) { return r.tipo === 'cielo' && r.cielo; }) || null;
+                g.hayLluviaReciente = g.reportes.some(function(r) { return r.tipo === 'lluvia'; });
+                return g;
+            });
+        }
+
+        function colorDeGrupo(g) {
+            if (g.ultimoCielo && g.ultimoCielo.cielo.extras.indexOf('truenos') !== -1) return COLOR_TRUENOS;
+            if (g.hayLluviaReciente || (g.ultimoCielo && g.ultimoCielo.cielo.extras.indexOf('lluvia') !== -1)) return COLOR_LLUVIA_3D;
+            if (g.ultimoCielo) {
+                const octas = g.ultimoCielo.cielo.octas;
+                if (octas <= 2) return COLOR_DESPEJADO;
+                if (octas <= 5) return COLOR_PARCIAL;
+                return COLOR_CUBIERTO;
+            }
+            return COLOR_SIN_DATO;
+        }
+
+        // Hexágono de ~radioKm de radio alrededor de (lat, lon), para la base de
+        // cada columna. La longitud se corrige por cos(lat) porque los grados de
+        // longitud se achican cerca de los polos (no hace falta en latitudes
+        // bajas, pero a -35° ya se nota un poco).
+        function hexagonoGeoJSON(lat, lon, radioKm) {
+            const radioLat = radioKm / 111.32;
+            const radioLon = radioKm / (111.32 * Math.cos(lat * Math.PI / 180));
+            const puntos = [];
+            for (let i = 0; i < 6; i++) {
+                const angulo = (Math.PI / 3) * i;
+                puntos.push([lon + radioLon * Math.sin(angulo), lat + radioLat * Math.cos(angulo)]);
+            }
+            puntos.push(puntos[0]);
+            return { type: 'Polygon', coordinates: [puntos] };
+        }
+
+        function construirFuenteColumnas(grupos) {
+            return {
+                type: 'FeatureCollection',
+                features: grupos.map(function(g, i) {
+                    return {
+                        type: 'Feature',
+                        id: i,
+                        properties: { height: Math.min(6000, g.total * 300), color: colorDeGrupo(g) },
+                        geometry: hexagonoGeoJSON(g.lat, g.lon, 2)
+                    };
+                })
+            };
+        }
+
+        function agregarColumnas(mapa, grupos) {
+            const fuente = construirFuenteColumnas(grupos);
+            if (mapa.getSource('columnas-escuelas')) {
+                mapa.getSource('columnas-escuelas').setData(fuente);
+            } else {
+                mapa.addSource('columnas-escuelas', { type: 'geojson', data: fuente });
+                mapa.addLayer({
+                    id: 'columnas-escuelas',
+                    type: 'fill-extrusion',
+                    source: 'columnas-escuelas',
+                    paint: {
+                        'fill-extrusion-color': ['get', 'color'],
+                        'fill-extrusion-height': PREFIERE_MENOS_MOVIMIENTO
+                            ? ['get', 'height']
+                            : ['interpolate', ['linear'], ['feature-state', 'crecimiento'], 0, 0, 1, ['get', 'height']],
+                        'fill-extrusion-opacity': 0.85,
+                        'fill-extrusion-base': 0
+                    }
+                });
+            }
+            if (!PREFIERE_MENOS_MOVIMIENTO) animarCrecimientoColumnas(mapa, fuente.features.length);
+        }
+
+        function animarCrecimientoColumnas(mapa, cantidad) {
+            const inicio = performance.now();
+            const duracion = 1200;
+            function paso(ahora) {
+                const t = Math.min(1, (ahora - inicio) / duracion);
+                const suavizado = 1 - Math.pow(1 - t, 3); // ease-out cúbico
+                for (let i = 0; i < cantidad; i++) {
+                    mapa.setFeatureState({ source: 'columnas-escuelas', id: i }, { crecimiento: suavizado });
+                }
+                if (t < 1) requestAnimationFrame(paso);
+            }
+            requestAnimationFrame(paso);
+        }
+
+        // Arma el contenido del popup de una nube/sol a mano (con textContent),
+        // no con innerHTML: el nombre de la escuela puede venir de texto libre
+        // ("otro lugar") y no queremos que se interprete como HTML.
+        function construirPopupCielo(g) {
+            const cont = document.createElement('div');
+            const dibujo = document.createElement('div');
+            dibujo.innerHTML = dibujarCieloSVG(g.ultimoCielo); // SVG armado por nosotros, no por el usuario
+            cont.appendChild(dibujo);
+
+            const titulo = document.createElement('strong');
+            titulo.textContent = g.nombre;
+            cont.appendChild(titulo);
+            cont.appendChild(document.createElement('br'));
+
+            const nombreNube = (NUBES.find(function(n) { return g.ultimoCielo.cielo.nubes.indexOf(n.slug) !== -1; }) || {}).facil;
+            if (nombreNube) {
+                const pNube = document.createElement('span');
+                pNube.textContent = nombreNube;
+                cont.appendChild(pNube);
+                cont.appendChild(document.createElement('br'));
+            }
+
+            const pHora = document.createElement('span');
+            pHora.style.color = '#64748b';
+            pHora.textContent = new Date(g.ultimoCielo.ts).toLocaleTimeString('es-AR', {
+                hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires'
+            }) + ' hs';
+            cont.appendChild(pHora);
+            return cont;
+        }
+
+        let marcadoresNubes3D = [];
+        function agregarMarcadoresNubes(mapa, grupos) {
+            marcadoresNubes3D.forEach(function(m) { m.remove(); });
+            marcadoresNubes3D = [];
+
+            grupos.forEach(function(g) {
+                if (!g.ultimoCielo) return;
+                const octas = g.ultimoCielo.cielo.octas;
+                const esDespejado = octas <= 2;
+                const cantidadIconos = esDespejado ? 1 : Math.min(4, Math.max(1, Math.ceil(octas / 2)));
+                const el = document.createElement('div');
+                el.className = 'marcador-cielo-3d';
+                for (let i = 0; i < cantidadIconos; i++) {
+                    const span = document.createElement('span');
+                    span.textContent = (esDespejado && i === 0) ? '☀️' : '☁️';
+                    span.style.animationDelay = (i * 0.3) + 's';
+                    el.appendChild(span);
+                }
+                const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+                    .setLngLat([g.lon, g.lat])
+                    .addTo(mapa);
+                const popup = new maplibregl.Popup({ offset: 20, closeButton: true, maxWidth: '240px' })
+                    .setDOMContent(construirPopupCielo(g));
+                el.addEventListener('click', function() { marcador.setPopup(popup).togglePopup(); });
+                marcadoresNubes3D.push(marcador);
+            });
+        }
+
+        // Título grande armado con los datos de la semana: primero lluvia (lo
+        // más urgente de mostrar), si no el cielo más repetido hoy.
+        function armarTituloMapa3D(grupos, reportes) {
+            const el = document.getElementById('titulo-mapa-3d');
+            const lluvias = reportes.filter(function(r) { return r.tipo === 'lluvia'; });
+            if (lluvias.length > 0) {
+                el.textContent = 'Esta semana: ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                return;
+            }
+            const conCielo = grupos.filter(function(g) { return g.ultimoCielo; });
+            if (conCielo.length > 0) {
+                const porCategoria = {};
+                conCielo.forEach(function(g) {
+                    const octas = g.ultimoCielo.cielo.octas;
+                    const cat = octas <= 2 ? 'cielo despejado' : octas <= 5 ? 'cielo parcialmente nublado' : 'cielo cubierto';
+                    (porCategoria[cat] = porCategoria[cat] || []).push(g.nombre);
+                });
+                const categorias = Object.keys(porCategoria).sort(function(a, b) { return porCategoria[b].length - porCategoria[a].length; });
+                const top = categorias[0];
+                const escuelas = porCategoria[top].slice(0, 2).join(' y ');
+                el.textContent = 'Hoy en las escuelas: ' + top + ' en ' + escuelas;
+                return;
+            }
+            el.textContent = 'Así reportan el clima las escuelas del proyecto';
+        }
+
+        // Vista simple (2D, Leaflet): mismo agrupado que el mapa 3D, para cuando
+        // no hay WebGL o el visitante prefiere no usarlo. Usa la misma capa
+        // clara del IGN (para que diga "Malvinas" también acá).
+        let mapaSimpleInstancia = null;
+        function pintarMapaSimple(grupos) {
+            if (mapaSimpleInstancia) { mapaSimpleInstancia.remove(); mapaSimpleInstancia = null; }
+            const mapa = L.map('mapa-3d-simple', { scrollWheelZoom: false }).setView([CENTRO_MAPA_3D[1], CENTRO_MAPA_3D[0]], 8);
+            mapaSimpleInstancia = mapa;
+            L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
+                attribution: 'Instituto Geográfico Nacional',
+                tms: true,
+                maxZoom: 18
+            }).addTo(mapa);
+            grupos.forEach(function(g) {
+                const marcador = L.circleMarker([g.lat, g.lon], {
+                    radius: 8 + Math.min(12, g.total * 2),
+                    color: '#fff', weight: 2, fillColor: colorDeGrupo(g), fillOpacity: 0.9
+                }).addTo(mapa);
+                const cont = document.createElement('div');
+                const titulo = document.createElement('strong');
+                titulo.textContent = g.nombre;
+                cont.appendChild(titulo);
+                cont.appendChild(document.createElement('br'));
+                const texto = document.createElement('span');
+                texto.textContent = g.total + ' reporte' + (g.total === 1 ? '' : 's') + ' esta semana';
+                cont.appendChild(texto);
+                marcador.bindPopup(cont);
+            });
+        }
+
+        // Estilo del mapa base: Argenmap oscuro del IGN (o la versión clara,
+        // oscurecida a mano, si la oscura no estuviera disponible).
+        function estiloArgenmap(hayOscuro) {
+            const capa = hayOscuro ? 'argenmap_oscuro' : 'capabaseargenmap';
+            return {
+                version: 8,
+                sources: {
+                    argenmap: {
+                        type: 'raster',
+                        tiles: ['https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/' + capa + '@EPSG%3A3857@png/{z}/{x}/{-y}.png'],
+                        tileSize: 256,
+                        scheme: 'tms',
+                        attribution: 'Instituto Geográfico Nacional'
+                    }
+                },
+                layers: [{
+                    id: 'argenmap',
+                    type: 'raster',
+                    source: 'argenmap',
+                    paint: hayOscuro ? {} : {
+                        'raster-brightness-max': 0.45,
+                        'raster-saturation': -0.4,
+                        'raster-contrast': 0.1
+                    }
+                }]
+            };
+        }
+
+        let mapa3D = null;
+        let rotandoMapa3D = false;
+        function iniciarRotacionLenta() {
+            if (PREFIERE_MENOS_MOVIMIENTO || rotandoMapa3D || !mapa3D) return;
+            rotandoMapa3D = true;
+            function paso() {
+                if (!rotandoMapa3D) return;
+                mapa3D.setBearing(mapa3D.getBearing() + 0.03);
+                requestAnimationFrame(paso);
+            }
+            requestAnimationFrame(paso);
+        }
+        function detenerRotacionLenta() { rotandoMapa3D = false; }
+
+        function iniciarMapa3D(hayOscuro, cuandoListo) {
+            mapa3D = new maplibregl.Map({
+                container: 'mapa-3d',
+                style: estiloArgenmap(hayOscuro),
+                center: CENTRO_MAPA_3D,
+                zoom: 7.5,
+                pitch: 0,
+                bearing: 0,
+                cooperativeGestures: true
+            });
+            ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(function(ev) {
+                mapa3D.on(ev, detenerRotacionLenta);
+            });
+            mapa3D.on('load', function() {
+                if (PREFIERE_MENOS_MOVIMIENTO) {
+                    mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 8.6, pitch: 50, bearing: -15 });
+                } else {
+                    mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 8.6, pitch: 50, bearing: -15, duration: 2500, curve: 1.4 });
+                    mapa3D.once('moveend', iniciarRotacionLenta);
+                }
+                cuandoListo();
+            });
+        }
+
+        function iniciarMapaDeReportes3D() {
+            const soportaWebGL = !!(window.maplibregl && maplibregl.supported());
+            const boton = document.getElementById('btn-vista-3d');
+            const estado = document.getElementById('mapa-3d-estado');
+
+            if (!soportaWebGL) {
+                boton.classList.add('hidden');
+                document.getElementById('mapa-3d').classList.add('hidden');
+                document.getElementById('mapa-3d-simple').classList.remove('hidden');
+            } else {
+                boton.addEventListener('click', function() {
+                    const mostrando3D = !document.getElementById('mapa-3d').classList.contains('hidden');
+                    document.getElementById('mapa-3d').classList.toggle('hidden', mostrando3D);
+                    document.getElementById('mapa-3d-simple').classList.toggle('hidden', !mostrando3D);
+                    boton.textContent = mostrando3D ? 'Vista 3D' : 'Vista simple';
+                    if (mostrando3D && mapaSimpleInstancia) setTimeout(function() { mapaSimpleInstancia.invalidateSize(); }, 50);
+                    if (!mostrando3D && mapa3D) setTimeout(function() { mapa3D.resize(); }, 50);
+                });
+            }
+
+            function cargarDatos() {
+                estado.textContent = 'Cargando reportes...';
+                estado.classList.remove('hidden');
+                fetch(SERVIDOR_URL + '/api/comunidad/reportes?dias=7')
+                    .then(function(r) { return r.json(); })
+                    .then(function(reportes) {
+                        const grupos = agruparReportesPorEscuela(reportes);
+                        armarTituloMapa3D(grupos, reportes);
+                        pintarMapaSimple(grupos);
+                        if (soportaWebGL && mapa3D) {
+                            agregarColumnas(mapa3D, grupos);
+                            agregarMarcadoresNubes(mapa3D, grupos);
+                        }
+                        estado.classList.add('hidden');
+                    })
+                    .catch(function(err) {
+                        console.error('No se pudieron cargar los reportes para el mapa de la comunidad', err);
+                        estado.textContent = 'No se pudo conectar con el servidor.';
+                    });
+            }
+
+            if (soportaWebGL) {
+                fetch('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/argenmap_oscuro@EPSG%3A3857@png/0/0/0.png', { method: 'HEAD' })
+                    .then(function(r) { return r.ok; })
+                    .catch(function() { return false; })
+                    .then(function(hayOscuro) { iniciarMapa3D(hayOscuro, cargarDatos); });
+            } else {
+                cargarDatos();
+            }
+        }
+        iniciarMapaDeReportes3D();
+
+        // ── 📅 ASÍ ESTUVO EL CIELO: cronología (semana en grilla / por evento) ──
+        const TIPOS_EVENTO_CRON = ['lluvia', 'rocio', 'escarcha', 'niebla', 'granizo'];
+        const ICONO_TIPO_CRON = { lluvia: '🌧️', rocio: '💧', escarcha: '❄️', niebla: '🌫️', granizo: '🧊', otro: '📝' };
+        const EXPLICACION_EVENTO_CRON = {
+            rocio: 'El aire se enfría de noche hasta el "punto de rocío", y el vapor de agua se condensa en gotitas sobre el pasto y las hojas.',
+            escarcha: 'Es como el rocío, pero el aire se enfría por debajo de los 0°C: el agua se congela apenas se forma, y queda blanca.',
+            niebla: 'Es una nube, pero apoyada en el suelo: se forma cuando el aire cerca de la tierra se enfría mucho y el vapor se condensa en gotitas que flotan.',
+            granizo: 'Dentro de una nube de tormenta, gotitas de agua suben y bajan con el viento y se van congelando en capas, hasta que pesan demasiado y caen.',
+            lluvia: 'Las gotitas de agua de las nubes se juntan entre sí hasta que son demasiado pesadas para flotar, y caen.'
+        };
+
+        // Todas las horas se muestran y se agrupan en hora Argentina, nunca en
+        // UTC (que es como viene "ts" del servidor) ni en la hora del navegador
+        // de quien mira la página.
+        function horaArgentina(iso) {
+            return new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+        }
+        function diaArgentina(iso) {
+            return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }); // en-CA = YYYY-MM-DD
+        }
+        function horaDelDiaArgentina(iso) {
+            const partes = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false }).formatToParts(new Date(iso));
+            const p = partes.find(function(x) { return x.type === 'hour'; });
+            return p ? Number(p.value) : new Date(iso).getHours();
+        }
+        // Mañana 6-12, tarde 12-19, noche 19-6 (no vino un corte exacto en el
+        // pedido, elegimos estos por ser los más usuales en reportes del SMN).
+        function franjaDelDia(iso) {
+            const h = horaDelDiaArgentina(iso);
+            if (h >= 6 && h < 12) return 'manana';
+            if (h >= 12 && h < 19) return 'tarde';
+            return 'noche';
+        }
+
+        function urlReportesPeriodo(opciones) {
+            const params = new URLSearchParams();
+            if (opciones.desde) { params.set('desde', opciones.desde); params.set('hasta', opciones.hasta); }
+            else params.set('dias', opciones.dias || 7);
+            if (opciones.tipo) params.set('tipo', opciones.tipo);
+            if (opciones.escuela) params.set('escuela', opciones.escuela);
+            return SERVIDOR_URL + '/api/comunidad/reportes?' + params.toString();
+        }
+
+        // --- Vista 1: la semana, en grilla ---
+        function inicioDeSemana(fecha) {
+            // Lunes de la semana de `fecha` (en hora argentina). Ancla al
+            // mediodía LOCAL del navegador antes de sumar/restar días enteros,
+            // para no pisarse con cambios de huso horario al hacer setDate().
+            const diaStr = diaArgentina(fecha.toISOString());
+            const d = new Date(diaStr + 'T12:00:00');
+            const diaSemana = d.getDay(); // 0 = domingo
+            d.setDate(d.getDate() - (diaSemana === 0 ? 6 : diaSemana - 1));
+            return d;
+        }
+        function aYYYYMMDD(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        let semanaInicioCron = inicioDeSemana(new Date());
+        let tipoFiltroCron = 'todo';
+        const DIAS_SEMANA_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+        const FRANJAS_CRON = [['manana', '🌅'], ['tarde', '🌞'], ['noche', '🌙']];
+
+        function iconoDeReporte(r) {
+            const el = document.createElement('span');
+            el.className = 'cron-icono-reporte';
+            const spanEmoji = document.createElement('span');
+            if (r.tipo === 'cielo' && r.cielo) {
+                const octas = r.cielo.octas;
+                spanEmoji.textContent = octas <= 2 ? '☀️' : octas <= 5 ? '⛅' : '☁️';
+            } else {
+                spanEmoji.textContent = ICONO_TIPO_CRON[r.tipo] || '📝';
+            }
+            el.appendChild(spanEmoji);
+            if (r.tipo === 'cielo' && r.cielo && r.cielo.extras.indexOf('truenos') !== -1) {
+                const spanRayo = document.createElement('span');
+                spanRayo.textContent = '⛈️';
+                el.appendChild(spanRayo);
+            }
+            if (r.tipo === 'lluvia' && r.lluvia_mm != null) {
+                const mm = document.createElement('span');
+                mm.className = 'cron-mm';
+                mm.textContent = r.lluvia_mm + 'mm';
+                el.appendChild(mm);
+            }
+            el.addEventListener('click', function() { abrirDetalleReporte(r); });
+            return el;
+        }
+
+        function pintarGrillaSemana(reportes, desde) {
+            const grilla = document.getElementById('cron-grilla');
+            grilla.innerHTML = '';
+
+            const nombresPorClave = new Map();
+            reportes.forEach(function(r) {
+                const clave = r.escuela || 'otros';
+                if (!nombresPorClave.has(clave)) nombresPorClave.set(clave, r.escuela_nombre || 'Otros lugares');
+            });
+            const claves = Array.from(nombresPorClave.keys()).sort(function(a, b) {
+                if (a === 'otros') return 1;
+                if (b === 'otros') return -1;
+                return nombresPorClave.get(a).localeCompare(nombresPorClave.get(b));
+            });
+
+            const cabeceraVacia = document.createElement('div');
+            cabeceraVacia.className = 'cron-celda cron-cabecera cron-celda-escuela';
+            grilla.appendChild(cabeceraVacia);
+            for (let d = 0; d < 7; d++) {
+                FRANJAS_CRON.forEach(function(franja, fi) {
+                    const cab = document.createElement('div');
+                    cab.className = 'cron-celda cron-cabecera';
+                    cab.textContent = fi === 1 ? DIAS_SEMANA_CORTOS[d] : franja[1];
+                    grilla.appendChild(cab);
+                });
+            }
+
+            if (!claves.length) {
+                const vacio = document.createElement('div');
+                vacio.style.gridColumn = '1 / -1';
+                vacio.className = 'text-center text-sm font-bold text-slate-400 py-8';
+                vacio.textContent = 'No hay reportes esta semana.';
+                grilla.appendChild(vacio);
+                return;
+            }
+
+            claves.forEach(function(clave) {
+                const nombreFila = document.createElement('div');
+                nombreFila.className = 'cron-celda cron-celda-escuela';
+                nombreFila.textContent = nombresPorClave.get(clave);
+                grilla.appendChild(nombreFila);
+
+                for (let d = 0; d < 7; d++) {
+                    const fecha = new Date(desde); fecha.setDate(fecha.getDate() + d);
+                    const diaStr = aYYYYMMDD(fecha);
+                    FRANJAS_CRON.forEach(function(franja) {
+                        const celda = document.createElement('div');
+                        celda.className = 'cron-celda';
+                        reportes.filter(function(r) {
+                            return (r.escuela || 'otros') === clave && diaArgentina(r.ts) === diaStr && franjaDelDia(r.ts) === franja[0];
+                        }).forEach(function(r) { celda.appendChild(iconoDeReporte(r)); });
+                        grilla.appendChild(celda);
+                    });
+                }
+            });
+        }
+
+        function cargarYPintarSemana() {
+            const estado = document.getElementById('cron-semana-estado');
+            estado.classList.remove('hidden');
+            estado.textContent = 'Cargando...';
+
+            const desde = semanaInicioCron;
+            const hasta = new Date(desde); hasta.setDate(hasta.getDate() + 6);
+            document.getElementById('cron-rango-semana').textContent =
+                'Semana del ' + desde.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' }) +
+                ' al ' + hasta.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+
+            const url = urlReportesPeriodo({
+                desde: aYYYYMMDD(desde), hasta: aYYYYMMDD(hasta),
+                tipo: tipoFiltroCron === 'todo' ? null : tipoFiltroCron
+            });
+            fetch(url).then(function(r) { return r.json(); }).then(function(reportes) {
+                pintarGrillaSemana(reportes, desde);
+                estado.classList.add('hidden');
+            }).catch(function(err) {
+                console.error('No se pudieron cargar los reportes de la semana', err);
+                estado.textContent = 'No se pudo conectar con el servidor.';
+            });
+        }
+
+        function actualizarBotonesTipoCron() {
+            document.querySelectorAll('.cron-chip-tipo').forEach(function(chip) {
+                const activo = chip.dataset.tipoCron === tipoFiltroCron;
+                chip.className = 'cron-chip-tipo px-4 py-2 rounded-xl font-black text-xs border-2 transition ' +
+                    (activo ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-500 border-slate-200 hover:border-violet-300');
+            });
+        }
+        document.querySelectorAll('.cron-chip-tipo').forEach(function(chip) {
+            chip.addEventListener('click', function() {
+                tipoFiltroCron = chip.dataset.tipoCron;
+                actualizarBotonesTipoCron();
+                cargarYPintarSemana();
+            });
+        });
+        document.getElementById('btn-semana-anterior').addEventListener('click', function() {
+            semanaInicioCron.setDate(semanaInicioCron.getDate() - 7);
+            cargarYPintarSemana();
+        });
+        document.getElementById('btn-semana-siguiente').addEventListener('click', function() {
+            semanaInicioCron.setDate(semanaInicioCron.getDate() + 7);
+            cargarYPintarSemana();
+        });
+
+        // --- Detalle de un reporte individual (clic en un ícono de la grilla) ---
+        function abrirDetalleReporte(r) {
+            const titulo = document.getElementById('cron-detalle-titulo');
+            const cuerpo = document.getElementById('cron-detalle-cuerpo');
+            titulo.textContent = (TIPO_INFO[r.tipo] || TIPO_INFO.otro).label;
+            cuerpo.innerHTML = '';
+
+            const linea1 = document.createElement('p');
+            linea1.className = 'font-black text-slate-700';
+            linea1.textContent = (r.escuela_nombre || 'Otro lugar') + ' · ' + horaArgentina(r.ts) + ' hs';
+            cuerpo.appendChild(linea1);
+
+            if (r.tipo === 'cielo' && r.cielo) {
+                const dibujo = document.createElement('div');
+                dibujo.innerHTML = dibujarCieloSVG(r); // SVG armado por nosotros
+                cuerpo.appendChild(dibujo);
+                const nombresNubes = r.cielo.nubes.map(function(slug) {
+                    const n = NUBES.find(function(x) { return x.slug === slug; });
+                    return n ? n.emoji + ' ' + n.facil : slug;
+                }).join(', ');
+                if (nombresNubes) {
+                    const pNubes = document.createElement('p');
+                    pNubes.className = 'text-sm font-bold text-slate-600';
+                    pNubes.textContent = nombresNubes;
+                    cuerpo.appendChild(pNubes);
+                }
+            }
+            if (r.resumen) {
+                const pResumen = document.createElement('p');
+                pResumen.className = 'text-sm font-semibold text-slate-600';
+                pResumen.textContent = r.resumen;
+                cuerpo.appendChild(pResumen);
+            }
+            if (r.foto_url) {
+                const img = document.createElement('img');
+                img.src = SERVIDOR_URL + r.foto_url;
+                img.className = 'w-full rounded-2xl border-2 border-slate-100';
+                img.alt = '';
+                cuerpo.appendChild(img);
+            }
+            document.getElementById('cron-detalle-overlay').classList.remove('hidden');
+            document.getElementById('cron-detalle-overlay').classList.add('flex');
+        }
+        function cerrarDetalleCron() {
+            document.getElementById('cron-detalle-overlay').classList.add('hidden');
+            document.getElementById('cron-detalle-overlay').classList.remove('flex');
+        }
+        document.getElementById('btn-cerrar-cron-detalle').addEventListener('click', cerrarDetalleCron);
+        document.getElementById('cron-detalle-overlay').addEventListener('click', function(e) {
+            if (e.target.id === 'cron-detalle-overlay') cerrarDetalleCron();
+        });
+
+        // --- Vista 2: por evento ---
+        const VENTANA_EVENTO_CRON_MS = 18 * 60 * 60 * 1000;
+        function agruparEventosCron(reportes) {
+            const eventos = [];
+            TIPOS_EVENTO_CRON.forEach(function(tipo) {
+                const delTipo = reportes.filter(function(r) { return r.tipo === tipo; })
+                    .sort(function(a, b) { return new Date(a.ts) - new Date(b.ts); });
+                let actual = null;
+                delTipo.forEach(function(r) {
+                    if (actual && new Date(r.ts) - new Date(actual.reportes[actual.reportes.length - 1].ts) <= VENTANA_EVENTO_CRON_MS) {
+                        actual.reportes.push(r);
+                    } else {
+                        actual = { tipo: tipo, reportes: [r] };
+                        eventos.push(actual);
+                    }
+                });
+            });
+            eventos.forEach(function(ev) {
+                ev.escuelas = Array.from(new Set(ev.reportes.map(function(r) { return r.escuela || 'otros'; })));
+                ev.inicio = ev.reportes[0].ts;
+                ev.fin = ev.reportes[ev.reportes.length - 1].ts;
+                ev.id = 'evento-' + ev.tipo + '-' + diaArgentina(ev.inicio);
+            });
+            eventos.sort(function(a, b) { return new Date(b.fin) - new Date(a.fin); });
+            return eventos;
+        }
+
+        function etiquetaEventoCron(ev) {
+            const inicioD = new Date(ev.inicio), finD = new Date(ev.fin);
+            const mismoDia = diaArgentina(ev.inicio) === diaArgentina(ev.fin);
+            const opcionesLargas = { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' };
+            let fechaTexto;
+            if (mismoDia) {
+                fechaTexto = inicioD.toLocaleDateString('es-AR', opcionesLargas);
+            } else {
+                fechaTexto = inicioD.toLocaleDateString('es-AR', { day: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }) +
+                    ' al ' + finD.toLocaleDateString('es-AR', opcionesLargas);
+            }
+            const etiquetaTipo = (TIPO_INFO[ev.tipo] || TIPO_INFO.otro).label.replace(/^\S+\s*/, '');
+            return (ICONO_TIPO_CRON[ev.tipo] || '📝') + ' ' + etiquetaTipo + ' · ' + fechaTexto +
+                ' · ' + ev.escuelas.length + ' escuela' + (ev.escuelas.length === 1 ? '' : 's') +
+                ' · ' + ev.reportes.length + ' reporte' + (ev.reportes.length === 1 ? '' : 's');
+        }
+
+        function pintarMapaEventoCron(idMapa, ev) {
+            const puntos = [];
+            const vistos = new Set();
+            const mapa = L.map(idMapa, { scrollWheelZoom: false, zoomControl: false }).setView([-35.1, -57.65], 8);
+            L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
+                attribution: 'Instituto Geográfico Nacional', tms: true, maxZoom: 18
+            }).addTo(mapa);
+            ev.reportes.forEach(function(r) {
+                const clave = r.escuela || 'otros';
+                if (vistos.has(clave) || r.lat == null) return;
+                vistos.add(clave);
+                const m = L.circleMarker([r.lat, r.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#8b5cf6', fillOpacity: 0.9 }).addTo(mapa);
+                const etiqueta = document.createElement('span');
+                etiqueta.textContent = r.escuela_nombre || 'Otro lugar';
+                m.bindTooltip(etiqueta, { direction: 'top' });
+                puntos.push([r.lat, r.lon]);
+            });
+            if (puntos.length) mapa.fitBounds(puntos, { padding: [20, 20], maxZoom: 12 });
+        }
+
+        function armarDetalleEventoCron(cont, ev) {
+            const explicacion = EXPLICACION_EVENTO_CRON[ev.tipo];
+            if (explicacion) {
+                const caja = document.createElement('div');
+                caja.className = 'bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 mb-3';
+                const tituloCaja = document.createElement('p');
+                tituloCaja.className = 'font-black text-amber-800 text-xs mb-1';
+                tituloCaja.textContent = '¿Por qué pasa?';
+                caja.appendChild(tituloCaja);
+                const texto = document.createElement('p');
+                texto.className = 'text-xs font-semibold text-amber-700';
+                texto.textContent = explicacion;
+                caja.appendChild(texto);
+                cont.appendChild(caja);
+            }
+
+            // Mini línea de horas: cuándo reportó por primera vez cada escuela.
+            const primeraPorEscuela = new Map();
+            ev.reportes.forEach(function(r) {
+                const clave = r.escuela || 'otros';
+                if (!primeraPorEscuela.has(clave) || new Date(r.ts) < new Date(primeraPorEscuela.get(clave).ts)) {
+                    primeraPorEscuela.set(clave, r);
+                }
+            });
+            const ordenadas = Array.from(primeraPorEscuela.values()).sort(function(a, b) { return new Date(a.ts) - new Date(b.ts); });
+            const lineaHoras = document.createElement('div');
+            lineaHoras.className = 'space-y-1 mb-3';
+            ordenadas.forEach(function(r) {
+                const fila = document.createElement('div');
+                fila.className = 'flex items-center gap-2 text-xs';
+                const hora = document.createElement('span');
+                hora.className = 'font-black text-violet-600 w-12 shrink-0';
+                hora.textContent = horaArgentina(r.ts);
+                const nombre = document.createElement('span');
+                nombre.className = 'font-bold text-slate-600';
+                nombre.textContent = r.escuela_nombre || 'Otro lugar';
+                fila.appendChild(hora);
+                fila.appendChild(nombre);
+                lineaHoras.appendChild(fila);
+            });
+            cont.appendChild(lineaHoras);
+
+            if (ev.tipo === 'lluvia') {
+                const mmPorEscuela = new Map();
+                ev.reportes.forEach(function(r) {
+                    const clave = r.escuela || 'otros';
+                    const prev = mmPorEscuela.get(clave) || { nombre: r.escuela_nombre || 'Otro lugar', mm: 0 };
+                    prev.mm += (r.lluvia_mm || 0);
+                    mmPorEscuela.set(clave, prev);
+                });
+                const filas = Array.from(mmPorEscuela.values()).sort(function(a, b) { return b.mm - a.mm; });
+                const maximo = Math.max.apply(null, filas.map(function(f) { return f.mm; })) || 1;
+                const barras = document.createElement('div');
+                barras.className = 'space-y-1.5 mb-3';
+                filas.forEach(function(f) {
+                    const fila = document.createElement('div');
+                    fila.className = 'flex items-center gap-2';
+                    const nombre = document.createElement('span');
+                    nombre.className = 'text-[10px] font-bold text-slate-500 w-20 shrink-0 truncate';
+                    nombre.textContent = f.nombre;
+                    const pista = document.createElement('div');
+                    pista.className = 'flex-1 bg-blue-50 rounded-full h-4 overflow-hidden';
+                    const barra = document.createElement('div');
+                    barra.className = 'bg-blue-500 h-full rounded-full flex items-center justify-end pr-1';
+                    barra.style.width = Math.max(8, (f.mm / maximo) * 100) + '%';
+                    const mmTxt = document.createElement('span');
+                    mmTxt.className = 'text-[9px] font-black text-white';
+                    mmTxt.textContent = f.mm.toFixed(1) + 'mm';
+                    barra.appendChild(mmTxt);
+                    pista.appendChild(barra);
+                    fila.appendChild(nombre);
+                    fila.appendChild(pista);
+                    barras.appendChild(fila);
+                });
+                cont.appendChild(barras);
+            }
+
+            const idMapa = 'mapa-evento-' + ev.id;
+            const divMapa = document.createElement('div');
+            divMapa.id = idMapa;
+            divMapa.className = 'w-full h-40 rounded-xl border-2 border-slate-100 overflow-hidden';
+            cont.appendChild(divMapa);
+            setTimeout(function() { pintarMapaEventoCron(idMapa, ev); }, 0);
+        }
+
+        function pintarEventosCron(eventos) {
+            const lista = document.getElementById('cron-eventos-lista');
+            lista.innerHTML = '';
+            if (!eventos.length) {
+                const vacio = document.createElement('p');
+                vacio.className = 'text-center text-sm font-bold text-slate-400 py-8';
+                vacio.textContent = 'Todavía no hay eventos para mostrar.';
+                lista.appendChild(vacio);
+                return;
+            }
+            eventos.forEach(function(ev) {
+                const tarjeta = document.createElement('div');
+                tarjeta.id = ev.id;
+                tarjeta.className = 'cron-evento-tarjeta bg-white rounded-[1.5rem] border-4 border-slate-100 shadow-md p-4 mb-5 cursor-pointer hover:border-violet-200 transition';
+
+                const tituloTarjeta = document.createElement('p');
+                tituloTarjeta.className = 'font-black text-slate-800';
+                tituloTarjeta.textContent = etiquetaEventoCron(ev);
+                tarjeta.appendChild(tituloTarjeta);
+
+                const linkChico = document.createElement('a');
+                linkChico.href = '#' + ev.id;
+                linkChico.className = 'text-[10px] font-bold text-violet-400';
+                linkChico.textContent = 'Enlace a este evento';
+                linkChico.addEventListener('click', function(e) { e.stopPropagation(); });
+                tarjeta.appendChild(linkChico);
+
+                const detalle = document.createElement('div');
+                detalle.className = 'mt-3 hidden';
+                tarjeta.appendChild(detalle);
+
+                tarjeta.addEventListener('click', function() {
+                    const estabaAbierto = !detalle.classList.contains('hidden');
+                    detalle.classList.toggle('hidden', estabaAbierto);
+                    if (!estabaAbierto && !detalle.dataset.armado) {
+                        armarDetalleEventoCron(detalle, ev);
+                        detalle.dataset.armado = '1';
+                    }
+                });
+                lista.appendChild(tarjeta);
+            });
+        }
+
+        let eventosCronCargados = false;
+        function cargarYPintarEventosCron() {
+            const estado = document.getElementById('cron-eventos-estado');
+            estado.classList.remove('hidden');
+            estado.textContent = 'Cargando...';
+            fetch(urlReportesPeriodo({ dias: 30 })).then(function(r) { return r.json(); }).then(function(reportes) {
+                eventosCronCargados = true;
+                pintarEventosCron(agruparEventosCron(reportes));
+                estado.classList.add('hidden');
+            }).catch(function(err) {
+                console.error('No se pudieron cargar los eventos', err);
+                estado.textContent = 'No se pudo conectar con el servidor.';
+            });
+        }
+
+        function mostrarVistaCron(vista) {
+            document.getElementById('cron-vista-semana').classList.toggle('hidden', vista !== 'semana');
+            document.getElementById('cron-vista-eventos').classList.toggle('hidden', vista !== 'eventos');
+            const activo = 'bg-violet-600 text-white border-violet-600';
+            const inactivo = 'bg-white text-slate-500 border-slate-200 hover:border-violet-300';
+            document.getElementById('btn-cron-semana').className = 'px-5 py-2.5 rounded-xl font-black text-sm border-2 transition ' + (vista === 'semana' ? activo : inactivo);
+            document.getElementById('btn-cron-eventos').className = 'px-5 py-2.5 rounded-xl font-black text-sm border-2 transition ' + (vista === 'eventos' ? activo : inactivo);
+            if (vista === 'eventos' && !eventosCronCargados) cargarYPintarEventosCron();
+        }
+        document.getElementById('btn-cron-semana').addEventListener('click', function() { mostrarVistaCron('semana'); });
+        document.getElementById('btn-cron-eventos').addEventListener('click', function() { mostrarVistaCron('eventos'); });
+
+        // Enlace compartible de un evento: #evento-<tipo>-<AAAA-MM-DD de inicio>.
+        // Pide ese período puntual con desde/hasta (con un día de margen de cada
+        // lado) en vez de depender de que ya esté cargada "la semana" de hoy.
+        function manejarHashEventoCron() {
+            const m = location.hash.replace('#', '').match(/^(evento-[a-z]+-\d{4}-\d{2}-\d{2})$/);
+            if (!m) return;
+            const id = m[1];
+            const fecha = id.slice(-10);
+            const tipo = id.slice('evento-'.length, id.length - 11);
+            // Evita que mostrarVistaCron dispare además la carga general de
+            // "últimos 30 días" (pisaría, en una carrera, el render puntual
+            // de este evento de más abajo).
+            eventosCronCargados = true;
+            mostrarVistaCron('eventos');
+            const centro = new Date(fecha + 'T12:00:00');
+            const desde = new Date(centro); desde.setDate(desde.getDate() - 1);
+            const hasta = new Date(centro); hasta.setDate(hasta.getDate() + 2);
+            const estado = document.getElementById('cron-eventos-estado');
+            estado.classList.remove('hidden');
+            estado.textContent = 'Cargando el evento...';
+            fetch(urlReportesPeriodo({ desde: aYYYYMMDD(desde), hasta: aYYYYMMDD(hasta), tipo: tipo }))
+                .then(function(r) { return r.json(); })
+                .then(function(reportes) {
+                    eventosCronCargados = true;
+                    pintarEventosCron(agruparEventosCron(reportes));
+                    estado.classList.add('hidden');
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.scrollIntoView({ behavior: PREFIERE_MENOS_MOVIMIENTO ? 'auto' : 'smooth', block: 'center' });
+                        el.click();
+                    }
+                })
+                .catch(function() { estado.textContent = 'No se pudo cargar el evento.'; });
+        }
+
+        actualizarBotonesTipoCron();
+        mostrarVistaCron('semana');
+        cargarYPintarSemana();
+        manejarHashEventoCron();
 
         cargarReportes();
     </script>
