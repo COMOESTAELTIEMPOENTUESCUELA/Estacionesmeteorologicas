@@ -1928,6 +1928,34 @@
                 hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires'
             }) + ' hs';
             cont.appendChild(pHora);
+
+            if (g.ultimoCielo.foto_url) {
+                const img = document.createElement('img');
+                img.src = SERVIDOR_URL + g.ultimoCielo.foto_url;
+                img.alt = '';
+                img.draggable = false;
+                img.className = 'reporte-foto';
+                img.style.cssText = 'width:100%;height:100px;object-fit:cover;border-radius:10px;margin-top:6px;display:block;cursor:zoom-in;';
+                cont.appendChild(img);
+            }
+
+            if (g.ultimoCielo.resumen) {
+                const pResumen = document.createElement('div');
+                pResumen.style.cssText = 'font-size:12px;color:#475569;margin-top:6px;';
+                pResumen.textContent = g.ultimoCielo.resumen;
+                cont.appendChild(pResumen);
+            }
+
+            const btnMas = document.createElement('button');
+            btnMas.type = 'button';
+            btnMas.textContent = g.total > 1 ? ('Ver detalle (+' + (g.total - 1) + ' más de este lugar)') : 'Ver detalle';
+            btnMas.style.cssText = 'margin-top:8px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
+            btnMas.addEventListener('click', function(e) {
+                e.stopPropagation();
+                abrirDetalleReporte(g.ultimoCielo);
+            });
+            cont.appendChild(btnMas);
+
             return cont;
         }
 
@@ -2396,6 +2424,20 @@
                     pNubes.className = 'text-sm font-bold text-slate-600';
                     pNubes.textContent = nombresNubes;
                     cuerpo.appendChild(pNubes);
+                }
+                const SOL_INFO = { si: '☀️ Se veía el sol (o la luna)', parcial: '🌤️ Se veía a medias', no: '☁️ No se veía el sol' };
+                const EXTRA_INFO = { lluvia: '🌧️ Lluvia', truenos: '⚡ Truenos', niebla: '🌫️ Niebla', viento: '🌬️ Viento' };
+                if (r.cielo.sol && SOL_INFO[r.cielo.sol]) {
+                    const pSol = document.createElement('p');
+                    pSol.className = 'text-sm font-semibold text-slate-600';
+                    pSol.textContent = SOL_INFO[r.cielo.sol];
+                    cuerpo.appendChild(pSol);
+                }
+                if (r.cielo.extras && r.cielo.extras.length) {
+                    const pExtras = document.createElement('p');
+                    pExtras.className = 'text-sm font-semibold text-slate-600';
+                    pExtras.textContent = r.cielo.extras.map(function(e) { return EXTRA_INFO[e] || e; }).join(' · ');
+                    cuerpo.appendChild(pExtras);
                 }
             }
             if (r.resumen) {
