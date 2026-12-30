@@ -2186,6 +2186,36 @@
             return aYYYYMMDD(d);
         }
 
+        // DIAGNÓSTICO TEMPORAL (sacar después): muestra en pantalla, en texto,
+        // las coordenadas de cada grupo, cada marcador y cada columna, para
+        // comparar sin necesitar la consola del navegador.
+        function mostrarDiagnosticoTemporal(grupos) {
+            if (!mapa3D) return;
+            mapa3D.once('idle', function() {
+                const cont = document.getElementById('mapa-3d-seccion');
+                let caja = document.getElementById('diagnostico-temporal');
+                if (!caja) {
+                    caja = document.createElement('div');
+                    caja.id = 'diagnostico-temporal';
+                    caja.style.cssText = 'position:absolute;bottom:56px;left:8px;right:8px;max-height:200px;overflow:auto;' +
+                        'background:rgba(0,0,0,.88);color:#4ade80;font-size:10px;font-family:monospace;' +
+                        'padding:8px;border-radius:10px;z-index:9999;white-space:pre-wrap;';
+                    cont.appendChild(caja);
+                }
+                const gruposTexto = grupos.map(function(g) {
+                    return 'grupo "' + g.nombre + '": lat=' + g.lat + ' lon=' + g.lon + (g.ultimoCielo ? ' (tiene cielo)' : '');
+                }).join('\n');
+                const marcadoresTexto = marcadoresNubes3D.map(function(m) {
+                    const ll = m.getLngLat();
+                    return 'marcador: lat=' + ll.lat + ' lon=' + ll.lng;
+                }).join('\n');
+                const columnasTexto = mapa3D.querySourceFeatures('columnas-escuelas').map(function(f) {
+                    return 'columna: altura=' + f.properties.height + ' primer_vertice=' + JSON.stringify(f.geometry.coordinates[0][0]);
+                }).join('\n');
+                caja.textContent = 'GRUPOS:\n' + gruposTexto + '\n\nMARCADORES:\n' + marcadoresTexto + '\n\nCOLUMNAS:\n' + columnasTexto;
+            });
+        }
+
         function iniciarMapaDeReportes3D() {
             const soportaWebGL = !!window.maplibregl && hayWebGL();
             const boton = document.getElementById('btn-vista-3d');
@@ -2238,6 +2268,7 @@
                         if (soportaWebGL && mapa3D) {
                             agregarColumnas(mapa3D, grupos);
                             agregarMarcadoresNubes(mapa3D, grupos);
+                            mostrarDiagnosticoTemporal(grupos);
                         }
                         estado.classList.add('hidden');
                         actualizarLabelDia();
