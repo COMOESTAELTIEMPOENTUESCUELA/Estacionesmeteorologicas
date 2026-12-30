@@ -84,6 +84,8 @@ main { max-width: 1240px; }
 .ep-item { background: #fff; border: 3px solid #f1f5f9; border-radius: 1.3rem; padding: 12px; margin-bottom: 10px; }
 .ep-card { background: #fff; border: 3px solid #f1f5f9; border-radius: 1.3rem; }
 .ep-estado { border: 2px solid transparent; }
+.ep-sat { margin: 6px 0; padding: 7px 10px; border-radius: .9rem; background: #ecfeff; color: #155e75; font-size: 13px; }
+.ep-sat.distinto { background: #fffbeb; color: #92400e; }
 .centro { margin-top: 50px; }
 /* Editor de secciones */
 .sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
@@ -230,12 +232,13 @@ async function epReportes() {
   catch (err) { $("#ep-r-lista").innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
   if (!filas.length) { $("#ep-r-lista").innerHTML = `<p class="tenue">No hay reportes ${estado === "todos" ? "" : `«${EP_ESTADOS[estado].toLowerCase()}»`} en los últimos 60 días.</p>`; return; }
   $("#ep-r-lista").innerHTML = filas.map((r) => {
-    const cielo = r.cielo ? `${r.cielo.nubes.map((n) => EP_NUBES[n]).join(", ") || "sin nubes"} · ${r.cielo.octas}/8${r.cielo.sol ? " · " + EP_SOL[r.cielo.sol] : ""}${r.cielo.extras.length ? " · " + r.cielo.extras.join(", ") : ""}` : "";
+    const cielo = r.cielo ? `${(r.cielo.nubes || []).map((n) => EP_NUBES[n] || n).join(", ") || "sin nubes"}${r.cielo.octas != null ? ` · ${r.cielo.octas}/8` : ""}${r.cielo.sol ? " · " + (EP_SOL[r.cielo.sol] || r.cielo.sol) : ""}${(r.cielo.extras || []).length ? " · " + r.cielo.extras.join(", ") : ""}` : "";
     return `<div class="ep-item" data-id="${r.id}">
       ${r.foto_url ? `<a href="${esc(r.foto_url)}" target="_blank" rel="noopener"><img src="${esc(r.foto_url)}" alt="Foto del reporte" loading="lazy"></a>` : `<div class="ep-sinfoto">sin foto</div>`}
       <div class="ep-txt"><b>${esc(EP_TIPOS[r.tipo] || r.tipo)}</b> · ${esc(r.escuela || "?")} · <span class="tenue">${epFecha(r.ts)}${r.origen === "planilla" ? " · de la planilla" : ""}</span>
         <div>${esc(cielo)}${r.lluvia_mm != null ? ` ${String(r.lluvia_mm).replace(".", ",")} mm` : ""}</div>
         ${r.resumen ? `<div class="ep-resumen">${esc(r.resumen)}</div>` : ""}
+        ${r.satelite ? `<div class="ep-sat${r.satelite.cobertura && r.satelite.cobertura !== "coincide" ? " distinto" : ""}" title="Comparación automática con el GOES-19 (sirve para moderar: si el satélite vio otra cosa muy distinta, mirá la foto)">${esc(r.satelite.mensaje)}</div>` : ""}
         <div class="tenue">${esc([r.reportero, r.grado].filter(Boolean).join(" · ") || "")}</div></div>
       <div class="ep-acc"><span class="ep-estado ep-${r.estado}">${EP_ESTADOS[r.estado]}</span>
         ${["aprobado", "dudoso", "rechazado"].filter((s) => s !== r.estado).map((s) => `<button class="boton" data-estado="${s}">${{ aprobado: "✔ Aprobar", dudoso: "? Dudoso", rechazado: "✖ Rechazar" }[s]}</button>`).join("")}</div></div>`;

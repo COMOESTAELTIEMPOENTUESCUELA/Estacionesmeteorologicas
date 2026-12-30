@@ -147,6 +147,14 @@ class Ingesta:
             reg["filas"] = sum(1 for s in r.values() if not s.startswith("FALLÓ"))
             log.info("indices: %s", "; ".join(f"{k}: {s}" for k, s in r.items()))
 
+    def correr_satelite_reportes(self):
+        """Cada reporte de cielo de las escuelas comparado con el GOES (como GLOBE)."""
+        from ..satelite import reportes
+        with db.registrar_tarea(self.conn, "satelite_reportes") as reg:
+            reg["filas"] = reportes.procesar(self.conn, self.sesion)
+            if reg["filas"]:
+                log.info("satélite y reportes: %d comparados", reg["filas"])
+
     def correr_multimodelo(self):
         """Comparador de 7 modelos y dprog/dt en las ciudades (Open-Meteo: un JSON chico)."""
         from .. import multimodelo
@@ -295,6 +303,8 @@ class Ingesta:
             return self.correr_gfs_pedidos()
         if tarea == "multimodelo":
             return self.correr_multimodelo()
+        if tarea == "satelite_reportes":
+            return self.correr_satelite_reportes()
         if tarea == "indices":
             return self.correr_indices()
         if tarea == "bot":

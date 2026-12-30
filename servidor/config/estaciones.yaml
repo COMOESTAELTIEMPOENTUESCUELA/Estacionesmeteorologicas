@@ -21,6 +21,7 @@ frecuencias_min:
   davis: 15
   ogimet: 60
   comunidad: 30
+  satelite_reportes: 20   # cada reporte de cielo comparado con el GOES (~1 MB por reporte)
   multimodelo: 180    # 7 modelos de Open-Meteo para el comparador y dprog/dt (~400 consultas/día de 10.000 gratis)
   pronosticos: 60
   verificacion: 180

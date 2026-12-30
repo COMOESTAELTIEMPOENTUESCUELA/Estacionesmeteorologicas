@@ -150,3 +150,27 @@ La página lee `GET /api/pagina/secciones`: devuelve **solo las secciones que
 alguien editó**, `{clave: {campo: valor}}`. Lo que no viene, la página lo
 muestra como lo trae escrito en el HTML; si el servidor no contesta, también.
 Todo es texto plano: mostrarlo con `textContent`.
+
+## 🛰️ Cada reporte comparado con el satélite (como GLOBE)
+
+La ingesta (tarea `satelite_reportes`, cada 20 min) toma los reportes de
+cielo y niebla (no rechazados, de los últimos 60 días, con más de 90 min) y
+busca el escaneo del GOES-19 más cercano (±10 min). En un círculo de 12 km
+alrededor de la escuela lee tres productos de nivel 2 de NOAA (solo esa
+ventanita, ~1 MB por reporte):
+
+| Producto | Qué da |
+|---|---|
+| ABI-L2-ACMF (máscara de nubes) | fracción nublada → «octas del satélite» |
+| ABI-L2-ACHAF (altura del tope) | km → nubes bajas (< 2 km), medias (2-6) o altas (> 6) |
+| ABI-L2-ACTPF (fase del tope) | agua, sobreenfriada, mixta o hielo |
+
+Resultado en la tabla `reporte_satelite` (`meteo/satelite/reportes.py`):
+cobertura `coincide` (±2 octas), `mas_suelo` o `mas_satelite`, si coincide
+el nivel, y un `mensaje` para los chicos.
+
+- `GET /api/comunidad/reportes`: cada reporte trae `satelite` (o `null`).
+- `GET /api/comunidad/satelite/resumen?dias=365`: cuántas coincidencias, en
+  total y por tipo de nube.
+- En el panel se ve al moderar: si el satélite vio algo muy distinto, mirar
+  la foto.

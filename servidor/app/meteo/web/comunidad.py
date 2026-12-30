@@ -362,7 +362,14 @@ def _publico(f):
             "tipo": f["tipo"], "escuela": f["escuela_id"], "escuela_nombre": esc["nombre"] if esc else f["escuela"],
             "lat": lat, "lon": lon, "cielo": f["cielo"], "lluvia_mm": f["lluvia_mm"],
             "instrumento": f["instrumento"], "periodo": f["periodo"], "resumen": f["resumen"],
-            "foto_url": foto}
+            "foto_url": foto, "satelite": _satelite(f.get("satelite"))}
+
+
+def _satelite(r):
+    """Lo que se muestra de la comparación con el satélite (sin los detalles internos)."""
+    if not r:
+        return None
+    return {k: r.get(k) for k in ("sat_octas", "altura_km", "nivel", "fase", "cobertura", "nivel_coincide", "mensaje")}
 
 
 @router.get("/api/comunidad/reportes")
@@ -384,9 +391,9 @@ def listar_aprobados(dias: int = 7, desde: date | None = None, hasta: date | Non
     tipos = [x for x in tipo.split(",") if x in TIPOS]
     escuelas_ = [x for x in escuela.split(",") if x][:50]
     filas = c._leer("""
-        SELECT id, ts, tipo, escuela, escuela_id, lat, lon, cielo, lluvia_mm, instrumento, periodo,
-               resumen, foto, imagen_url
-        FROM reporte_comunidad
+        SELECT r.id, ts, tipo, escuela, escuela_id, lat, lon, cielo, lluvia_mm, instrumento, periodo,
+               resumen, foto, imagen_url, s.resultado AS satelite
+        FROM reporte_comunidad r LEFT JOIN reporte_satelite s ON s.reporte_id = r.id
         WHERE estado = 'aprobado' AND ts >= %s AND ts < %s
           AND (%s::text[] = '{}' OR tipo = ANY(%s::text[]))
           AND (%s::text[] = '{}' OR escuela_id = ANY(%s::text[]))
@@ -434,11 +441,11 @@ def listar_para_moderar(request: Request, estado: str = "pendiente", dias: int =
     filas = c._leer(f"""
         SELECT id, ts, tipo, escuela, escuela_id, reportero, grado, lat, lon, cielo, lluvia_mm,
                instrumento, periodo, estacion_id, resumen, foto IS NOT NULL AS tiene_foto, imagen_url,
-               estado, origen, revisado_por, revisado_el, nota_revision
-        FROM reporte_comunidad
+               estado, origen, revisado_por, revisado_el, nota_revision, s.resultado AS satelite
+        FROM reporte_comunidad r LEFT JOIN reporte_satelite s ON s.reporte_id = r.id
         WHERE ts > now() - make_interval(days => %s) {"" if estado == "todos" else "AND estado = %s"}
         ORDER BY ts DESC LIMIT 1000""", (max(1, min(dias, 400)),) + (() if estado == "todos" else (estado,)))
-    return [{**{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in f.items()},
+    return [{**{k: (v.isoformat() if isinstance(v, datetime) else _satelite(v) if k == "satelite" else v) for k, v in f.items()},
              "foto_url": f"/api/yo/comunidad/fotos/{f['id']}.jpg" if f["tiene_foto"] else f["imagen_url"]}
             for f in filas]
 
@@ -464,3 +471,27 @@ def cambiar_estado(request: Request, id_: int, cuerpo: dict):
     if not filas:
         raise HTTPException(404, "No existe ese reporte")
     return filas[0]
+
+
+@router.get("/api/comunidad/satelite/resumen")
+def resumen_satelite(dias: int = 365):
+    """Cuántas veces coincidieron los chicos y el satélite, en total y por tipo
+    de nube (lo aprobado). Para la página y para un trabajo: público."""
+    filas = c._leer("""
+        SELECT r.cielo, s.resultado FROM reporte_comunidad r JOIN reporte_satelite s ON s.reporte_id = r.id
+        WHERE r.estado = 'aprobado' AND s.resultado IS NOT NULL AND r.ts > now() - make_interval(days => %s)""",
+                    (max(1, min(dias, 3650)),))
+    def contar(lista):
+        out = {"total": len(lista), "coincide": 0, "mas_suelo": 0, "mas_satelite": 0}
+        for x in lista:
+            if x.get("cobertura") in out:
+                out[x["cobertura"]] += 1
+        return out
+    por_nube = {}
+    for f in filas:
+        for n in (f["cielo"] or {}).get("nubes") or []:
+            if n in NUBES:
+                por_nube.setdefault(n, []).append(f["resultado"])
+    return JSONResponse({"todos": contar([f["resultado"] for f in filas]),
+                         "por_nube": {n: contar(v) for n, v in por_nube.items()}},
+                        headers={"Cache-Control": "public, max-age=600"})

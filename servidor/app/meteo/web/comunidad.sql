@@ -27,3 +27,13 @@ END $$;
 CREATE INDEX IF NOT EXISTS reporte_comunidad_estado ON reporte_comunidad (estado, ts DESC);
 CREATE INDEX IF NOT EXISTS reporte_comunidad_ip ON reporte_comunidad (ip_huella, ingestado DESC)
     WHERE ip_huella IS NOT NULL;
+
+-- Cada reporte de cielo comparado con el satélite (meteo/satelite/reportes.py,
+-- lo llena la ingesta: tarea satelite_reportes).
+CREATE TABLE IF NOT EXISTS reporte_satelite (
+    reporte_id  bigint PRIMARY KEY REFERENCES reporte_comunidad(id) ON DELETE CASCADE,
+    calculado   timestamptz NOT NULL DEFAULT now(),
+    escaneo     timestamptz,
+    resultado   jsonb,
+    error       text
+);
