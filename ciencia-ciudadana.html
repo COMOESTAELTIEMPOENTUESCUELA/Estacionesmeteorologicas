@@ -122,43 +122,56 @@
                 <div id="mapa-3d" class="absolute inset-0"></div>
                 <div id="mapa-3d-simple" class="absolute inset-0 hidden"></div>
 
-                <!-- Tarjeta de título: compacta, máximo 2 renglones, no tapa las
-                     escuelas ni los botones de arriba a la derecha (angosta
-                     también en celular, a propósito, para no superponerse). El
-                     selector de día va debajo, con más ancho disponible. -->
+                <!-- Fila de arriba: tarjeta de título (compacta, máximo 2
+                     renglones) y los botones noche/leyenda, siempre en la
+                     misma fila flex (así nunca se superponen entre sí, sea
+                     cual sea el ancho de la tarjeta). El tema (claro/oscuro)
+                     de la tarjeta y del selector de día se actualiza en JS
+                     junto con el del mapa (ver actualizarTemaMapa3D). -->
                 <div class="absolute top-4 left-4 right-4 z-10">
-                    <div class="max-w-[60%] sm:max-w-xs bg-slate-900/85 backdrop-blur-sm rounded-2xl px-4 py-3 shadow-lg pointer-events-none">
-                        <p id="titulo-mapa-3d-frase" class="text-white font-black leading-snug text-base md:text-xl line-clamp-2"></p>
-                        <p id="titulo-mapa-3d-escuela" class="text-slate-300 text-[11px] md:text-xs font-bold mt-1 truncate"></p>
-                    </div>
-                    <div class="pointer-events-auto flex items-center gap-2 mt-2 max-w-[80%] sm:max-w-sm">
-                        <button id="btn-mapa3d-dia-anterior" type="button" title="Día anterior" class="bg-white/20 hover:bg-white/30 text-white font-black text-sm w-7 h-7 rounded-full transition shrink-0">‹</button>
-                        <span id="mapa-3d-dia-label" class="text-xs font-black text-white bg-black/40 px-3 py-1 rounded-full truncate"></span>
-                        <button id="btn-mapa3d-dia-siguiente" type="button" title="Día siguiente" class="bg-white/20 hover:bg-white/30 text-white font-black text-sm w-7 h-7 rounded-full transition shrink-0">›</button>
-                    </div>
-                </div>
-
-                <!-- Botones de arriba a la derecha (escritorio): noche/día y leyenda. -->
-                <div class="absolute top-4 right-4 z-10 flex items-center gap-2">
-                    <button id="btn-mapa3d-noche" type="button" title="Mapa de noche/de día" class="bg-white/90 hover:bg-white text-slate-800 font-black w-9 h-9 rounded-full shadow-lg border-2 border-white transition">🌙</button>
-                    <div class="relative">
-                        <button id="btn-mapa3d-leyenda" type="button" title="¿Qué significan los íconos?" class="bg-white/90 hover:bg-white text-slate-800 font-black w-9 h-9 rounded-full shadow-lg border-2 border-white transition">ⓘ</button>
-                        <div id="panel-mapa3d-leyenda" class="hidden absolute top-11 right-0 w-64 bg-white rounded-2xl shadow-2xl border-2 border-slate-100 p-4 text-slate-700 text-xs font-bold space-y-1.5">
-                            <p>☀️ 0-1/8: despejado</p>
-                            <p>⛅ 2-5/8: parcialmente nublado</p>
-                            <p>🌥️ 6-7/8: muy nublado</p>
-                            <p>☁️ 8/8: cubierto</p>
-                            <p>🌫️ Niebla reportada</p>
-                            <p class="text-slate-400 font-medium pt-1 border-t-2 border-slate-100 mt-2">El anillo de color se va llenando según cuántos octavos del cielo están tapados (como en las cartas del tiempo).</p>
+                    <div class="flex items-start justify-between gap-2">
+                        <div id="tarjeta-titulo-mapa3d" class="max-w-[62%] sm:max-w-xs rounded-2xl px-4 py-3 shadow-lg pointer-events-none">
+                            <p id="titulo-mapa-3d-frase" class="font-black leading-snug text-base md:text-xl line-clamp-2"></p>
+                            <p id="titulo-mapa-3d-escuela" class="text-[11px] md:text-xs font-bold mt-1 truncate"></p>
+                        </div>
+                        <div class="pointer-events-auto flex items-center gap-2 shrink-0">
+                            <button id="btn-mapa3d-noche" type="button" title="Mapa de noche/de día" class="bg-white/90 hover:bg-white text-slate-800 font-black w-9 h-9 rounded-full shadow-lg border-2 border-white transition shrink-0">🌙</button>
+                            <div class="relative">
+                                <button id="btn-mapa3d-leyenda" type="button" title="¿Qué significan los íconos?" class="bg-white/90 hover:bg-white text-slate-800 font-black w-9 h-9 rounded-full shadow-lg border-2 border-white transition">ⓘ</button>
+                                <div id="panel-mapa3d-leyenda" class="hidden absolute top-11 right-0 w-64 bg-white rounded-2xl shadow-2xl border-2 border-slate-100 p-4 text-slate-700 text-xs font-bold space-y-1.5">
+                                    <p>☀️ 0-1/8: despejado</p>
+                                    <p>⛅ 2-5/8: parcialmente nublado</p>
+                                    <p>🌥️ 6-7/8: muy nublado</p>
+                                    <p>☁️ 8/8: cubierto</p>
+                                    <p>🌫️ Niebla reportada</p>
+                                    <p class="text-slate-400 font-medium pt-1 border-t-2 border-slate-100 mt-2">El anillo de color se va llenando según cuántos octavos del cielo están tapados (como en las cartas del tiempo).</p>
+                                </div>
+                            </div>
                         </div>
                     </div>
+                    <div id="selector-dia-mapa3d" class="pointer-events-auto flex items-center gap-2 mt-2 max-w-[80%] sm:max-w-sm">
+                        <button id="btn-mapa3d-dia-anterior" type="button" title="Día anterior" class="font-black text-sm w-7 h-7 rounded-full transition shrink-0">‹</button>
+                        <span id="mapa-3d-dia-label" class="text-xs font-black px-3 py-1 rounded-full truncate"></span>
+                        <button id="btn-mapa3d-dia-siguiente" type="button" title="Día siguiente" class="font-black text-sm w-7 h-7 rounded-full transition shrink-0">›</button>
+                    </div>
                 </div>
 
-                <button id="btn-vista-3d" type="button" class="absolute bottom-4 left-4 md:top-20 md:left-auto md:right-6 md:bottom-auto bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
+                <button id="btn-vista-3d" type="button" class="absolute bottom-4 left-4 bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
                     Vista simple
                 </button>
 
                 <p id="mapa-3d-estado" class="absolute bottom-4 inset-x-0 text-center text-xs font-bold text-slate-300 hidden"></p>
+
+                <!-- Celular (<640px): el detalle de un reporte de cielo se abre
+                     como una hoja desde abajo (bottom sheet), no como popup de
+                     MapLibre (que en pantallas chicas quedaba recortado). -->
+                <div id="hoja-popup-cielo" class="hidden absolute inset-x-0 bottom-0 z-30 bg-white rounded-t-3xl shadow-2xl flex flex-col" style="height:60%;">
+                    <div class="flex items-center justify-between gap-3 px-4 py-3 border-b-2 border-slate-100 shrink-0">
+                        <strong class="text-slate-800 text-sm">Detalle del reporte</strong>
+                        <button id="btn-cerrar-hoja-cielo" type="button" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-full transition" title="Cerrar">✕</button>
+                    </div>
+                    <div id="hoja-popup-cielo-cuerpo" class="overflow-y-auto p-4" style="flex:1 1 auto;min-height:0;"></div>
+                </div>
             </div>
         </div>
 
