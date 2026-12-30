@@ -1,0 +1,210 @@
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #f0f9ff; /* Celeste muy clarito, en línea con la paleta del logo */
+            overflow-x: hidden;
+        }
+
+        /* Animaciones Mágicas */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float { animation: float 3s ease-in-out infinite; }
+        
+        @keyframes bounce-soft {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        .animate-bounce-soft { animation: bounce-soft 2s infinite; }
+
+        /* Estilo de Botones y Tarjetas Infantiles (3D) */
+        .kid-btn {
+            border-bottom-width: 6px;
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .kid-btn:hover {
+            transform: translateY(-4px);
+            filter: brightness(1.05);
+        }
+        .kid-btn:active {
+            border-bottom-width: 0px;
+            transform: translateY(6px);
+        }
+
+        .kid-card {
+            border-bottom-width: 8px;
+            transition: all 0.3s ease;
+        }
+        .kid-card:hover {
+            transform: scale(1.02) translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Ocultar input original de archivo */
+        input[type="file"] { display: none; }
+        .file-upload-label { cursor: pointer; transition: all 0.2s; }
+        .file-upload-label:hover { transform: scale(1.02); }
+
+        /* Patrón de fondo divertido */
+        .bg-dots {
+            background-image: radial-gradient(#bfdbfe 2px, transparent 2px);
+            background-size: 30px 30px;
+        }
+
+        /* Globito con el valor de lluvia (mm) al lado del punto en el mapa de precipitación */
+        .leaflet-tooltip.tooltip-lluvia {
+            background: #0ea5e9;
+            color: #ffffff;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 900;
+            font-size: 12px;
+            border: 2px solid #ffffff;
+            border-radius: 999px;
+            padding: 3px 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .leaflet-tooltip.tooltip-lluvia.leaflet-tooltip-top::before {
+            border-top-color: #0ea5e9;
+        }
+
+        /* Nombre de la escuela al pasar el mouse por su marcador en el mapa de reportes */
+        .leaflet-tooltip.tooltip-escuela {
+            background: #1e293b;
+            color: #ffffff;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 800;
+            font-size: 12px;
+            border: 2px solid #ffffff;
+            border-radius: 999px;
+            padding: 3px 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .leaflet-tooltip.tooltip-escuela.leaflet-tooltip-top::before {
+            border-top-color: #1e293b;
+        }
+
+        /* Nube/sol flotando arriba de cada columna del mapa 3D de reportes */
+        @keyframes flotar-nube {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .marcador-cielo-3d {
+            display: flex;
+            gap: 2px;
+            cursor: pointer;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+        }
+        .marcador-cielo-3d span {
+            font-size: 22px;
+            animation: flotar-nube 3s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .marcador-cielo-3d span { animation: none; }
+        }
+
+        /* Grilla de "Así estuvo el cielo": filas = escuelas, columnas = días
+           (cada uno partido en mañana/tarde/noche). La primera columna
+           (nombre de la escuela) queda fija al deslizar de costado en el
+           celular -por eso el scroll horizontal va en el contenedor padre,
+           no acá-. */
+        .cron-grilla {
+            display: grid;
+            grid-template-columns: 140px repeat(21, minmax(44px, 1fr));
+        }
+        /* En compu hay lugar de sobra: en vez de insistir en un ancho mínimo
+           (que dejaba el domingo afuera, obligando a scrollear incluso cuando
+           entraba todo), las columnas se reparten el ancho real disponible. */
+        @media (min-width: 900px) {
+            .cron-grilla { grid-template-columns: 130px repeat(21, minmax(0, 1fr)); }
+        }
+        /* En el celular, escuela más angosta para que se note más grilla. */
+        @media (max-width: 480px) {
+            .cron-grilla { grid-template-columns: 92px repeat(21, minmax(40px, 1fr)); }
+            .cron-celda-escuela { font-size: 9px; padding-left: 6px; }
+        }
+        .cron-celda {
+            border-top: 1px solid #f1f5f9;
+            border-left: 1px solid #f1f5f9;
+            padding: 6px 4px;
+            min-height: 52px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+        .cron-celda-escuela {
+            position: sticky;
+            left: 0;
+            z-index: 5;
+            background: #ffffff;
+            font-weight: 800;
+            font-size: 11px;
+            color: #334155;
+            justify-content: flex-start;
+            text-align: left;
+            padding-left: 10px;
+            line-height: 1.1;
+            display: block;
+        }
+        .cron-cabecera {
+            font-size: 9px;
+            font-weight: 900;
+            color: #94a3b8;
+            text-transform: uppercase;
+            background: #f8fafc;
+        }
+        .cron-cabecera-dia {
+            font-size: 11px;
+            color: #475569;
+            background: #f1f5f9;
+        }
+        .cron-icono-reporte {
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            position: relative;
+        }
+        .cron-icono-reporte .cron-mm {
+            display: block;
+            font-size: 7px;
+            font-weight: 900;
+            color: #1d4ed8;
+            text-align: center;
+        }
+
+        /* Línea de tiempo de eventos */
+        .cron-evento-tarjeta { position: relative; }
+        .cron-evento-tarjeta::before {
+            content: '';
+            position: absolute;
+            left: -26px;
+            top: 6px;
+            width: 14px;
+            height: 14px;
+            border-radius: 999px;
+            background: #8b5cf6;
+            border: 3px solid #fff;
+            box-shadow: 0 0 0 2px #ddd6fe;
+        }
+        #cron-eventos-lista::before {
+            content: '';
+            position: absolute;
+            left: -20px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #ddd6fe;
+        }
+
+        /* Menú móvil: transición suave */
+        #mobile-menu {
+            transition: max-height 0.35s ease, opacity 0.3s ease;
+            max-height: 0;
+            opacity: 0;
+            overflow: hidden;
+        }
+        #mobile-menu.open {
+            max-height: 400px;
+            opacity: 1;
+        }
