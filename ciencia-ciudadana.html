@@ -333,6 +333,11 @@
                 <div class="absolute inset-x-0 top-0 p-5 md:p-8 bg-gradient-to-b from-slate-950/80 via-slate-950/40 to-transparent pointer-events-none">
                     <h2 id="titulo-mapa-3d" class="text-2xl md:text-4xl font-black text-white drop-shadow-lg leading-tight max-w-2xl"></h2>
                     <p class="text-xs md:text-sm font-bold text-slate-300 mt-2">Reportes de chicos y docentes del proyecto · datos aprobados por coordinadores</p>
+                    <div class="pointer-events-auto flex items-center gap-2 mt-3">
+                        <button id="btn-mapa3d-dia-anterior" type="button" title="Día anterior" class="bg-white/20 hover:bg-white/30 text-white font-black text-sm w-7 h-7 rounded-full transition">‹</button>
+                        <span id="mapa-3d-dia-label" class="text-xs md:text-sm font-black text-white bg-black/30 px-3 py-1 rounded-full"></span>
+                        <button id="btn-mapa3d-dia-siguiente" type="button" title="Día siguiente" class="bg-white/20 hover:bg-white/30 text-white font-black text-sm w-7 h-7 rounded-full transition">›</button>
+                    </div>
                 </div>
 
                 <button id="btn-vista-3d" type="button" class="absolute bottom-4 left-4 md:top-6 md:left-auto md:right-6 md:bottom-auto bg-white/90 hover:bg-white text-slate-800 font-black text-xs md:text-sm px-4 py-2 rounded-full shadow-lg border-2 border-white transition">
@@ -1126,6 +1131,17 @@
                 });
             })
             .catch(function(e) { console.error('No se pudo cargar la lista de escuelas del servidor', e); });
+
+        // Solo algunas escuelas tienen EMA propia en red-meteorologica.html;
+        // clave = "planilla" (ver idAPlanilla), valor = el "n" exacto de la
+        // estación en esa página (para el link "Ver estación en vivo").
+        const EMA_POR_PLANILLA = {
+            'EP 2': 'Monte Veloz',
+            'San Vicente': 'San Vicente',
+            'EP 23 Los Talas': 'EP N°23 (Los Talas)',
+            'EP 20 / ES 7': 'ES7 / EP20',
+            'EP 23 Bavio': 'EP N°23'
+        };
 
         // Pequeño script para que cuando el vecino toque "subir foto", se muestre un cartel avisándole que la foto se cargó bien.
         const fileInput = document.getElementById('foto-input');
@@ -1929,14 +1945,26 @@
             }) + ' hs';
             cont.appendChild(pHora);
 
-            if (g.ultimoCielo.foto_url) {
-                const img = document.createElement('img');
-                img.src = SERVIDOR_URL + g.ultimoCielo.foto_url;
-                img.alt = '';
-                img.draggable = false;
-                img.className = 'reporte-foto';
-                img.style.cssText = 'width:100%;height:100px;object-fit:cover;border-radius:10px;margin-top:6px;display:block;cursor:zoom-in;';
-                cont.appendChild(img);
+            // Mini-historial: hasta 3 fotos de cielo de este lugar (no solo la
+            // última), para ver de un vistazo cómo fue cambiando.
+            const fotosCielo = g.reportes
+                .filter(function(r) { return r.tipo === 'cielo' && r.foto_url; })
+                .slice(0, 3);
+            if (fotosCielo.length) {
+                const filaFotos = document.createElement('div');
+                filaFotos.style.cssText = 'display:flex;gap:4px;margin-top:6px;';
+                fotosCielo.forEach(function(r) {
+                    const img = document.createElement('img');
+                    img.src = SERVIDOR_URL + r.foto_url;
+                    img.alt = '';
+                    img.draggable = false;
+                    img.className = 'reporte-foto';
+                    img.title = horaArgentina(r.ts) + ' hs';
+                    img.style.cssText = 'flex:1;min-width:0;height:70px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;';
+                    img.addEventListener('click', function(e) { e.stopPropagation(); });
+                    filaFotos.appendChild(img);
+                });
+                cont.appendChild(filaFotos);
             }
 
             if (g.ultimoCielo.resumen) {
@@ -1946,10 +1974,20 @@
                 cont.appendChild(pResumen);
             }
 
+            const idEscuela = g.reportes[0].escuela;
+            const nombreEma = EMA_POR_PLANILLA[idAPlanilla[idEscuela]];
+            if (nombreEma) {
+                const linkEma = document.createElement('a');
+                linkEma.href = 'red-meteorologica.html?estacion=' + encodeURIComponent(nombreEma);
+                linkEma.textContent = '📡 Ver estación en vivo';
+                linkEma.style.cssText = 'display:block;margin-top:8px;font-size:12px;font-weight:700;color:#0ea5e9;text-decoration:underline;';
+                cont.appendChild(linkEma);
+            }
+
             const btnMas = document.createElement('button');
             btnMas.type = 'button';
             btnMas.textContent = g.total > 1 ? ('Ver detalle (+' + (g.total - 1) + ' más de este lugar)') : 'Ver detalle';
-            btnMas.style.cssText = 'margin-top:8px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
+            btnMas.style.cssText = 'margin-top:6px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
             btnMas.addEventListener('click', function(e) {
                 e.stopPropagation();
                 abrirDetalleReporte(g.ultimoCielo);
@@ -1973,10 +2011,18 @@
                 // marcador se superponían entre escuelas vecinas.
                 const el = document.createElement('div');
                 el.className = 'marcador-cielo-3d';
+                el.style.position = 'relative';
                 const span = document.createElement('span');
                 span.textContent = esDespejado ? '☀️' : '☁️';
                 span.style.fontSize = (18 + octas * 2) + 'px';
                 el.appendChild(span);
+                if (g.ultimoCielo.foto_url) {
+                    const insigniaFoto = document.createElement('span');
+                    insigniaFoto.textContent = '📷';
+                    insigniaFoto.title = 'Este reporte tiene foto';
+                    insigniaFoto.style.cssText = 'position:absolute;top:-4px;right:-6px;font-size:12px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));';
+                    el.appendChild(insigniaFoto);
+                }
                 const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
                     .setLngLat([g.lon, g.lat])
                     .addTo(mapa);
@@ -1987,13 +2033,15 @@
             });
         }
 
-        // Título grande armado con los datos de la semana: primero lluvia (lo
-        // más urgente de mostrar), si no el cielo más repetido hoy.
+        // Título grande armado con los datos del período elegido (últimos 7
+        // días, o un día puntual si se usó el selector de día): primero
+        // lluvia (lo más urgente de mostrar), si no el cielo más repetido.
         function armarTituloMapa3D(grupos, reportes) {
             const el = document.getElementById('titulo-mapa-3d');
+            const prefijoPeriodo = mapa3DDia ? 'Ese día' : 'Esta semana';
             const lluvias = reportes.filter(function(r) { return r.tipo === 'lluvia'; });
             if (lluvias.length > 0) {
-                el.textContent = 'Esta semana: ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                el.textContent = prefijoPeriodo + ': ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
                 return;
             }
             const conCielo = grupos.filter(function(g) { return g.ultimoCielo; });
@@ -2007,10 +2055,11 @@
                 const categorias = Object.keys(porCategoria).sort(function(a, b) { return porCategoria[b].length - porCategoria[a].length; });
                 const top = categorias[0];
                 const escuelas = porCategoria[top].slice(0, 2).join(' y ');
-                el.textContent = 'Hoy en las escuelas: ' + top + ' en ' + escuelas;
+                const comoSeDice = mapa3DDia ? 'Ese día en las escuelas' : 'Hoy en las escuelas';
+                el.textContent = comoSeDice + ': ' + top + ' en ' + escuelas;
                 return;
             }
-            el.textContent = 'Así reportan el clima las escuelas del proyecto';
+            el.textContent = mapa3DDia ? 'Sin reportes aprobados ese día' : 'Así reportan el clima las escuelas del proyecto';
         }
 
         // Vista simple (2D, Leaflet): mismo agrupado que el mapa 3D, para cuando
@@ -2112,10 +2161,23 @@
             });
         }
 
+        // Selector de día del mapa 3D: null = "últimos 7 días" (default, como
+        // siempre); una fecha YYYY-MM-DD (hora argentina) = un día puntual.
+        let mapa3DDia = null;
+        function hoyArgentina() { return diaArgentina(new Date().toISOString()); }
+        function sumarDiasYYYYMMDD(yyyymmdd, delta) {
+            const d = new Date(yyyymmdd + 'T12:00:00'); // mediodía local: inmune a husos horarios al sumar/restar días
+            d.setDate(d.getDate() + delta);
+            return aYYYYMMDD(d);
+        }
+
         function iniciarMapaDeReportes3D() {
             const soportaWebGL = !!window.maplibregl && hayWebGL();
             const boton = document.getElementById('btn-vista-3d');
             const estado = document.getElementById('mapa-3d-estado');
+            const btnDiaAnterior = document.getElementById('btn-mapa3d-dia-anterior');
+            const btnDiaSiguiente = document.getElementById('btn-mapa3d-dia-siguiente');
+            const labelDia = document.getElementById('mapa-3d-dia-label');
 
             if (!soportaWebGL) {
                 boton.classList.add('hidden');
@@ -2132,10 +2194,27 @@
                 });
             }
 
+            function actualizarLabelDia() {
+                if (!mapa3DDia) {
+                    labelDia.textContent = 'Últimos 7 días';
+                } else if (mapa3DDia === hoyArgentina()) {
+                    labelDia.textContent = 'Hoy';
+                } else {
+                    labelDia.textContent = new Date(mapa3DDia + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+                }
+                // No se puede ir "a futuro": la flecha de avanzar solo existe
+                // para volver desde un día pasado hacia los últimos 7 días.
+                btnDiaSiguiente.style.opacity = mapa3DDia ? '1' : '0.4';
+                btnDiaSiguiente.style.cursor = mapa3DDia ? 'pointer' : 'default';
+            }
+
             function cargarDatos() {
                 estado.textContent = 'Cargando reportes...';
                 estado.classList.remove('hidden');
-                fetch(SERVIDOR_URL + '/api/comunidad/reportes?dias=7')
+                const url = mapa3DDia
+                    ? SERVIDOR_URL + '/api/comunidad/reportes?desde=' + mapa3DDia + '&hasta=' + mapa3DDia
+                    : SERVIDOR_URL + '/api/comunidad/reportes?dias=7';
+                fetch(url)
                     .then(function(r) { return r.json(); })
                     .then(function(reportes) {
                         const grupos = agruparReportesPorEscuela(reportes);
@@ -2146,12 +2225,24 @@
                             agregarMarcadoresNubes(mapa3D, grupos);
                         }
                         estado.classList.add('hidden');
+                        actualizarLabelDia();
                     })
                     .catch(function(err) {
                         console.error('No se pudieron cargar los reportes para el mapa de la comunidad', err);
                         estado.textContent = 'No se pudo conectar con el servidor.';
                     });
             }
+
+            btnDiaAnterior.addEventListener('click', function() {
+                mapa3DDia = sumarDiasYYYYMMDD(mapa3DDia || hoyArgentina(), -1);
+                cargarDatos();
+            });
+            btnDiaSiguiente.addEventListener('click', function() {
+                if (!mapa3DDia) return; // ya se está mostrando lo más reciente
+                const siguiente = sumarDiasYYYYMMDD(mapa3DDia, 1);
+                mapa3DDia = siguiente >= hoyArgentina() ? null : siguiente;
+                cargarDatos();
+            });
 
             if (soportaWebGL) {
                 fetch('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/argenmap_oscuro@EPSG%3A3857@png/0/0/0.png', { method: 'HEAD' })
