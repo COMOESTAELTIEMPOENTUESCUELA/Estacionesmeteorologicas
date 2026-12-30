@@ -83,23 +83,10 @@
             border-top-color: #1e293b;
         }
 
-        /* Nube/sol flotando arriba de cada columna del mapa 3D de reportes */
-        @keyframes flotar-nube {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-8px); }
-        }
+        /* Marcador circular (ícono + anillo de octas) del mapa de reportes:
+           el resto de su estilo se arma en línea en domMarcadorCielo(). */
         .marcador-cielo-3d {
-            display: flex;
-            gap: 2px;
             cursor: pointer;
-            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
-        }
-        .marcador-cielo-3d span {
-            font-size: 22px;
-            animation: flotar-nube 3s ease-in-out infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-            .marcador-cielo-3d span { animation: none; }
         }
 
         /* Grilla de "Así estuvo el cielo": filas = escuelas, columnas = días

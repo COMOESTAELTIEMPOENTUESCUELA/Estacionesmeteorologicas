@@ -279,137 +279,74 @@
             return COLOR_SIN_DATO;
         }
 
-        // Hexágono de ~radioKm de radio alrededor de (lat, lon), para la base de
-        // cada columna. La longitud se corrige por cos(lat) porque los grados de
-        // longitud se achican cerca de los polos (no hace falta en latitudes
-        // bajas, pero a -35° ya se nota un poco).
-        function hexagonoGeoJSON(lat, lon, radioKm) {
-            const radioLat = radioKm / 111.32;
-            const radioLon = radioKm / (111.32 * Math.cos(lat * Math.PI / 180));
-            const puntos = [];
-            for (let i = 0; i < 6; i++) {
-                const angulo = (Math.PI / 3) * i;
-                puntos.push([lon + radioLon * Math.sin(angulo), lat + radioLat * Math.cos(angulo)]);
-            }
-            puntos.push(puntos[0]);
-            return { type: 'Polygon', coordinates: [puntos] };
-        }
-
-        function construirFuenteColumnas(grupos) {
-            return {
-                type: 'FeatureCollection',
-                features: grupos.map(function(g, i) {
-                    return {
-                        type: 'Feature',
-                        id: i,
-                        // Achicado a propósito (antes 600-3000, antes de eso
-                        // 1500-12000): la columna es 3D y la nube/sol flotante
-                        // es un marcador 2D anclado al nivel del suelo; cuanto
-                        // más alta la columna, más corrida se ve una de otra
-                        // por la perspectiva del mapa inclinado.
-                        properties: { height: Math.min(800, 200 + (g.total - 1) * 120), color: colorDeGrupo(g) },
-                        geometry: hexagonoGeoJSON(g.lat, g.lon, 2)
-                    };
-                })
-            };
-        }
-
-        function agregarColumnas(mapa, grupos) {
-            const fuente = construirFuenteColumnas(grupos);
-            if (mapa.getSource('columnas-escuelas')) {
-                mapa.getSource('columnas-escuelas').setData(fuente);
-            } else {
-                mapa.addSource('columnas-escuelas', { type: 'geojson', data: fuente });
-                mapa.addLayer({
-                    id: 'columnas-escuelas',
-                    type: 'fill-extrusion',
-                    source: 'columnas-escuelas',
-                    paint: {
-                        'fill-extrusion-color': ['get', 'color'],
-                        'fill-extrusion-height': PREFIERE_MENOS_MOVIMIENTO
-                            ? ['get', 'height']
-                            : ['interpolate', ['linear'], ['feature-state', 'crecimiento'], 0, 0, 1, ['get', 'height']],
-                        'fill-extrusion-opacity': 0.85,
-                        'fill-extrusion-base': 0
-                    }
-                });
-            }
-            if (!PREFIERE_MENOS_MOVIMIENTO) animarCrecimientoColumnas(mapa, fuente.features.length);
-        }
-
-        function animarCrecimientoColumnas(mapa, cantidad) {
-            const inicio = performance.now();
-            const duracion = 1200;
-            function paso(ahora) {
-                const t = Math.min(1, (ahora - inicio) / duracion);
-                const suavizado = 1 - Math.pow(1 - t, 3); // ease-out cúbico
-                for (let i = 0; i < cantidad; i++) {
-                    mapa.setFeatureState({ source: 'columnas-escuelas', id: i }, { crecimiento: suavizado });
-                }
-                if (t < 1) requestAnimationFrame(paso);
-            }
-            requestAnimationFrame(paso);
-        }
-
         // Arma el contenido del popup de una nube/sol a mano (con textContent),
         // no con innerHTML: el nombre de la escuela puede venir de texto libre
         // ("otro lugar") y no queremos que se interprete como HTML.
-        function construirPopupCielo(g) {
+        function construirPopupCielo(g, mapa) {
+            const r = g.ultimoCielo;
+            const alturaMaxima = Math.round(mapa.getContainer().clientHeight * 0.7);
             const cont = document.createElement('div');
-            const dibujo = document.createElement('div');
-            dibujo.innerHTML = dibujarCieloSVG(g.ultimoCielo); // SVG armado por nosotros, no por el usuario
-            cont.appendChild(dibujo);
+            cont.style.cssText = 'max-height:' + alturaMaxima + 'px;overflow-y:auto;width:230px;';
 
+            // a) Escuela y hora, siempre en formato 24hs ("18:40 hs", nunca "p. m.").
             const titulo = document.createElement('strong');
             titulo.textContent = g.nombre;
             cont.appendChild(titulo);
-            cont.appendChild(document.createElement('br'));
-
-            const nombreNube = (NUBES.find(function(n) { return g.ultimoCielo.cielo.nubes.indexOf(n.slug) !== -1; }) || {}).facil;
-            if (nombreNube) {
-                const pNube = document.createElement('span');
-                pNube.textContent = nombreNube;
-                cont.appendChild(pNube);
-                cont.appendChild(document.createElement('br'));
-            }
-
-            const pHora = document.createElement('span');
-            pHora.style.color = '#64748b';
-            pHora.textContent = new Date(g.ultimoCielo.ts).toLocaleTimeString('es-AR', {
-                hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires'
-            }) + ' hs';
+            const pHora = document.createElement('div');
+            pHora.style.cssText = 'color:#64748b;font-size:11px;margin-bottom:8px;';
+            pHora.textContent = horaArgentina(r.ts) + ' hs';
             cont.appendChild(pHora);
 
-            // Mini-historial: hasta 3 fotos de cielo de este lugar (no solo la
-            // última), para ver de un vistazo cómo fue cambiando.
-            const fotosCielo = g.reportes
-                .filter(function(r) { return r.tipo === 'cielo' && r.foto_url; })
-                .slice(0, 3);
-            if (fotosCielo.length) {
-                const filaFotos = document.createElement('div');
-                filaFotos.style.cssText = 'display:flex;gap:4px;margin-top:6px;';
-                fotosCielo.forEach(function(r) {
-                    const img = document.createElement('img');
-                    img.src = SERVIDOR_URL + r.foto_url;
-                    img.alt = '';
-                    img.draggable = false;
-                    img.className = 'reporte-foto';
-                    img.title = horaArgentina(r.ts) + ' hs';
-                    img.style.cssText = 'flex:1;min-width:0;height:70px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;';
-                    filaFotos.appendChild(img);
-                });
-                cont.appendChild(filaFotos);
+            // b) Fila grande: octas, sol y la nube (nombre en castellano, con
+            // el apodo infantil chico debajo).
+            function columnaDato(valorGrande, etiquetaChica) {
+                const col = document.createElement('div');
+                col.style.cssText = 'flex:1;text-align:center;min-width:0;';
+                const grande = document.createElement('div');
+                grande.style.cssText = 'font-size:18px;font-weight:900;color:#0f172a;';
+                grande.textContent = valorGrande;
+                const chica = document.createElement('div');
+                chica.style.cssText = 'font-size:9px;font-weight:700;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+                chica.textContent = etiquetaChica;
+                col.appendChild(grande);
+                col.appendChild(chica);
+                return col;
+            }
+            const fila = document.createElement('div');
+            fila.style.cssText = 'display:flex;gap:8px;margin-bottom:8px;';
+            fila.appendChild(columnaDato(r.cielo.octas + '/8', 'octas'));
+            const SOL_EMOJI = { si: '☀️', parcial: '🌤️', no: '☁️' };
+            fila.appendChild(columnaDato(SOL_EMOJI[r.cielo.sol] || '❔', 'sol'));
+            const nube = NUBES.find(function(n) { return r.cielo.nubes.indexOf(n.slug) !== -1; });
+            fila.appendChild(columnaDato(nube ? nube.real : '—', nube ? nube.facil : ''));
+            cont.appendChild(fila);
+
+            // c) La foto (si hay, toca para agrandar) o si no el dibujo, 120px de alto como máximo.
+            if (r.foto_url) {
+                const img = document.createElement('img');
+                img.src = SERVIDOR_URL + r.foto_url;
+                img.alt = '';
+                img.draggable = false;
+                img.className = 'reporte-foto';
+                img.style.cssText = 'width:100%;height:120px;object-fit:cover;border-radius:10px;display:block;cursor:zoom-in;margin-bottom:8px;';
+                cont.appendChild(img);
+            } else {
+                const dibujo = document.createElement('div');
+                dibujo.style.cssText = 'max-height:120px;overflow:hidden;margin-bottom:8px;';
+                dibujo.innerHTML = dibujarCieloSVG(r); // SVG armado por nosotros, no por el usuario
+                cont.appendChild(dibujo);
             }
 
-            if (g.ultimoCielo.resumen) {
+            // d) Comparación con el satélite (si el servidor la mandó).
+            const seccionSatelite = domSeccionSatelite(r);
+            if (seccionSatelite) cont.appendChild(seccionSatelite);
+
+            if (r.resumen) {
                 const pResumen = document.createElement('div');
-                pResumen.style.cssText = 'font-size:12px;color:#475569;margin-top:6px;';
-                pResumen.textContent = g.ultimoCielo.resumen;
+                pResumen.style.cssText = 'font-size:12px;color:#475569;margin-top:8px;';
+                pResumen.textContent = r.resumen;
                 cont.appendChild(pResumen);
             }
-
-            const seccionSatelite = domSeccionSatelite(g.ultimoCielo);
-            if (seccionSatelite) cont.appendChild(seccionSatelite);
 
             const idEscuela = g.reportes[0].escuela;
             const nombreEma = EMA_POR_PLANILLA[idAPlanilla[idEscuela]];
@@ -424,14 +361,64 @@
             const btnMas = document.createElement('button');
             btnMas.type = 'button';
             btnMas.textContent = g.total > 1 ? ('Ver detalle (+' + (g.total - 1) + ' más de este lugar)') : 'Ver detalle';
-            btnMas.style.cssText = 'margin-top:6px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
+            btnMas.style.cssText = 'margin-top:8px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
             btnMas.addEventListener('click', function(e) {
                 e.stopPropagation();
-                abrirDetalleReporte(g.ultimoCielo);
+                abrirDetalleReporte(r);
             });
             cont.appendChild(btnMas);
 
             return cont;
+        }
+
+        // Ícono según las octas (0-1 ☀️, 2-5 ⛅, 6-7 🌥️, 8 ☁️), o 🌫️ si el
+        // reporte marcó niebla entre los extras.
+        function iconoPorOctas(g) {
+            if (!g.ultimoCielo) return '❔';
+            if (g.ultimoCielo.cielo.extras && g.ultimoCielo.cielo.extras.indexOf('niebla') !== -1) return '🌫️';
+            const octas = g.ultimoCielo.cielo.octas;
+            if (octas <= 1) return '☀️';
+            if (octas <= 5) return '⛅';
+            if (octas <= 7) return '🌥️';
+            return '☁️';
+        }
+        // Anillo de progreso (como el símbolo de nubosidad de las cartas
+        // sinópticas): se llena en octavos según cuánto cielo está tapado.
+        function estiloAnilloOctas(g) {
+            const octas = g.ultimoCielo ? g.ultimoCielo.cielo.octas : 0;
+            const grados = Math.round((octas / 8) * 360);
+            return 'background: conic-gradient(' + colorDeGrupo(g) + ' ' + grados + 'deg, rgba(255,255,255,.45) ' + grados + 'deg 360deg);';
+        }
+        // Marcador circular de 36px (ícono + anillo de octas), con el nombre
+        // corto de la escuela abajo y un numerito si hay más de un reporte.
+        function domMarcadorCielo(g) {
+            const el = document.createElement('div');
+            el.className = 'marcador-cielo-3d';
+            el.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;';
+
+            const anillo = document.createElement('div');
+            anillo.style.cssText = 'width:36px;height:36px;border-radius:50%;padding:3px;box-shadow:0 2px 6px rgba(0,0,0,.35);' + estiloAnilloOctas(g);
+            const circulo = document.createElement('div');
+            circulo.style.cssText = 'width:100%;height:100%;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;';
+            circulo.textContent = iconoPorOctas(g);
+            anillo.appendChild(circulo);
+            el.appendChild(anillo);
+
+            if (g.total > 1) {
+                const insignia = document.createElement('span');
+                insignia.textContent = '+' + (g.total - 1);
+                insignia.title = g.total + ' reportes de este lugar';
+                insignia.style.cssText = 'position:absolute;top:-4px;right:-4px;background:#1e293b;color:#fff;font-size:9px;font-weight:900;padding:1px 4px;border-radius:999px;border:2px solid #fff;line-height:1.3;';
+                el.appendChild(insignia);
+            }
+
+            const nombre = document.createElement('span');
+            nombre.textContent = nombreCortoEscuela(g.reportes[0].escuela, g.nombre);
+            nombre.style.cssText = 'margin-top:3px;font-size:10px;font-weight:900;color:#fff;background:rgba(15,23,42,.72);' +
+                'padding:1px 6px;border-radius:999px;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            el.appendChild(nombre);
+
+            return el;
         }
 
         let marcadoresNubes3D = [];
@@ -441,44 +428,30 @@
 
             grupos.forEach(function(g) {
                 if (!g.ultimoCielo) return;
-                const octas = g.ultimoCielo.cielo.octas;
-                const esDespejado = octas <= 2;
-                // Un solo ícono por escuela (más grande cuantas más octas), no
-                // uno por octavo: con varias escuelas cerca, varios íconos por
-                // marcador se superponían entre escuelas vecinas.
-                const el = document.createElement('div');
-                el.className = 'marcador-cielo-3d';
-                el.style.position = 'relative';
-                const span = document.createElement('span');
-                span.textContent = esDespejado ? '☀️' : '☁️';
-                span.style.fontSize = (18 + octas * 2) + 'px';
-                el.appendChild(span);
-                if (g.ultimoCielo.foto_url) {
-                    const insigniaFoto = document.createElement('span');
-                    insigniaFoto.textContent = '📷';
-                    insigniaFoto.title = 'Este reporte tiene foto';
-                    insigniaFoto.style.cssText = 'position:absolute;top:-4px;right:-6px;font-size:12px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));';
-                    el.appendChild(insigniaFoto);
-                }
+                const el = domMarcadorCielo(g);
                 const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
                     .setLngLat([g.lon, g.lat])
                     .addTo(mapa);
-                const popup = new maplibregl.Popup({ offset: 20, closeButton: true, maxWidth: '240px' })
-                    .setDOMContent(construirPopupCielo(g));
+                const popup = new maplibregl.Popup({ offset: 24, closeButton: true, maxWidth: '260px' })
+                    .setDOMContent(construirPopupCielo(g, mapa));
                 el.addEventListener('click', function() { marcador.setPopup(popup).togglePopup(); });
                 marcadoresNubes3D.push(marcador);
             });
         }
 
-        // Título grande armado con los datos del período elegido (últimos 7
-        // días, o un día puntual si se usó el selector de día): primero
-        // lluvia (lo más urgente de mostrar), si no el cielo más repetido.
+        // Tarjeta de título (máximo 2 renglones): una frase corta arriba
+        // ("Hoy: parcialmente nublado") y la escuela en chico abajo, armadas
+        // con los datos del período elegido (últimos 7 días, o un día puntual
+        // si se usó el selector de día). Primero lluvia (lo más urgente de
+        // mostrar), si no el cielo más repetido.
         function armarTituloMapa3D(grupos, reportes) {
-            const el = document.getElementById('titulo-mapa-3d');
-            const prefijoPeriodo = mapa3DDia ? 'Ese día' : 'Esta semana';
+            const elFrase = document.getElementById('titulo-mapa-3d-frase');
+            const elEscuela = document.getElementById('titulo-mapa-3d-escuela');
+            const prefijoPeriodo = mapa3DDia ? 'Ese día' : 'Hoy';
             const lluvias = reportes.filter(function(r) { return r.tipo === 'lluvia'; });
             if (lluvias.length > 0) {
-                el.textContent = prefijoPeriodo + ': ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                elFrase.textContent = prefijoPeriodo + ': ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                elEscuela.textContent = '';
                 return;
             }
             const conCielo = grupos.filter(function(g) { return g.ultimoCielo; });
@@ -486,17 +459,17 @@
                 const porCategoria = {};
                 conCielo.forEach(function(g) {
                     const octas = g.ultimoCielo.cielo.octas;
-                    const cat = octas <= 2 ? 'cielo despejado' : octas <= 5 ? 'cielo parcialmente nublado' : 'cielo cubierto';
+                    const cat = octas <= 1 ? 'despejado' : octas <= 5 ? 'parcialmente nublado' : octas <= 7 ? 'muy nublado' : 'cubierto';
                     (porCategoria[cat] = porCategoria[cat] || []).push(g.nombre);
                 });
                 const categorias = Object.keys(porCategoria).sort(function(a, b) { return porCategoria[b].length - porCategoria[a].length; });
                 const top = categorias[0];
-                const escuelas = porCategoria[top].slice(0, 2).join(' y ');
-                const comoSeDice = mapa3DDia ? 'Ese día en las escuelas' : 'Hoy en las escuelas';
-                el.textContent = comoSeDice + ': ' + top + ' en ' + escuelas;
+                elFrase.textContent = prefijoPeriodo + ': ' + top;
+                elEscuela.textContent = porCategoria[top].slice(0, 2).join(' y ');
                 return;
             }
-            el.textContent = mapa3DDia ? 'Sin reportes aprobados ese día' : 'Así reportan el clima las escuelas del proyecto';
+            elFrase.textContent = mapa3DDia ? 'Sin reportes aprobados ese día' : 'Así reportan el clima las escuelas';
+            elEscuela.textContent = '';
         }
 
         // Vista simple (2D, Leaflet): mismo agrupado que el mapa 3D, para cuando
@@ -523,10 +496,17 @@
                 cont.appendChild(texto);
                 marcador.bindPopup(cont);
             });
+            if (grupos.length) {
+                mapa.fitBounds(grupos.map(function(g) { return [g.lat, g.lon]; }), { padding: [50, 50], maxZoom: 12 });
+            }
         }
 
-        // Estilo del mapa base: Argenmap oscuro del IGN (o la versión clara,
-        // oscurecida a mano, si la oscura no estuviera disponible).
+        // Estilo del mapa base: Argenmap del IGN, claro u oscuro.
+        // "hayOscuro" ahora significa "usar el mapa oscuro ahora mismo" (de
+        // noche, o forzado con el botón 🌙/☀️), no solo "¿está disponible el
+        // tile oscuro?": de día se usa el claro tal cual, sin oscurecerlo a
+        // mano (antes se oscurecía el claro como reemplazo del oscuro cuando
+        // no estaba disponible; eso ya no tendría sentido de día).
         function estiloArgenmap(hayOscuro) {
             const capa = hayOscuro ? 'argenmap_oscuro' : 'capabaseargenmap';
             return {
@@ -546,14 +526,39 @@
                 layers: [{
                     id: 'argenmap',
                     type: 'raster',
-                    source: 'argenmap',
-                    paint: hayOscuro ? {} : {
-                        'raster-brightness-max': 0.45,
-                        'raster-saturation': -0.4,
-                        'raster-contrast': 0.1
-                    }
+                    source: 'argenmap'
                 }]
             };
+        }
+
+        // De noche (hora Argentina) se usa el mapa oscuro del IGN; de día, el
+        // claro. "modoOscuroManual" permite forzarlo con el botón 🌙/☀️
+        // (null = automático, según la hora).
+        function esDeNocheArgentina() {
+            const hora = Number(new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false
+            }).format(new Date()));
+            return hora < 7 || hora >= 20;
+        }
+        let hayTileOscuroDisponible = false;
+        let modoOscuroManual = null;
+        function hayQueMostrarOscuro() {
+            if (!hayTileOscuroDisponible) return false;
+            if (modoOscuroManual !== null) return modoOscuroManual;
+            return esDeNocheArgentina();
+        }
+
+        // Ajusta la cámara a las escuelas con reportes del período (al cargar
+        // y al cambiar de día/semana). Sin reportes, muestra el Gran La Plata.
+        function ajustarVistaAGrupos(mapa, grupos) {
+            if (!grupos.length) {
+                if (PREFIERE_MENOS_MOVIMIENTO) mapa.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9 });
+                else mapa.flyTo({ center: CENTRO_MAPA_3D, zoom: 9, duration: 1200 });
+                return;
+            }
+            const bounds = new maplibregl.LngLatBounds();
+            grupos.forEach(function(g) { bounds.extend([g.lon, g.lat]); });
+            mapa.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: PREFIERE_MENOS_MOVIMIENTO ? 0 : 1200 });
         }
 
         let mapa3D = null;
@@ -620,9 +625,13 @@
             const btnDiaAnterior = document.getElementById('btn-mapa3d-dia-anterior');
             const btnDiaSiguiente = document.getElementById('btn-mapa3d-dia-siguiente');
             const labelDia = document.getElementById('mapa-3d-dia-label');
+            const btnNoche = document.getElementById('btn-mapa3d-noche');
+            const btnLeyenda = document.getElementById('btn-mapa3d-leyenda');
+            const panelLeyenda = document.getElementById('panel-mapa3d-leyenda');
 
             if (!soportaWebGL) {
                 boton.classList.add('hidden');
+                btnNoche.classList.add('hidden');
                 document.getElementById('mapa-3d').classList.add('hidden');
                 document.getElementById('mapa-3d-simple').classList.remove('hidden');
             } else {
@@ -634,7 +643,26 @@
                     if (mostrando3D && mapaSimpleInstancia) setTimeout(function() { mapaSimpleInstancia.invalidateSize(); }, 50);
                     if (!mostrando3D && mapa3D) setTimeout(function() { mapa3D.resize(); }, 50);
                 });
+                btnNoche.addEventListener('click', function() {
+                    // Ciclo: automático (según la hora) -> forzar de día -> forzar de noche -> automático...
+                    modoOscuroManual = modoOscuroManual === null ? false : (modoOscuroManual === false ? true : null);
+                    actualizarBotonNoche();
+                    if (mapa3D) mapa3D.setStyle(estiloArgenmap(hayQueMostrarOscuro()));
+                });
             }
+
+            function actualizarBotonNoche() {
+                const oscuro = hayQueMostrarOscuro();
+                btnNoche.textContent = oscuro ? '☀️' : '🌙';
+                btnNoche.title = modoOscuroManual === null
+                    ? 'Automático (según la hora) · tocá para forzar ' + (oscuro ? 'de día' : 'de noche')
+                    : 'Forzado ' + (oscuro ? 'de noche' : 'de día') + ' · tocá para volver a automático';
+            }
+
+            btnLeyenda.addEventListener('click', function() { panelLeyenda.classList.toggle('hidden'); });
+            document.addEventListener('click', function(e) {
+                if (!panelLeyenda.contains(e.target) && e.target !== btnLeyenda) panelLeyenda.classList.add('hidden');
+            });
 
             function actualizarLabelDia() {
                 if (!mapa3DDia) {
@@ -663,8 +691,8 @@
                         armarTituloMapa3D(grupos, reportes);
                         pintarMapaSimple(grupos);
                         if (soportaWebGL && mapa3D) {
-                            agregarColumnas(mapa3D, grupos);
                             agregarMarcadoresNubes(mapa3D, grupos);
+                            ajustarVistaAGrupos(mapa3D, grupos);
                         }
                         estado.classList.add('hidden');
                         actualizarLabelDia();
@@ -690,7 +718,11 @@
                 fetch('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/argenmap_oscuro@EPSG%3A3857@png/0/0/0.png', { method: 'HEAD' })
                     .then(function(r) { return r.ok; })
                     .catch(function() { return false; })
-                    .then(function(hayOscuro) { iniciarMapa3D(hayOscuro, cargarDatos); });
+                    .then(function(disponible) {
+                        hayTileOscuroDisponible = disponible;
+                        actualizarBotonNoche();
+                        iniciarMapa3D(hayQueMostrarOscuro(), cargarDatos);
+                    });
             } else {
                 cargarDatos();
             }
