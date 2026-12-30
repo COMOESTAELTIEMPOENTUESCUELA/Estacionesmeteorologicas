@@ -2020,7 +2020,10 @@
                 sources: {
                     argenmap: {
                         type: 'raster',
-                        tiles: ['https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/' + capa + '@EPSG%3A3857@png/{z}/{x}/{-y}.png'],
+                        // MapLibre no entiende "{-y}" (eso es sintaxis de
+                        // Leaflet): con scheme:"tms" espera el token normal
+                        // "{y}" y hace el volteo de fila él solo.
+                        tiles: ['https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/' + capa + '@EPSG%3A3857@png/{z}/{x}/{y}.png'],
                         tileSize: 256,
                         scheme: 'tms',
                         attribution: 'Instituto Geográfico Nacional'
