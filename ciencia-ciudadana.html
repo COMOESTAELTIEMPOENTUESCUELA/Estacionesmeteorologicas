@@ -414,6 +414,31 @@
             </div>
         </div>
 
+        <!-- 🛰️ COMPARACIÓN CON EL SATÉLITE GOES-19: GET
+             /api/comunidad/satelite/resumen?dias=365 del servidor. -->
+        <div id="satelite-resumen" class="mb-20 scroll-mt-28">
+            <div class="text-center mb-8 relative">
+                <div class="inline-flex items-center gap-2 bg-indigo-100 text-indigo-800 px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest mb-4 shadow-sm border-2 border-indigo-200 -rotate-2">
+                    <i data-lucide="satellite" class="w-4 h-4"></i> Desde el espacio
+                </div>
+                <h2 class="text-3xl md:text-5xl font-black mb-4 text-slate-800 tracking-tight">🛰️ ¿Coincidimos con el satélite?</h2>
+                <p class="text-lg text-slate-600 font-bold max-w-2xl mx-auto mb-2">Comparamos lo que reportan los chicos con lo que ve el satélite GOES-19 desde arriba.</p>
+            </div>
+
+            <div class="max-w-3xl mx-auto bg-white rounded-[2rem] border-4 border-indigo-100 shadow-xl p-6 md:p-8">
+                <p id="satelite-estado" class="text-center font-black text-slate-500 py-6"></p>
+                <div id="satelite-detalle" class="hidden">
+                    <p id="satelite-porcentaje" class="text-center text-5xl font-black text-indigo-600 mb-1"></p>
+                    <p class="text-center text-sm font-bold text-slate-500 mb-6">de los reportes de cielo coinciden con lo que ve el satélite</p>
+                    <div id="satelite-por-nube" class="space-y-2 mb-6"></div>
+                </div>
+                <p class="text-sm text-slate-600 font-medium bg-indigo-50 border-2 border-indigo-100 rounded-2xl p-4">
+                    El satélite mira desde arriba y ustedes desde abajo: cuando no coinciden, nadie se equivocó; cada uno ve una parte del cielo. Los cirros finos y las nubes chiquitas se le escapan al satélite; cuando hay varias capas, el satélite ve la de arriba y ustedes la de abajo.
+                </p>
+                <p class="text-xs italic text-slate-400 text-center mt-4">Fuente: Satélite GOES-19 (NOAA)</p>
+            </div>
+        </div>
+
         <!-- SECCIÓN ESCUELAS CON FOTOS REALES, AGRUPADAS POR PARTIDO -->
         <div id="escuelas" class="mb-20">
 
@@ -1516,6 +1541,58 @@
             return d.innerHTML;
         }
 
+        // ── 🛰️ Comparación con el satélite GOES-19 (campo "satelite" de cada
+        // reporte de cielo: null si no hay comparación, o {sat_octas, altura_km,
+        // nivel, fase, cobertura, nivel_coincide, mensaje}). ─────────────────
+        function barraOctas(n) {
+            n = Math.max(0, Math.min(8, Math.round(n)));
+            return '●'.repeat(n) + '○'.repeat(8 - n);
+        }
+        // Versión en texto (HTML armado por nosotros, con el mensaje del
+        // servidor siempre escapado): para los popups de Leaflet, que se arman
+        // con strings. "r" es el reporte completo (tipo cielo).
+        function htmlSeccionSatelite(r) {
+            const sat = r.satelite;
+            if (!sat) return '';
+            const coincide = sat.cobertura === 'coincide';
+            const colorFondo = coincide ? '#dcfce7' : '#fef3c7';
+            const colorBorde = coincide ? '#16a34a' : '#d97706';
+            const nuestras = r.cielo ? r.cielo.octas : null;
+            return '<div style="margin-top:8px;padding:8px;border-radius:10px;font-size:11px;background:' + colorFondo + ';border:2px solid ' + colorBorde + ';">' +
+                '<strong>🛰️ Vos y el satélite</strong><br>' +
+                '<span>' + escaparHtml(sat.mensaje || '') + '</span><br>' +
+                (nuestras != null ? 'Ustedes vieron ' + nuestras + '/8: ' + barraOctas(nuestras) + '<br>' : '') +
+                'El satélite vio ' + sat.sat_octas + '/8: ' + barraOctas(sat.sat_octas) +
+                '</div>';
+        }
+        // Versión en DOM (textContent, sin innerHTML): para los popups del
+        // mapa 3D y el detalle de la cronología, que ya se arman a mano.
+        function domSeccionSatelite(r) {
+            const sat = r.satelite;
+            if (!sat) return null;
+            const coincide = sat.cobertura === 'coincide';
+            const cont = document.createElement('div');
+            cont.style.cssText = 'margin-top:8px;padding:8px;border-radius:10px;font-size:11px;' +
+                'background:' + (coincide ? '#dcfce7' : '#fef3c7') + ';border:2px solid ' + (coincide ? '#16a34a' : '#d97706') + ';';
+            const titulo = document.createElement('strong');
+            titulo.textContent = '🛰️ Vos y el satélite';
+            cont.appendChild(titulo);
+            cont.appendChild(document.createElement('br'));
+            const mensaje = document.createElement('span');
+            mensaje.textContent = sat.mensaje || '';
+            cont.appendChild(mensaje);
+            cont.appendChild(document.createElement('br'));
+            if (r.cielo) {
+                const nuestras = document.createElement('div');
+                nuestras.textContent = 'Ustedes vieron ' + r.cielo.octas + '/8: ' + barraOctas(r.cielo.octas);
+                cont.appendChild(nuestras);
+            }
+            const satEl = document.createElement('div');
+            satEl.textContent = 'El satélite vio ' + sat.sat_octas + '/8: ' + barraOctas(sat.sat_octas);
+            cont.appendChild(satEl);
+            return cont;
+        }
+
         function esDeHoy(fechaISO) {
             const f = new Date(fechaISO);
             const hoy = new Date();
@@ -1612,7 +1689,8 @@
                     '<strong>' + escaparHtml(r.escuela_nombre || tipo.label) + '</strong><br>' +
                     tipo.label + '<br>' +
                     (hayLluvia ? '🌧️ ' + r.lluvia_mm + ' mm<br>' : '') +
-                    '<span style="color:#64748b">' + formatearFecha(r.ts) + '</span>'
+                    '<span style="color:#64748b">' + formatearFecha(r.ts) + '</span>' +
+                    (r.tipo === 'cielo' ? htmlSeccionSatelite(r) : '')
                 );
                 puntos.push([r.lat, r.lon]);
             });
@@ -1670,6 +1748,58 @@
                 .catch(function(err) {
                     console.error('No se pudieron cargar los reportes del servidor', err);
                     document.getElementById('muro-reportes').innerHTML = '<p class="col-span-full text-center font-bold text-slate-400">No se pudo conectar con el servidor.</p>';
+                });
+        }
+
+        // 🛰️ Tarjeta "¿Coincidimos con el satélite?": GET
+        // /api/comunidad/satelite/resumen?dias=365 → {todos: {total, coincide,
+        // mas_suelo, mas_satelite}, por_nube: {<slug>: {total, coincide, ...}}}.
+        function nombreNubeCastellano(slug) {
+            const n = NUBES.find(function(x) { return x.slug === slug; });
+            return n ? n.emoji + ' ' + n.real : slug;
+        }
+        function pintarResumenSatelite(data) {
+            const todos = (data && data.todos) || {};
+            const total = todos.total || 0;
+            const estadoEl = document.getElementById('satelite-estado');
+            const detalleEl = document.getElementById('satelite-detalle');
+            if (total < 10) {
+                estadoEl.textContent = 'Todavía estamos juntando observaciones';
+                estadoEl.classList.remove('hidden');
+                detalleEl.classList.add('hidden');
+                return;
+            }
+            estadoEl.classList.add('hidden');
+            detalleEl.classList.remove('hidden');
+            const porcentaje = Math.round((todos.coincide / total) * 100);
+            document.getElementById('satelite-porcentaje').textContent = porcentaje + '%';
+
+            const cont = document.getElementById('satelite-por-nube');
+            cont.innerHTML = '';
+            const porNube = data.por_nube || {};
+            NUBES.forEach(function(n) {
+                const stats = porNube[n.slug];
+                if (!stats || !stats.total) return;
+                const fila = document.createElement('div');
+                fila.className = 'flex items-center justify-between gap-3 bg-slate-50 rounded-xl px-4 py-2';
+                const nombre = document.createElement('span');
+                nombre.className = 'font-bold text-slate-700 text-sm';
+                nombre.textContent = nombreNubeCastellano(n.slug);
+                const valor = document.createElement('span');
+                valor.className = 'font-black text-indigo-600';
+                valor.textContent = Math.round((stats.coincide / stats.total) * 100) + '%';
+                fila.append(nombre, valor);
+                cont.appendChild(fila);
+            });
+        }
+        function cargarResumenSatelite() {
+            fetch(SERVIDOR_URL + '/api/comunidad/satelite/resumen?dias=365')
+                .then(function(r) { return r.json(); })
+                .then(function(data) { pintarResumenSatelite(data); })
+                .catch(function(err) {
+                    console.error('No se pudo cargar el resumen de comparación con el satélite', err);
+                    document.getElementById('satelite-estado').textContent = 'No se pudo conectar con el servidor.';
+                    document.getElementById('satelite-estado').classList.remove('hidden');
                 });
         }
 
@@ -1990,6 +2120,9 @@
                 pResumen.textContent = g.ultimoCielo.resumen;
                 cont.appendChild(pResumen);
             }
+
+            const seccionSatelite = domSeccionSatelite(g.ultimoCielo);
+            if (seccionSatelite) cont.appendChild(seccionSatelite);
 
             const idEscuela = g.reportes[0].escuela;
             const nombreEma = EMA_POR_PLANILLA[idAPlanilla[idEscuela]];
@@ -2552,6 +2685,8 @@
                     pExtras.textContent = r.cielo.extras.map(function(e) { return EXTRA_INFO[e] || e; }).join(' · ');
                     cuerpo.appendChild(pExtras);
                 }
+                const seccionSatelite = domSeccionSatelite(r);
+                if (seccionSatelite) cuerpo.appendChild(seccionSatelite);
             }
             if (r.resumen) {
                 const pResumen = document.createElement('p');
@@ -2840,6 +2975,11 @@
         }
 
         cargarReportes();
+        try {
+            cargarResumenSatelite();
+        } catch (err) {
+            console.error('No se pudo iniciar la comparación con el satélite', err);
+        }
     </script>
 </body>
 </html>
