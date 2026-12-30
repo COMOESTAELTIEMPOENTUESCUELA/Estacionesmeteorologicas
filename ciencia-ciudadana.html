@@ -168,9 +168,7 @@
             justify-content: flex-start;
             text-align: left;
             padding-left: 10px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            line-height: 1.1;
             display: block;
         }
         .cron-cabecera {
@@ -2063,8 +2061,12 @@
                 zoom: 8.5,
                 pitch: 0,
                 bearing: 0,
-                cooperativeGestures: true
+                cooperativeGestures: true,
+                attributionControl: false
             });
+            // Atribución compacta (un "ⓘ" que se despliega) en vez de la franja
+            // de texto completa, que en el celular quedaba atrás del botón.
+            mapa3D.addControl(new maplibregl.AttributionControl({ compact: true }));
             ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(function(ev) {
                 mapa3D.on(ev, detenerRotacionLenta);
             });
