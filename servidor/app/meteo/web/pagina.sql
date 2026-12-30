@@ -36,3 +36,22 @@ CREATE TABLE IF NOT EXISTS pagina_galeria (
     creada      timestamptz NOT NULL DEFAULT now(),
     editada     timestamptz NOT NULL DEFAULT now()
 );
+
+-- Secciones editables de la página de inicio (como un WordPress chico): cada
+-- una es un JSON con los campos que define SECCIONES en pagina.py. Si una
+-- sección no está acá, la página muestra el texto que trae escrito.
+CREATE TABLE IF NOT EXISTS pagina_seccion (
+    clave      text PRIMARY KEY,
+    contenido  jsonb NOT NULL,
+    autor_id   int REFERENCES usuario(id) ON DELETE SET NULL,
+    editada    timestamptz NOT NULL DEFAULT now()
+);
+-- Las versiones anteriores, para deshacer un cambio.
+CREATE TABLE IF NOT EXISTS pagina_seccion_version (
+    id         bigserial PRIMARY KEY,
+    clave      text NOT NULL,
+    contenido  jsonb NOT NULL,
+    autor_id   int REFERENCES usuario(id) ON DELETE SET NULL,
+    guardada   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pagina_seccion_version_clave ON pagina_seccion_version (clave, guardada DESC);

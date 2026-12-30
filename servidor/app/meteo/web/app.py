@@ -118,6 +118,9 @@ app.include_router(comunidad.router)
 from . import pagina  # noqa: E402  (🏫 administración de la página de las escuelas: noticias, galería, datos)
 
 app.include_router(pagina.router)
+from . import secciones  # noqa: E402  (🧩 secciones editables de la página de inicio de las escuelas)
+
+app.include_router(secciones.router)
 
 
 # ---------------------------------------------------------------------------

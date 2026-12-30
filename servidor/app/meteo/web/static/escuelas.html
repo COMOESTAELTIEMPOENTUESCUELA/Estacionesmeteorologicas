@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Panel · ¿Cómo está el tiempo en tu escuela?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Panel del proyecto de extensión «¿Cómo está el tiempo en tu escuela?».
      Es aparte de la plataforma del grupo de pronóstico (index.html): usa las
      mismas cuentas, pero quien es solo de este proyecto no ve nada del grupo.
@@ -50,10 +52,75 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px; }
 .ep-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 7px; background: var(--plano); }
 .ep-play { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 30px; color: #fff; text-shadow: 0 0 8px #000; }
 .ep-card .ep-acc { justify-content: flex-start; }
+
+/* ===== Tema: el mismo aire que la página de las escuelas (Plus Jakarta Sans,
+   cielo celeste, tarjetas redondeadas con borde de color) ===== */
+:root { --plano: #f0f9ff; --tinta: #1e293b; --tinta-2: #64748b; --borde: #e2e8f0; --acento: #3b82f6; }
+body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--plano);
+  background-image: radial-gradient(#bae6fd 1.2px, transparent 1.2px); background-size: 22px 22px; }
+header { background: linear-gradient(180deg, #38bdf8, #7dd3fc 60%, #bae6fd); padding: 18px 22px 26px; border-radius: 0 0 2rem 2rem;
+  box-shadow: 0 8px 24px rgba(14,165,233,.18); color: #0c4a6e; }
+header h1 { font-weight: 900; font-size: 21px; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 6px rgba(2,132,199,.35); display: flex; align-items: center; gap: 10px; }
+header h1 .chapa { background: #fde047; color: #713f12; font-size: 11px; padding: 4px 10px; border-radius: 999px; border: 2px solid #facc15; text-transform: uppercase; letter-spacing: .12em; text-shadow: none; transform: rotate(-2deg); }
+header #quien { font-weight: 700; font-size: 14px; } header a { color: #0c4a6e; }
+main { max-width: 1240px; }
+.tarjeta { border: 3px solid #e0f2fe; border-radius: 1.6rem; box-shadow: 0 6px 18px rgba(15,23,42,.06); }
+.boton { border-radius: 999px; font-weight: 800; border: 2px solid #e2e8f0; padding: 7px 16px; box-shadow: 0 3px 0 #e2e8f0; transition: transform .1s; }
+.boton:active { transform: translateY(2px); box-shadow: none; }
+.boton.primario { background: #3b82f6; border-color: #1d4ed8; box-shadow: 0 3px 0 #1d4ed8; }
+.boton.verde { background: #10b981; color: #fff; border-color: #047857; box-shadow: 0 3px 0 #047857; }
+.tenue { color: var(--tinta-2); }
+#panel { display: grid; grid-template-columns: 230px 1fr; gap: 20px; align-items: start; }
+.red-subtabs { flex-direction: column; border: 0; gap: 6px; position: sticky; top: 12px; background: #fff; padding: 10px; border-radius: 1.6rem; border: 3px solid #e0f2fe; }
+.red-subtabs button { display: flex; align-items: center; gap: 10px; border: 0; border-radius: 1rem; padding: 8px 10px; font-weight: 800; color: #334155; text-align: left; }
+.red-subtabs button .ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 17px; flex: none; }
+.red-subtabs button:hover { background: #f1f5f9; }
+.red-subtabs button.activa { background: #eff6ff; color: #1d4ed8; border: 0; box-shadow: inset 0 0 0 2px #bfdbfe; }
+.ic.c-sky { background: #e0f2fe; } .ic.c-purple { background: #f3e8ff; } .ic.c-rose { background: #ffe4e6; }
+.ic.c-orange { background: #ffedd5; } .ic.c-emerald { background: #d1fae5; } .ic.c-slate { background: #f1f5f9; }
+.red-subtabs .ver-pag { margin-top: 6px; font-size: 13px; color: #0369a1; text-decoration: none; padding: 6px 10px; font-weight: 700; }
+@media (max-width: 860px) { #panel { grid-template-columns: 1fr; } .red-subtabs { flex-direction: row; overflow-x: auto; position: static; }
+  .red-subtabs button { flex: none; } .red-subtabs .ver-pag { display: none; } }
+.ep-item { background: #fff; border: 3px solid #f1f5f9; border-radius: 1.3rem; padding: 12px; margin-bottom: 10px; }
+.ep-card { background: #fff; border: 3px solid #f1f5f9; border-radius: 1.3rem; }
+.ep-estado { border: 2px solid transparent; }
+.centro { margin-top: 50px; }
+/* Editor de secciones */
+.sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.sec-card { text-align: left; font: inherit; cursor: pointer; background: #fff; border: 3px solid var(--c, #e0f2fe); border-radius: 1.4rem; padding: 14px;
+  box-shadow: 0 5px 0 var(--c, #e0f2fe); transition: transform .12s; }
+.sec-card:hover { transform: translateY(-2px); } .sec-card b { display: block; font-size: 16px; font-weight: 900; margin-bottom: 4px; }
+.sec-card small { color: var(--tinta-2); }
+.sec-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1050px) { .sec-edit { grid-template-columns: 1fr; } }
+.sec-form label { display: grid; gap: 3px; font-weight: 800; font-size: 13.5px; margin-bottom: 10px; }
+.sec-form small.ay { font-weight: 500; color: var(--tinta-2); }
+.sec-form input:not([type=checkbox]), .sec-form textarea { font: inherit; font-weight: 500; padding: 8px 10px; border: 2px solid #e2e8f0; border-radius: .9rem; background: #f8fafc; }
+.sec-form input:focus, .sec-form textarea:focus { outline: none; border-color: #60a5fa; background: #fff; }
+.sec-lista { border: 2px dashed #cbd5e1; border-radius: 1.1rem; padding: 10px; margin-bottom: 12px; }
+.sec-lista > .tit { font-weight: 900; font-size: 13.5px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+.sec-elem { background: #f8fafc; border-radius: .9rem; padding: 10px 10px 2px; margin-bottom: 8px; }
+.sec-elem .acc { justify-content: flex-end; margin-bottom: 6px; } .sec-elem .acc button { padding: 2px 9px; font-size: 12px; box-shadow: none; }
+.sec-vista { position: sticky; top: 12px; border-radius: 1.6rem; overflow: hidden; border: 3px solid #e0f2fe; background: #fff; }
+.sec-vista .rot { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #0369a1; background: #e0f2fe; padding: 6px 12px; }
+.sec-cambio { color: #b45309; font-weight: 700; font-size: 13px; }
+/* Vista previa con el estilo de la página */
+.pv { padding: 22px; } .pv h2 { font-weight: 900; font-size: 26px; letter-spacing: -.02em; margin: 6px 0 10px; line-height: 1.15; }
+.pv p { color: #475569; font-weight: 500; } .pv .chip { display: inline-block; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .12em; padding: 4px 12px; border-radius: 999px; }
+.pv-portada { background: linear-gradient(180deg, #38bdf8, #bae6fd); text-align: center; }
+.pv-portada h2 { color: #fff; font-size: 30px; text-shadow: 0 2px 8px rgba(2,132,199,.4); } .pv-portada p { color: #0c4a6e; font-weight: 700; }
+.pv-portada .res { color: #fde047; text-decoration: underline wavy #facc15; }
+.pv-cont { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.pv-cont div { border: 3px solid; border-radius: 1.2rem; padding: 12px; text-align: center; } .pv-cont b { display: block; font-size: 24px; font-weight: 900; }
+.pv-cont small { font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; }
+.pv-punto { background: #fff; border: 2px solid #f1f5f9; border-radius: 1rem; padding: 10px; margin-top: 8px; }
+.pv-equipo { background: linear-gradient(90deg, #1d4ed8, #3730a3); color: #fff; text-align: center; } .pv-equipo p { color: #dbeafe; }
+.pv-equipo .g { background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.2); border-radius: 1.2rem; padding: 12px; margin-top: 8px; text-align: left; }
+.pv-aviso { background: #fef3c7; border-bottom: 3px solid #fcd34d; color: #78350f; font-weight: 800; padding: 12px 16px; }
 </style>
 </head>
 <body>
-<header><h1>🏫 ¿Cómo está el tiempo en tu escuela? · Panel</h1><span id="quien"></span></header>
+<header><h1>🏫 ¿Cómo está el tiempo en tu escuela? <span class="chapa">Panel</span></h1><span id="quien"></span></header>
 <main>
   <div id="ingreso" class="tarjeta centro" hidden>
     <h3>Ingresar al panel</h3>
@@ -67,8 +134,18 @@ main { max-width: 1100px; margin: 0 auto; padding: 14px; }
   <div id="sin-permiso" class="tarjeta centro" hidden><h3>Sin permiso</h3>
     <p class="tenue">Tu cuenta no tiene permiso para administrar la página de las escuelas. Pedíselo a un administrador.</p></div>
   <div id="panel" hidden>
-    <div class="red-subtabs" id="ep-tabs"><button data-ep="reportes" class="activa">📨 Reportes</button><button data-ep="noticias">📰 Noticias</button><button data-ep="galeria">🖼️ Galería</button><button data-ep="emas">⬇️ Datos de las EMAs</button><button data-ep="permisos" id="ep-b-permisos" hidden>👥 Cuentas</button></div>
-    <div id="ep-reportes"></div><div id="ep-noticias" hidden></div><div id="ep-galeria" hidden></div><div id="ep-emas" hidden></div><div id="ep-permisos" hidden></div>
+    <nav class="red-subtabs" id="ep-tabs">
+      <button data-ep="reportes" class="activa"><span class="ic c-purple">📨</span>Reportes</button>
+      <button data-ep="secciones"><span class="ic c-sky">🧩</span>Secciones de la página</button>
+      <button data-ep="noticias"><span class="ic c-rose">📰</span>Noticias</button>
+      <button data-ep="galeria"><span class="ic c-orange">🖼️</span>Galería</button>
+      <button data-ep="emas"><span class="ic c-emerald">⬇️</span>Datos de las EMAs</button>
+      <button data-ep="permisos" id="ep-b-permisos" hidden><span class="ic c-slate">👥</span>Cuentas</button>
+      <a class="ver-pag" href="https://comoestaeltiempoentuescuela.github.io/Estacionesmeteorologicas/" target="_blank" rel="noopener">↗ Ver la página</a>
+    </nav>
+    <section>
+    <div id="ep-reportes"></div><div id="ep-secciones" hidden></div><div id="ep-noticias" hidden></div><div id="ep-galeria" hidden></div><div id="ep-emas" hidden></div><div id="ep-permisos" hidden></div>
+    </section>
   </div>
 </main>
 <script>
@@ -117,13 +194,13 @@ async function iniciar() {
   $("#ep-b-permisos").hidden = !p.admin;
   $("#ep-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-ep]"); if (b) verEp(b.dataset.ep); });
   try { EP.escuelas = await api("/api/comunidad/escuelas"); } catch { EP.escuelas = []; }
-  verEp(location.hash.slice(1) in { reportes: 1, noticias: 1, galeria: 1, emas: 1, permisos: 1 } ? location.hash.slice(1) : "reportes");
+  verEp(location.hash.slice(1) in { reportes: 1, secciones: 1, noticias: 1, galeria: 1, emas: 1, permisos: 1 } ? location.hash.slice(1) : "reportes");
 }
 function verEp(k) {
   EP.sub = k; history.replaceState(null, "", "#" + k);
   $("#ep-tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("activa", x.dataset.ep === k));
-  for (const s of ["reportes", "noticias", "galeria", "emas", "permisos"]) $(`#ep-${s}`).hidden = s !== k;
-  ({ reportes: epReportes, noticias: epNoticias, galeria: epGaleria, emas: epEmas, permisos: epPermisos })[k]();
+  for (const s of ["reportes", "secciones", "noticias", "galeria", "emas", "permisos"]) $(`#ep-${s}`).hidden = s !== k;
+  ({ reportes: epReportes, secciones: epSecciones, noticias: epNoticias, galeria: epGaleria, emas: epEmas, permisos: epPermisos })[k]();
 }
 const epFecha = (t) => new Date(t).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const epOpcionesEscuela = (sel) => `<option value="">(ninguna)</option>` + EP.escuelas.map((e) => `<option value="${esc(e.id)}"${e.id === sel ? " selected" : ""}>${esc(e.nombre)}</option>`).join("");
@@ -298,6 +375,117 @@ async function epPermisos() {
     try { await apiEnviar(`/api/yo/escuelas/permisos/${x.dataset.u}`, "POST", { escuelas: x.checked }); }
     catch (err) { alert("No se pudo: " + err.message); x.checked = !x.checked; }
   };
+}
+
+// ----- 🧩 Secciones de la página (como un WordPress chico) -----
+// Cada sección tiene un esquema (campos) que manda el servidor (secciones.py):
+// acá se arma el formulario, se ve una vista previa con el estilo de la
+// página, y al guardar queda la versión anterior para deshacer.
+const SEC = { lista: null, abierta: null, valor: null, original: null };
+const SEC_COLOR = { amber: "#fde68a", sky: "#bae6fd", emerald: "#a7f3d0", rose: "#fecdd3", indigo: "#c7d2fe" };
+async function epSecciones() {
+  const caja = $("#ep-secciones");
+  try { SEC.lista = await api("/api/yo/escuelas/secciones"); }
+  catch (err) { caja.innerHTML = `<p class="tenue">No se pudo cargar: ${esc(err.message)}</p>`; return; }
+  if (SEC.abierta) return secAbrir(SEC.abierta);
+  caja.innerHTML = `<div class="tarjeta"><h3>🧩 Secciones de la página de inicio</h3>
+      <p class="adm-ayuda">Tocá una sección para cambiar sus textos. Mientras escribís ves cómo queda; al guardar, se ve en la página en
+        aproximadamente un minuto. Siempre queda la versión anterior por si hay que volver atrás.</p></div>
+    <div class="sec-grid">${SEC.lista.map((s) => `<button class="sec-card" data-sec="${esc(s.clave)}" style="--c:${SEC_COLOR[s.color] || "#e0f2fe"}">
+      <b>${esc(s.nombre)}</b><small>${esc(s.ayuda)}</small><br>
+      <small>${s.editada ? `✏️ ${esc(s.autor || "alguien")} · ${epFecha(s.editada)}` : "Sin cambios: se ve el texto original"}</small></button>`).join("")}</div>`;
+  caja.querySelector(".sec-grid").onclick = (e) => { const b = e.target.closest("[data-sec]"); if (b) secAbrir(b.dataset.sec); };
+}
+function secCampoHtml(f, v, ruta) {
+  const id = ruta.join(".");
+  const ay = f.ayuda ? `<small class="ay">${esc(f.ayuda)}</small>` : "";
+  if (f.tipo === "si_no") return `<label class="ep-check"><input type="checkbox" data-r="${id}"${v ? " checked" : ""}> ${esc(f.etq)}</label>`;
+  if (f.tipo === "largo") return `<label>${esc(f.etq)} ${ay}<textarea rows="4" maxlength="${f.max}" data-r="${id}">${esc(v)}</textarea></label>`;
+  if (f.tipo === "lista") {
+    const items = Array.isArray(v) ? v : [];
+    return `<div class="sec-lista"><div class="tit">${esc(f.etq)} <span class="tenue">${items.length}/${f.max}</span></div>
+      ${items.map((it, i) => `<div class="sec-elem"><div class="acc">
+          <button type="button" class="boton" data-mover="${id}|${i}|-1"${i ? "" : " disabled"}>↑</button>
+          <button type="button" class="boton" data-mover="${id}|${i}|1"${i < items.length - 1 ? "" : " disabled"}>↓</button>
+          ${items.length > (f.min || 0) ? `<button type="button" class="boton" data-quitar="${id}|${i}">Quitar</button>` : ""}</div>
+        ${f.campos.map((g) => secCampoHtml(g, it[g.k], [...ruta, i, g.k])).join("")}</div>`).join("")}
+      ${items.length < f.max ? `<button type="button" class="boton" data-agregar="${id}">➕ Agregar</button>` : ""}</div>`;
+  }
+  const max = f.tipo === "emoji" ? 8 : f.tipo === "enlace" ? 300 : f.max;
+  return `<label>${esc(f.etq)} ${ay}<input data-r="${id}" maxlength="${max}" value="${esc(v)}"${f.tipo === "enlace" ? ' placeholder="https://… o pagina.html"' : ""}></label>`;
+}
+const secLeer = (obj, ruta) => ruta.reduce((o, k) => (o == null ? o : o[/^\d+$/.test(k) ? +k : k]), obj);
+function secPoner(obj, ruta, v) { const r = ruta.split("."), ult = r.pop(); const o = secLeer(obj, r); o[/^\d+$/.test(ult) ? +ult : ult] = v; }
+function secAbrir(clave) {
+  const s = SEC.lista.find((x) => x.clave === clave); if (!s) return;
+  SEC.abierta = clave;
+  if (!SEC.valor || SEC.valor._clave !== clave) { SEC.valor = JSON.parse(JSON.stringify(s.valor)); SEC.valor._clave = clave; SEC.original = JSON.stringify(s.valor); }
+  const caja = $("#ep-secciones");
+  caja.innerHTML = `<div class="acc" style="margin-bottom:10px"><button class="boton" id="sec-volver">← Todas las secciones</button>
+      <b style="font-size:18px">${esc(s.nombre)}</b> <span class="tenue">${esc(s.ayuda)}</span></div>
+    <div class="sec-edit"><form class="tarjeta sec-form" id="sec-form">
+        ${s.campos.map((f) => secCampoHtml(f, SEC.valor[f.k], [f.k])).join("")}
+        <div class="acc"><button class="boton verde">💾 Guardar y publicar</button>
+          <button type="button" class="boton" id="sec-descartar">Descartar cambios</button>
+          <button type="button" class="boton" id="sec-historial">🕓 Versiones anteriores</button>
+          <span class="sec-cambio" id="sec-msg"></span></div>
+        <div id="sec-versiones"></div>
+      </form>
+      <div class="sec-vista"><div class="rot">Vista previa · así se ve en la página</div><div id="sec-pv"></div></div></div>`;
+  secVista(); secMarcar();
+  $("#sec-volver").onclick = () => { if (secCambiado() && !confirm("Hay cambios sin guardar. ¿Salir igual?")) return; SEC.abierta = null; SEC.valor = null; epSecciones(); };
+  $("#sec-descartar").onclick = () => { SEC.valor = null; secAbrir(clave); };
+  const f = $("#sec-form");
+  f.addEventListener("input", (e) => { const r = e.target.dataset.r; if (!r) return;
+    secPoner(SEC.valor, r, e.target.type === "checkbox" ? e.target.checked : e.target.value); secVista(); secMarcar(); });
+  f.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-agregar],[data-quitar],[data-mover]"); if (!b) return;
+    if (b.dataset.agregar) { const def = secCampoDef(s, b.dataset.agregar); secLeer(SEC.valor, b.dataset.agregar.split(".")).push(def); }
+    if (b.dataset.quitar) { const [r, i] = b.dataset.quitar.split("|"); secLeer(SEC.valor, r.split(".")).splice(+i, 1); }
+    if (b.dataset.mover) { const [r, i, d] = b.dataset.mover.split("|"), l = secLeer(SEC.valor, r.split(".")); const j = +i + +d; [l[i], l[j]] = [l[j], l[i]]; }
+    secAbrir(clave);
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); const m = $("#sec-msg"); m.textContent = "Guardando…";
+    const { _clave, ...datos } = SEC.valor;
+    try { const r = await apiEnviar(`/api/yo/escuelas/secciones/${clave}`, "PUT", datos);
+      s.valor = r.valor; SEC.original = JSON.stringify(r.valor); SEC.valor = { ...JSON.parse(SEC.original), _clave: clave };
+      m.textContent = "✅ Guardado. En la página se ve en un minuto."; m.style.color = "#047857"; }
+    catch (err) { m.textContent = "No se pudo: " + err.message; m.style.color = "#b91c1c"; }
+  });
+  $("#sec-historial").onclick = async () => {
+    const v = await api(`/api/yo/escuelas/secciones/${clave}/versiones`).catch(() => []);
+    $("#sec-versiones").innerHTML = v.length ? `<p class="tenue" style="margin-top:12px">Tocá una versión para cargarla en el formulario (después, «Guardar» para publicarla):</p>
+      ${v.map((x, i) => `<button type="button" class="boton" data-version="${i}" style="margin:3px">${epFecha(x.guardada)}${x.autor ? " · " + esc(x.autor) : ""}</button>`).join("")}`
+      : `<p class="tenue" style="margin-top:12px">Todavía no hay versiones anteriores.</p>`;
+    $("#sec-versiones").onclick = (e) => { const b = e.target.closest("[data-version]"); if (!b) return;
+      SEC.valor = { ...v[+b.dataset.version].contenido, _clave: clave }; secAbrir(clave); $("#sec-msg").textContent = "Versión anterior cargada: falta guardar."; };
+  };
+}
+function secCampoDef(s, ruta) {
+  const k = ruta.split(".").filter((x) => !/^\d+$/.test(x));
+  let campos = s.campos, f;
+  for (const x of k) { f = campos.find((c) => c.k === x); campos = f.campos || []; }
+  return Object.fromEntries(f.campos.map((g) => [g.k, g.tipo === "si_no" ? false : g.tipo === "lista" ? [] : ""]));
+}
+const secCambiado = () => { const { _clave, ...d } = SEC.valor || {}; return SEC.valor && JSON.stringify(d) !== SEC.original; };
+function secMarcar() { const m = $("#sec-msg"); if (m && secCambiado()) { m.textContent = "● Cambios sin guardar"; m.style.color = "#b45309"; } }
+function secVista() {
+  const v = SEC.valor, k = SEC.abierta, el = $("#sec-pv"); if (!el) return;
+  const t = (x) => esc(x || "");
+  const parr = (x) => t(x).split(/\n\s*\n/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
+  const COL = [["#eff6ff", "#bfdbfe", "#2563eb"], ["#ecfdf5", "#a7f3d0", "#059669"], ["#fff7ed", "#fed7aa", "#ea580c"], ["#faf5ff", "#e9d5ff", "#9333ea"]];
+  el.innerHTML = k === "aviso" ? (v.activo ? `<div class="pv-aviso">📣 ${t(v.texto)}${v.enlace ? ` <u>Ver más →</u>` : ""}</div>` : `<div class="pv"><p class="tenue">El aviso está apagado: no se muestra nada.</p></div>`)
+    : k === "portada" ? `<div class="pv pv-portada"><span class="chip" style="background:#fde047;color:#713f12">${t(v.etiqueta)}</span>
+        <h2>${t(v.titulo)} <span class="res">${t(v.resaltado)}</span></h2><p>${t(v.subtitulo)}</p></div>`
+    : k === "contadores" ? `<div class="pv"><div class="pv-cont">${(v.items || []).map((it, i) => { const c = COL[i % 4];
+        return `<div style="background:${c[0]};border-color:${c[1]}"><b style="color:${c[2]}">${t(it.numero)}</b><small style="color:${c[2]}">${t(it.texto)}</small></div>`; }).join("")}</div></div>`
+    : k === "objetivos" ? `<div class="pv"><span class="chip" style="background:#ffe4e6;color:#e11d48">❤ ${t(v.etiqueta)}</span><h2>${t(v.titulo)}</h2>${parr(v.texto)}
+        ${(v.puntos || []).map((x) => `<div class="pv-punto"><b>${t(x.titulo)}</b><br><small class="tenue">${t(x.texto)}</small></div>`).join("")}
+        ${(v.tarjetas || []).map((x) => `<div class="pv-punto" style="border-color:#c7d2fe"><b>${t(x.titulo)}</b><br><small class="tenue">${t(x.texto)}</small></div>`).join("")}</div>`
+    : k === "equipo" ? `<div class="pv pv-equipo"><span class="chip" style="background:rgba(255,255,255,.2)">${t(v.etiqueta)}</span><h2>${t(v.titulo)}</h2>${parr(v.texto)}
+        ${(v.grupos || []).map((g) => `<div class="g"><b>${t(g.emoji)} ${t(g.titulo)}</b><br><small>${t(g.texto)}</small></div>`).join("")}</div>`
+    : "";
 }
 
 iniciar();

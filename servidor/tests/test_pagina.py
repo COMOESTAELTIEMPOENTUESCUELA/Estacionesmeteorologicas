@@ -147,3 +147,38 @@ def test_cuenta_solo_de_las_escuelas(pagina, cuentas, monkeypatch):  # noqa: F81
             conn.execute("UPDATE usuario SET rol = 'coordinador' WHERE email = 'coord@gmail.com'")
             conn.execute("DELETE FROM usuario WHERE email = 'docente@escuela.edu.ar'")
             conn.commit()
+
+
+def test_secciones_editables(pagina, cuentas, monkeypatch):  # noqa: F811
+    """🧩 Secciones de la página: esquema, validación, versiones y lo público."""
+    c = pagina
+    with psycopg.connect(DSN) as conn:
+        conn.execute("DELETE FROM pagina_seccion"); conn.execute("DELETE FROM pagina_seccion_version")
+        conn.execute("UPDATE usuario SET escuelas = true WHERE email = 'beto@gmail.com'")
+        conn.commit()
+    c.cookies.clear()
+    assert c.get("/api/pagina/secciones").json() == {}                      # nada editado: la página usa su texto
+    assert c.get("/api/yo/escuelas/secciones").status_code == 401
+    ingresar(c, cuentas, monkeypatch, "beto@gmail.com")
+    lista = c.get("/api/yo/escuelas/secciones").json()
+    portada = next(s for s in lista if s["clave"] == "portada")
+    assert portada["valor"]["resaltado"] == "meteorología" and portada["editada"] is None
+    nuevo = {**portada["valor"], "subtitulo": "Hola  escuelas\n\nSegundo párrafo", "titulo": "  Todos   somos  "}
+    assert c.put("/api/yo/escuelas/secciones/portada", json=nuevo).status_code == 403          # sin X-Pedido
+    r = c.put("/api/yo/escuelas/secciones/portada", json=nuevo, headers=X).json()
+    assert r["valor"]["titulo"] == "Todos somos" and r["valor"]["subtitulo"] == "Hola  escuelas\n\nSegundo párrafo"
+    assert c.put("/api/yo/escuelas/secciones/portada", json={**nuevo, "titulo": "x" * 200}, headers=X).status_code == 400
+    assert c.put("/api/yo/escuelas/secciones/aviso", json={"activo": True, "texto": "Hoy", "enlace": "javascript:alert(1)"},
+                 headers=X).status_code == 400
+    assert c.put("/api/yo/escuelas/secciones/contadores", json={"items": [{"numero": "1", "texto": "a"}]},
+                 headers=X).status_code == 400                               # tienen que ser 4
+    assert c.put("/api/yo/escuelas/secciones/nada", json={}, headers=X).status_code == 404
+    c.put("/api/yo/escuelas/secciones/portada", json={**nuevo, "titulo": "Segunda"}, headers=X)
+    v = c.get("/api/yo/escuelas/secciones/portada/versiones").json()
+    assert [x["contenido"]["titulo"] for x in v] == ["Todos somos"]         # la anterior, para deshacer
+    c.cookies.clear()
+    pub = c.get("/api/pagina/secciones").json()
+    assert list(pub) == ["portada"] and pub["portada"]["titulo"] == "Segunda" and "autor" not in pub["portada"]
+    with psycopg.connect(DSN) as conn:
+        conn.execute("DELETE FROM pagina_seccion"); conn.execute("DELETE FROM pagina_seccion_version")
+        conn.commit()

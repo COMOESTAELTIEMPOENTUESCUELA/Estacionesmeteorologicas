@@ -137,3 +137,16 @@ Desde `https://meteo-fcag.tail6408fd.ts.net` (permitido para el origen de GitHub
   escuela_id, escuela_nombre, imagen_url, video_url, miniatura_url}]`.
   Para videos, `video_url` es para un `<iframe>` de youtube-nocookie.
 - Las `imagen_url` son relativas (`/api/pagina/imagenes/…`): anteponer la dirección del servidor.
+
+## 🧩 Secciones editables de la página de inicio
+
+Como un WordPress chico: en `/escuelas` → **Secciones de la página**, cada
+sección tiene un formulario, una vista previa con el estilo de la página y
+versiones anteriores para deshacer. Secciones: aviso destacado, portada,
+contadores, «por qué lo hacemos» y el equipo (los campos están en
+`app/meteo/web/secciones.py`, `SECCIONES`).
+
+La página lee `GET /api/pagina/secciones`: devuelve **solo las secciones que
+alguien editó**, `{clave: {campo: valor}}`. Lo que no viene, la página lo
+muestra como lo trae escrito en el HTML; si el servidor no contesta, también.
+Todo es texto plano: mostrarlo con `textContent`.
