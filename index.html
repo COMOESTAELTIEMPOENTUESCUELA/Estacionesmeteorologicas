@@ -89,8 +89,15 @@
 </head>
 <body class="text-slate-800 antialiased selection:bg-yellow-300 selection:text-slate-900">
 
+    <!-- AVISO DESTACADO: lo edita un coordinador en /escuelas. Oculto hasta que
+         el servidor conteste con activo=true (ver cargarSeccionesEditables). -->
+    <div id="aviso-banner" class="hidden fixed top-0 inset-x-0 z-[60] bg-yellow-300 text-yellow-900 text-center text-xs sm:text-sm font-black px-4 py-2 shadow-md">
+        <span id="aviso-texto"></span>
+        <a id="aviso-enlace" href="#" target="_blank" rel="noopener" class="hidden underline ml-2">Más info →</a>
+    </div>
+
     <!-- NAVEGACIÓN FLOTANTE -->
-    <nav class="fixed w-full z-50 px-4 py-4 top-0 pointer-events-none">
+    <nav id="nav-principal" class="fixed w-full z-50 px-4 py-4 top-0 pointer-events-none">
         <div class="max-w-7xl mx-auto bg-white/90 backdrop-blur-md rounded-[2rem] shadow-lg border-4 border-blue-100 px-6 py-3 pointer-events-auto transition-all duration-300">
             
             <!-- Fila principal: logo + hamburguesa -->
@@ -151,16 +158,16 @@
 
         <div class="max-w-4xl mx-auto relative z-10">
             <div class="inline-flex items-center gap-2 bg-yellow-300 text-yellow-900 px-4 py-2 rounded-full text-xs md:text-sm font-black uppercase tracking-widest mb-6 shadow-sm border-2 border-yellow-400 rotate-2">
-                <i data-lucide="stars" class="w-4 h-4"></i> ¡Ciencia para todos!
+                <i data-lucide="stars" class="w-4 h-4"></i> <span data-sec="portada.etiqueta">¡Ciencia para todos!</span>
             </div>
-            
+
             <h1 class="text-5xl md:text-7xl font-black mb-6 leading-tight tracking-tight text-white drop-shadow-lg">
-                Todos podemos ser parte de la <span class="text-yellow-300 underline decoration-wavy decoration-yellow-400">meteorología</span>
+                <span data-sec="portada.titulo">Todos podemos ser parte de la</span> <span data-sec="portada.resaltado" class="text-yellow-300 underline decoration-wavy decoration-yellow-400">meteorología</span>
             </h1>
 
-            <p class="text-lg md:text-2xl text-sky-900 font-bold mb-10 max-w-2xl mx-auto drop-shadow-sm leading-relaxed">
-                Escuelas y Universidad juntos para compartir meteorología. ¡Descubrí los secretos de la atmosfera!
-            </p>
+            <div id="portada-subtitulo" class="text-lg md:text-2xl text-sky-900 font-bold mb-10 max-w-2xl mx-auto drop-shadow-sm leading-relaxed">
+                <p>Escuelas y Universidad juntos para compartir meteorología. ¡Descubrí los secretos de la atmosfera!</p>
+            </div>
             
             <div class="flex flex-col sm:flex-row justify-center gap-4">
                 <a href="red-meteorologica.html" class="kid-btn bg-white text-blue-600 border-blue-200 px-8 py-4 rounded-full font-black text-lg flex items-center justify-center gap-3">
@@ -181,7 +188,7 @@
 
     <!-- MÉTRICAS -->
     <section class="max-w-7xl mx-auto px-6 py-12 relative z-20">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div id="contadores-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <a href="ciencia-ciudadana.html#escuelas" class="bg-blue-50 border-4 border-blue-200 kid-card rounded-3xl p-6 text-center block">
                 <div class="w-16 h-16 bg-blue-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 rotate-3 shadow-md">
                     <i data-lucide="school" class="w-8 h-8"></i>
@@ -217,13 +224,13 @@
     <section class="max-w-7xl mx-auto px-6 py-16 grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
         <div>
             <div class="inline-flex items-center gap-2 bg-rose-100 text-rose-600 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest mb-4">
-                <i data-lucide="heart" class="w-4 h-4 fill-rose-600"></i> Nuestro Corazón
+                <i data-lucide="heart" class="w-4 h-4 fill-rose-600"></i> <span data-sec="objetivos.etiqueta">Nuestro Corazón</span>
             </div>
-            <h2 class="text-3xl md:text-5xl font-black text-slate-800 tracking-tight mb-6 leading-tight">¿Por qué es tan importante registrar la atmosfera?</h2>
-            <p class="text-lg text-slate-600 mb-8 font-medium leading-relaxed">
-                Conocer en qué circunstancias va a llover o hacer mucho frío nos ayuda en muchas cosas que hacemos en la vida cotidiana: cuidar las plantitas, ver cómo ir vestidos a la escuela, elegir qué caminos tomar para dirigirnos hacia algún sitio. ¡Aprender de la naturaleza nos prepara a tomar mejores decisiones! Pero, para prever qué va a pasar necesitamos registrar lo que está pasando. ¡Y ahí tenés un lugar genial y especial para apoyar esta tarea!
-            </p>
-            <div class="space-y-4">
+            <h2 class="text-3xl md:text-5xl font-black text-slate-800 tracking-tight mb-6 leading-tight" data-sec="objetivos.titulo">¿Por qué es tan importante registrar la atmosfera?</h2>
+            <div id="objetivos-texto" class="text-lg text-slate-600 mb-8 font-medium leading-relaxed">
+                <p>Conocer en qué circunstancias va a llover o hacer mucho frío nos ayuda en muchas cosas que hacemos en la vida cotidiana: cuidar las plantitas, ver cómo ir vestidos a la escuela, elegir qué caminos tomar para dirigirnos hacia algún sitio. ¡Aprender de la naturaleza nos prepara a tomar mejores decisiones! Pero, para prever qué va a pasar necesitamos registrar lo que está pasando. ¡Y ahí tenés un lugar genial y especial para apoyar esta tarea!</p>
+            </div>
+            <div id="objetivos-puntos" class="space-y-4">
                 <div class="flex items-start gap-4 bg-white p-4 rounded-2xl border-2 border-slate-100 shadow-sm">
                     <div class="w-10 h-10 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center shrink-0 border-2 border-yellow-200"><i data-lucide="lightbulb" class="w-5 h-5"></i></div>
                     <div>
@@ -244,21 +251,23 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 relative">
             <div class="absolute -top-10 -right-10 w-32 h-32 bg-yellow-200 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-pulse"></div>
             <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-200 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-pulse"></div>
-            
-            <div class="bg-white border-4 border-cyan-200 p-8 rounded-[2rem] shadow-xl kid-card mt-0 sm:mt-12">
-                <div class="w-16 h-16 bg-cyan-100 rounded-2xl flex items-center justify-center mb-6 border-2 border-cyan-300">
-                    <i data-lucide="cloud-lightning" class="text-cyan-600 w-8 h-8"></i>
-                </div>
-                <h3 class="font-black text-xl text-slate-800 mb-3">Registrar nuestra atmósfera</h3>
-                <p class="text-slate-500 font-medium text-sm">Anotamos cómo son las nubes, si hay niebla o helada, medimos la cantidad de agua que llovió en nuestra escuela.</p>
-            </div>
 
-            <div class="bg-white border-4 border-indigo-200 p-8 rounded-[2rem] shadow-xl kid-card mb-0 sm:mb-12">
-                <div class="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mb-6 border-2 border-indigo-300">
-                    <i data-lucide="cpu" class="text-indigo-600 w-8 h-8"></i>
+            <div id="objetivos-tarjetas" class="contents">
+                <div class="bg-white border-4 border-cyan-200 p-8 rounded-[2rem] shadow-xl kid-card mt-0 sm:mt-12">
+                    <div class="w-16 h-16 bg-cyan-100 rounded-2xl flex items-center justify-center mb-6 border-2 border-cyan-300">
+                        <i data-lucide="cloud-lightning" class="text-cyan-600 w-8 h-8"></i>
+                    </div>
+                    <h3 class="font-black text-xl text-slate-800 mb-3">Registrar nuestra atmósfera</h3>
+                    <p class="text-slate-500 font-medium text-sm">Anotamos cómo son las nubes, si hay niebla o helada, medimos la cantidad de agua que llovió en nuestra escuela.</p>
                 </div>
-                <h3 class="font-black text-xl text-slate-800 mb-3">Tecnología</h3>
-                <p class="text-slate-500 font-medium text-sm">Con aparatitos llamados sensores electrónicos dentro de las Estaciones Meteorológicas Automáticas (EMAs) podemos medir las condiciones del aire desde la compu ¡y verlo incluso desde casa!</p>
+
+                <div class="bg-white border-4 border-indigo-200 p-8 rounded-[2rem] shadow-xl kid-card mb-0 sm:mb-12">
+                    <div class="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mb-6 border-2 border-indigo-300">
+                        <i data-lucide="cpu" class="text-indigo-600 w-8 h-8"></i>
+                    </div>
+                    <h3 class="font-black text-xl text-slate-800 mb-3">Tecnología</h3>
+                    <p class="text-slate-500 font-medium text-sm">Con aparatitos llamados sensores electrónicos dentro de las Estaciones Meteorológicas Automáticas (EMAs) podemos medir las condiciones del aire desde la compu ¡y verlo incluso desde casa!</p>
+                </div>
             </div>
         </div>
     </section>
@@ -270,12 +279,14 @@
 
         <div class="max-w-6xl mx-auto relative z-10">
             <div class="text-center mb-16">
-                <span class="bg-white/20 px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest mb-4 inline-block border border-white/30">¿Quiénes somos?</span>
-                <h2 class="text-4xl md:text-5xl font-black mb-4">El equipo de la Facu</h2>
-                <p class="text-blue-100 font-medium max-w-2xl mx-auto text-lg">Somos estudiantes y docentes de la Facultad de Ciencias Astronómicas y Geofísicas (FCAG) de la Universidad Nacional de La Plata (UNLP) a los que nos fascina estudiar a la atmosfera.</p>
+                <span class="bg-white/20 px-4 py-1 rounded-full text-xs font-bold uppercase tracking-widest mb-4 inline-block border border-white/30" data-sec="equipo.etiqueta">¿Quiénes somos?</span>
+                <h2 class="text-4xl md:text-5xl font-black mb-4" data-sec="equipo.titulo">El equipo de la Facu</h2>
+                <div id="equipo-texto" class="text-blue-100 font-medium max-w-2xl mx-auto text-lg">
+                    <p>Somos estudiantes y docentes de la Facultad de Ciencias Astronómicas y Geofísicas (FCAG) de la Universidad Nacional de La Plata (UNLP) a los que nos fascina estudiar a la atmosfera.</p>
+                </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
+            <div id="equipo-grupos" class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
                 <div class="bg-white/10 backdrop-blur-md border-2 border-white/20 p-8 rounded-3xl hover:bg-white/20 transition cursor-default">
                     <div class="w-12 h-12 bg-rose-400 text-white rounded-full flex items-center justify-center mb-4 text-xl font-black shadow-lg">👨‍🏫</div>
                     <h3 class="font-black text-xl text-white mb-2">Los Profes</h3>
@@ -351,6 +362,248 @@
                 iconClose.classList.add('hidden');
             });
         });
+
+        // ── Secciones editables (panel /escuelas del servidor) ──────────────
+        // GET /api/pagina/secciones: solo trae lo que un coordinador editó.
+        // Lo que no viene (o no contesta a tiempo) se queda con el texto que
+        // ya está escrito acá en el HTML. Todo es texto plano: siempre
+        // textContent, nunca innerHTML con texto que vino del servidor.
+        const SERVIDOR_URL = 'https://meteo-fcag.tail6408fd.ts.net';
+
+        // Colores exactos de la paleta de Tailwind: se aplican como estilo
+        // en vez de nombres de clase armados con "+" (bg-" + color + "-500"),
+        // porque Tailwind por CDN no puede generar una clase que nunca
+        // aparece completa, literal, en el HTML o el JS.
+        const PALETA = {
+            blue:    { 50: '#eff6ff', 200: '#bfdbfe', 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb' },
+            emerald: { 50: '#ecfdf5', 100: '#d1fae5', 200: '#a7f3d0', 400: '#34d399', 500: '#10b981', 600: '#059669' },
+            orange:  { 50: '#fff7ed', 200: '#fed7aa', 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
+            purple:  { 50: '#faf5ff', 200: '#e9d5ff', 400: '#c084fc', 500: '#a855f7', 600: '#9333ea' },
+            yellow:  { 100: '#fef9c3', 200: '#fef08a', 600: '#ca8a04' },
+            sky:     { 100: '#e0f2fe', 200: '#bae6fd', 600: '#0284c7' },
+            rose:    { 100: '#ffe4e6', 200: '#fecdd3', 400: '#fb7185', 600: '#e11d48' },
+            cyan:    { 100: '#cffafe', 200: '#a5f3fc', 600: '#0891b2' },
+            indigo:  { 100: '#e0e7ff', 200: '#c7d2fe', 600: '#4f46e5' },
+            amber:   { 100: '#fef3c7', 200: '#fde68a', 400: '#fbbf24', 600: '#d97706' },
+            violet:  { 400: '#a78bfa' },
+            pink:    { 400: '#f472b6' }
+        };
+
+        // Un párrafo por línea en blanco (según venga del servidor).
+        function pintarParrafos(contenedor, texto, claseParrafo) {
+            contenedor.innerHTML = '';
+            const clase = (claseParrafo ? claseParrafo + ' ' : '') + 'mb-3 last:mb-0';
+            texto.split(/\n\s*\n/).forEach(function(parrafo) {
+                parrafo = parrafo.trim();
+                if (!parrafo) return;
+                const p = document.createElement('p');
+                p.className = clase;
+                p.textContent = parrafo;
+                contenedor.appendChild(p);
+            });
+        }
+
+        // ── Contadores (4 tarjetas, posición fija: mismo ícono/color/href
+        // que ya tenían, solo cambia el número y el texto) ──────────────
+        const DISENO_CONTADORES = [
+            { icono: 'school', color: 'blue', rotacion: 'rotate-3', href: 'ciencia-ciudadana.html#escuelas' },
+            { icono: 'map', color: 'emerald', rotacion: '-rotate-3', href: null },
+            { icono: 'users', color: 'orange', rotacion: 'rotate-6', href: 'recursos.html' },
+            { icono: 'smartphone', color: 'purple', rotacion: '-rotate-6', href: 'ciencia-ciudadana.html#enviar-reporte' }
+        ];
+        function pintarContadores(items) {
+            const cont = document.getElementById('contadores-grid');
+            cont.innerHTML = '';
+            items.forEach(function(item, i) {
+                const d = DISENO_CONTADORES[i % DISENO_CONTADORES.length];
+                const pal = PALETA[d.color];
+                const el = document.createElement(d.href ? 'a' : 'div');
+                if (d.href) el.href = d.href;
+                el.className = 'kid-card rounded-3xl p-6 text-center block border-4';
+                el.style.backgroundColor = pal[50];
+                el.style.borderColor = pal[200];
+                const circulo = document.createElement('div');
+                circulo.className = 'w-16 h-16 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-md ' + d.rotacion;
+                circulo.style.backgroundColor = pal[500];
+                circulo.innerHTML = '<i data-lucide="' + d.icono + '" class="w-8 h-8"></i>';
+                const numero = document.createElement('span');
+                numero.className = 'block text-4xl font-black mb-1';
+                numero.style.color = pal[600];
+                numero.textContent = item.numero || '';
+                const texto = document.createElement('span');
+                texto.className = 'text-xs font-black uppercase tracking-widest';
+                texto.style.color = pal[400];
+                texto.textContent = item.texto || '';
+                el.append(circulo, numero, texto);
+                cont.appendChild(el);
+            });
+        }
+
+        // ── Puntos (objetivos, con ícono chico) ──────────────────────────
+        const DISENO_PUNTOS = [
+            { icono: 'lightbulb', color: 'yellow' },
+            { icono: 'handshake', color: 'emerald' },
+            { icono: 'sparkles', color: 'sky' },
+            { icono: 'heart', color: 'rose' }
+        ];
+        function pintarPuntos(puntos) {
+            const cont = document.getElementById('objetivos-puntos');
+            cont.innerHTML = '';
+            puntos.forEach(function(punto, i) {
+                const d = DISENO_PUNTOS[i % DISENO_PUNTOS.length];
+                const pal = PALETA[d.color];
+                const fila = document.createElement('div');
+                fila.className = 'flex items-start gap-4 bg-white p-4 rounded-2xl border-2 border-slate-100 shadow-sm';
+                const circulo = document.createElement('div');
+                circulo.className = 'w-10 h-10 rounded-full flex items-center justify-center shrink-0 border-2';
+                circulo.style.backgroundColor = pal[100];
+                circulo.style.color = pal[600];
+                circulo.style.borderColor = pal[200];
+                circulo.innerHTML = '<i data-lucide="' + d.icono + '" class="w-5 h-5"></i>';
+                const textos = document.createElement('div');
+                const h4 = document.createElement('h4');
+                h4.className = 'font-black text-slate-800';
+                h4.textContent = punto.titulo || '';
+                const p = document.createElement('div');
+                p.className = 'text-sm font-medium text-slate-500';
+                pintarParrafos(p, punto.texto || '', '');
+                textos.append(h4, p);
+                fila.append(circulo, textos);
+                cont.appendChild(fila);
+            });
+        }
+
+        // ── Tarjetas (objetivos, más grandes) ───────────────────────────
+        const DISENO_TARJETAS = [
+            { icono: 'cloud-lightning', color: 'cyan' },
+            { icono: 'cpu', color: 'indigo' },
+            { icono: 'sun', color: 'amber' },
+            { icono: 'droplets', color: 'emerald' }
+        ];
+        function pintarTarjetas(tarjetas) {
+            const cont = document.getElementById('objetivos-tarjetas');
+            cont.innerHTML = '';
+            tarjetas.forEach(function(tarjeta, i) {
+                const d = DISENO_TARJETAS[i % DISENO_TARJETAS.length];
+                const pal = PALETA[d.color];
+                const card = document.createElement('div');
+                card.className = 'bg-white p-8 rounded-[2rem] shadow-xl kid-card border-4' + (i % 2 === 0 ? ' mt-0 sm:mt-12' : ' mb-0 sm:mb-12');
+                card.style.borderColor = pal[200];
+                const circulo = document.createElement('div');
+                circulo.className = 'w-16 h-16 rounded-2xl flex items-center justify-center mb-6 border-2';
+                circulo.style.backgroundColor = pal[100];
+                circulo.style.borderColor = pal[200];
+                circulo.innerHTML = '<i data-lucide="' + d.icono + '" class="w-8 h-8" style="color:' + pal[600] + '"></i>';
+                const h3 = document.createElement('h3');
+                h3.className = 'font-black text-xl text-slate-800 mb-3';
+                h3.textContent = tarjeta.titulo || '';
+                const p = document.createElement('div');
+                p.className = 'text-slate-500 font-medium text-sm';
+                pintarParrafos(p, tarjeta.texto || '', '');
+                card.append(circulo, h3, p);
+                cont.appendChild(card);
+            });
+        }
+
+        // ── Grupos (equipo): el emoji ya viene del servidor, solo rota el
+        // color del círculo de fondo ───────────────────────────────────
+        const COLORES_GRUPOS = ['rose', 'emerald', 'amber', 'sky', 'violet', 'pink'];
+        function pintarGrupos(grupos) {
+            const cont = document.getElementById('equipo-grupos');
+            cont.innerHTML = '';
+            grupos.forEach(function(grupo, i) {
+                const color = COLORES_GRUPOS[i % COLORES_GRUPOS.length];
+                const pal = PALETA[color];
+                const card = document.createElement('div');
+                card.className = 'bg-white/10 backdrop-blur-md border-2 border-white/20 p-8 rounded-3xl hover:bg-white/20 transition cursor-default';
+                const circulo = document.createElement('div');
+                circulo.className = 'w-12 h-12 text-white rounded-full flex items-center justify-center mb-4 text-xl font-black shadow-lg';
+                circulo.style.backgroundColor = pal[400];
+                circulo.textContent = grupo.emoji || '';
+                const h3 = document.createElement('h3');
+                h3.className = 'font-black text-xl text-white mb-2';
+                h3.textContent = grupo.titulo || '';
+                const p = document.createElement('div');
+                p.className = 'text-blue-100 text-sm font-medium';
+                pintarParrafos(p, grupo.texto || '', '');
+                card.append(circulo, h3, p);
+                cont.appendChild(card);
+            });
+        }
+
+        // ── Aviso destacado ──────────────────────────────────────────────
+        // Un enlace válido empieza con https:// o es una página del sitio
+        // (relativa, sin otro protocolo tipo javascript:/data:/mailto: y sin
+        // "//" al inicio, que sería relativo a otro servidor).
+        function enlaceEsSeguro(url) {
+            if (!url) return false;
+            if (/^https:\/\//i.test(url)) return true;
+            if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return false;
+            if (url.indexOf('//') === 0) return false;
+            return true;
+        }
+        function mostrarAviso(aviso) {
+            if (!aviso || !aviso.activo || !aviso.texto) return;
+            const banner = document.getElementById('aviso-banner');
+            document.getElementById('aviso-texto').textContent = aviso.texto;
+            if (aviso.enlace && enlaceEsSeguro(aviso.enlace)) {
+                const enlaceEl = document.getElementById('aviso-enlace');
+                enlaceEl.href = aviso.enlace;
+                enlaceEl.classList.remove('hidden');
+            }
+            banner.classList.remove('hidden');
+            // El aviso y el nav son "fixed": hay que correr el nav hacia abajo
+            // (y dejarle el lugar al resto de la página) la altura del aviso.
+            requestAnimationFrame(function() {
+                const alto = banner.offsetHeight;
+                document.getElementById('nav-principal').style.top = alto + 'px';
+                document.body.style.paddingTop = alto + 'px';
+            });
+        }
+
+        function aplicarSecciones(secciones) {
+            document.querySelectorAll('[data-sec]').forEach(function(el) {
+                const partes = el.dataset.sec.split('.');
+                const seccion = secciones[partes[0]];
+                const valor = seccion ? seccion[partes[1]] : null;
+                if (valor) el.textContent = valor;
+            });
+
+            const idContenedorLargo = { 'portada.subtitulo': 'portada-subtitulo', 'objetivos.texto': 'objetivos-texto', 'equipo.texto': 'equipo-texto' };
+            Object.keys(idContenedorLargo).forEach(function(clave) {
+                const partes = clave.split('.');
+                const seccion = secciones[partes[0]];
+                const valor = seccion ? seccion[partes[1]] : null;
+                if (valor) pintarParrafos(document.getElementById(idContenedorLargo[clave]), valor, '');
+            });
+
+            if (secciones.contadores && Array.isArray(secciones.contadores.items)) pintarContadores(secciones.contadores.items);
+            if (secciones.objetivos) {
+                if (Array.isArray(secciones.objetivos.puntos)) pintarPuntos(secciones.objetivos.puntos);
+                if (Array.isArray(secciones.objetivos.tarjetas)) pintarTarjetas(secciones.objetivos.tarjetas);
+            }
+            if (secciones.equipo && Array.isArray(secciones.equipo.grupos)) pintarGrupos(secciones.equipo.grupos);
+
+            if (secciones.aviso) mostrarAviso(secciones.aviso);
+
+            lucide.createIcons();
+        }
+
+        async function cargarSeccionesEditables() {
+            const control = new AbortController();
+            const limite = setTimeout(function() { control.abort(); }, 4000);
+            let secciones = {};
+            try {
+                const resp = await fetch(SERVIDOR_URL + '/api/pagina/secciones', { signal: control.signal });
+                if (resp.ok) secciones = await resp.json();
+            } catch (e) {
+                console.error('No se pudieron cargar las secciones editables de la página (se muestra el texto por defecto)', e);
+            } finally {
+                clearTimeout(limite);
+            }
+            aplicarSecciones(secciones);
+        }
+        cargarSeccionesEditables();
     </script>
 </body>
 </html>
