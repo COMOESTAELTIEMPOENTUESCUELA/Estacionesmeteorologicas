@@ -3117,8 +3117,18 @@
         // El mapa grande se arma ya mismo (es lo primero que se ve); los marcadores
         // muestran valores recién cuando inicializarRed() termina de traer los datos
         // de cada estación (ahí también queda lista la selección por click).
+        // Deep link desde otras páginas (ej. ciencia-ciudadana.html?...): abre
+        // directamente el panel de una estación puntual, por su nombre exacto
+        // ("n"), ej. red-meteorologica.html?estacion=Monte%20Veloz
+        function abrirEstacionPorQueryParam() {
+            const nombrePedido = new URLSearchParams(location.search).get('estacion');
+            if (!nombrePedido) return;
+            const p = puntos.find(function(x) { return x.n === nombrePedido; });
+            if (p) seleccionarEscuelaDesdeMapaGrande(p);
+        }
+
         inicializarMapaGrande();
-        inicializarRed().then(actualizarMapaExpandido);
+        inicializarRed().then(actualizarMapaExpandido).then(abrirEstacionPorQueryParam);
     </script>
 </body>
 </html>
