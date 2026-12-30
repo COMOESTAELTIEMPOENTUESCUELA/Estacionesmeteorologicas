@@ -12157,6 +12157,9 @@ const KM_LAT_GLM = 111.32;
 const GLM_VEL_MAX = 100;        // km/h: las tormentas de acá van a 30-70; más rápido es casi siempre un salto del seguimiento
 const GLM_SIN_RAYOS_MIN = 30;   // min sin rayos antes del final del análisis: probablemente se disipó
 const GLM_RADIO_ENCIMA = 30;    // km: para «pasa por encima» no se usa un radio mayor (un sistema 🌀 puede medir 100 km)
+const GLM_HORAS_MAX = 3;        // h: más lejos que esto, una extrapolación de rayos no dice nada
+const GLM_ERROR_VEL = 0.5;      // si el error de la velocidad pasa la mitad de la velocidad, no se sabe cuándo llega
+const GLM_CONO_MAX = 40;        // km: si el «cono» de paso es más ancho, no se sabe si pasa por encima
 function llegadaGlm(tr, lat, lon, desdeMs) {
   if (!tr.vel || tr.puntos.length < 3) return null;
   const [mU, la0, lo0] = tr.puntos[tr.puntos.length - 1];
@@ -12216,7 +12219,13 @@ function dibujarLlegada(p) {
   // Aparte, sin hora de llegada: las demasiado rápidas y las que ya no dan rayos.
   const rapidas = todas.filter((r) => r.V > GLM_VEL_MAX);
   const apagadas = todas.filter((r) => r.V <= GLM_VEL_MAX && (hastaMs - r.tUltMs) / 60000 > GLM_SIN_RAYOS_MIN);
-  const res = todas.filter((r) => !rapidas.includes(r) && !apagadas.includes(r));
+  // Y las que vienen hacia el punto pero sin un pronóstico que valga la pena dar.
+  const porque = (r) => r.horas > GLM_HORAS_MAX ? `llegaría en más de ${GLM_HORAS_MAX} h`
+    : r.sigV > GLM_ERROR_VEL * r.V ? `velocidad muy incierta (${Math.round(r.V)} ± ${Math.round(r.sigV)} km/h)`
+    : r.sigC > GLM_CONO_MAX ? `no se sabe si pasa por encima (± ${Math.round(r.sigC)} km de costado)` : "";
+  const inciertas = todas.filter((r) => !rapidas.includes(r) && !apagadas.includes(r)
+    && ["encima", "llega", "cerca"].includes(r.tipo) && r.tipo !== "encima" && porque(r));
+  const res = todas.filter((r) => !rapidas.includes(r) && !apagadas.includes(r) && !inciertas.includes(r));
   const orden = { encima: 0, llega: 1, cerca: 2, costado: 3, aleja: 4 };
   res.sort((a, b) => orden[a.tipo] - orden[b.tipo] || a.horas - b.horas);
   // Las celdas sin velocidad cerca del punto (no se sabe adónde van).
@@ -12266,6 +12275,7 @@ function dibujarLlegada(p) {
         : `<p style="margin:0">Ninguna celda con velocidad viene hacia este punto${res.length ? "" : " (ninguna tiene velocidad en este análisis)"}.</p>`}
       ${resto.length ? `<details style="margin-top:4px"><summary class="tenue">${resto.length === 1 ? "La otra celda" : `Las otras ${resto.length} celdas`}</summary><ul style="margin:0;padding-left:18px">${resto.map(linea).join("")}</ul></details>` : ""}
       ${rapidas.length ? `<p class="tenue" style="margin:6px 0 0">Sin hora de llegada, <b>demasiado rápidas</b> (más de ${GLM_VEL_MAX} km/h: casi seguro un salto del seguimiento, por ejemplo dos celdas que se unieron): ${rapidas.map((r) => `celda ${r.id} (${Math.round(r.V)} km/h)`).join(", ")}.</p>` : ""}
+      ${inciertas.length ? `<p class="tenue" style="margin:6px 0 0">Vienen para este lado, pero <b>sin pronóstico confiable</b>: ${inciertas.map((r) => `celda ${r.id} (${porque(r)})`).join(", ")}.</p>` : ""}
       ${apagadas.length ? `<p class="tenue" style="margin:6px 0 0">Sin hora de llegada, <b>probablemente disipadas</b> (más de ${GLM_SIN_RAYOS_MIN} min sin rayos al final del análisis): ${apagadas.map((r) => `celda ${r.id} (último rayo ${esc(fmtHoraAr.format(r.tUltMs))})`).join(", ")}.</p>` : ""}
       ${sinVel.length ? `<p class="tenue" style="margin:6px 0 0">Cerca y sin velocidad (no se sabe adónde van): ${sinVel.map((x) => `celda ${x.id} a ${km(x.km)}`).join(", ")}.</p>` : ""}
       <p class="tenue" style="margin:6px 0 0"><small>Extrapolación: supone que cada celda sigue con la misma velocidad y dirección. Miralo junto con el satélite y las cartas.</small></p>
