@@ -279,137 +279,92 @@
             return COLOR_SIN_DATO;
         }
 
-        // Hexágono de ~radioKm de radio alrededor de (lat, lon), para la base de
-        // cada columna. La longitud se corrige por cos(lat) porque los grados de
-        // longitud se achican cerca de los polos (no hace falta en latitudes
-        // bajas, pero a -35° ya se nota un poco).
-        function hexagonoGeoJSON(lat, lon, radioKm) {
-            const radioLat = radioKm / 111.32;
-            const radioLon = radioKm / (111.32 * Math.cos(lat * Math.PI / 180));
-            const puntos = [];
-            for (let i = 0; i < 6; i++) {
-                const angulo = (Math.PI / 3) * i;
-                puntos.push([lon + radioLon * Math.sin(angulo), lat + radioLat * Math.cos(angulo)]);
-            }
-            puntos.push(puntos[0]);
-            return { type: 'Polygon', coordinates: [puntos] };
-        }
+        // Arma el contenido de una nube/sol a mano (con textContent), no con
+        // innerHTML: el nombre de la escuela puede venir de texto libre
+        // ("otro lugar") y no queremos que se interprete como HTML. Separa
+        // "encabezado" (escuela + hora, siempre visible) de "cuerpo" (el
+        // resto, que sí puede desplazarse) para que el popup de escritorio y
+        // la hoja de celular puedan armar cada uno su propio contenedor con
+        // scroll sin perder nunca el nombre de la escuela de vista.
+        function construirContenidoCielo(g, mapa) {
+            const r = g.ultimoCielo;
 
-        function construirFuenteColumnas(grupos) {
-            return {
-                type: 'FeatureCollection',
-                features: grupos.map(function(g, i) {
-                    return {
-                        type: 'Feature',
-                        id: i,
-                        // Achicado a propósito (antes 600-3000, antes de eso
-                        // 1500-12000): la columna es 3D y la nube/sol flotante
-                        // es un marcador 2D anclado al nivel del suelo; cuanto
-                        // más alta la columna, más corrida se ve una de otra
-                        // por la perspectiva del mapa inclinado.
-                        properties: { height: Math.min(800, 200 + (g.total - 1) * 120), color: colorDeGrupo(g) },
-                        geometry: hexagonoGeoJSON(g.lat, g.lon, 2)
-                    };
-                })
-            };
-        }
-
-        function agregarColumnas(mapa, grupos) {
-            const fuente = construirFuenteColumnas(grupos);
-            if (mapa.getSource('columnas-escuelas')) {
-                mapa.getSource('columnas-escuelas').setData(fuente);
-            } else {
-                mapa.addSource('columnas-escuelas', { type: 'geojson', data: fuente });
-                mapa.addLayer({
-                    id: 'columnas-escuelas',
-                    type: 'fill-extrusion',
-                    source: 'columnas-escuelas',
-                    paint: {
-                        'fill-extrusion-color': ['get', 'color'],
-                        'fill-extrusion-height': PREFIERE_MENOS_MOVIMIENTO
-                            ? ['get', 'height']
-                            : ['interpolate', ['linear'], ['feature-state', 'crecimiento'], 0, 0, 1, ['get', 'height']],
-                        'fill-extrusion-opacity': 0.85,
-                        'fill-extrusion-base': 0
-                    }
-                });
-            }
-            if (!PREFIERE_MENOS_MOVIMIENTO) animarCrecimientoColumnas(mapa, fuente.features.length);
-        }
-
-        function animarCrecimientoColumnas(mapa, cantidad) {
-            const inicio = performance.now();
-            const duracion = 1200;
-            function paso(ahora) {
-                const t = Math.min(1, (ahora - inicio) / duracion);
-                const suavizado = 1 - Math.pow(1 - t, 3); // ease-out cúbico
-                for (let i = 0; i < cantidad; i++) {
-                    mapa.setFeatureState({ source: 'columnas-escuelas', id: i }, { crecimiento: suavizado });
-                }
-                if (t < 1) requestAnimationFrame(paso);
-            }
-            requestAnimationFrame(paso);
-        }
-
-        // Arma el contenido del popup de una nube/sol a mano (con textContent),
-        // no con innerHTML: el nombre de la escuela puede venir de texto libre
-        // ("otro lugar") y no queremos que se interprete como HTML.
-        function construirPopupCielo(g) {
-            const cont = document.createElement('div');
-            const dibujo = document.createElement('div');
-            dibujo.innerHTML = dibujarCieloSVG(g.ultimoCielo); // SVG armado por nosotros, no por el usuario
-            cont.appendChild(dibujo);
-
+            const encabezado = document.createElement('div');
             const titulo = document.createElement('strong');
             titulo.textContent = g.nombre;
-            cont.appendChild(titulo);
-            cont.appendChild(document.createElement('br'));
+            titulo.style.cssText = 'display:block;';
+            encabezado.appendChild(titulo);
+            const pHora = document.createElement('div');
+            pHora.style.cssText = 'color:#64748b;font-size:11px;';
+            // Siempre en formato 24hs ("18:40 hs", nunca "p. m.").
+            pHora.textContent = horaArgentina(r.ts) + ' hs';
+            encabezado.appendChild(pHora);
 
-            const nombreNube = (NUBES.find(function(n) { return g.ultimoCielo.cielo.nubes.indexOf(n.slug) !== -1; }) || {}).facil;
-            if (nombreNube) {
-                const pNube = document.createElement('span');
-                pNube.textContent = nombreNube;
-                cont.appendChild(pNube);
-                cont.appendChild(document.createElement('br'));
+            const cuerpo = document.createElement('div');
+
+            // b) Octas y sol en una fila de 2 columnas; la nube va en su
+            // propia fila, de ancho completo, para que el nombre nunca se
+            // corte ("Nimbostrato" entero, con lugar para pasar a 2 líneas).
+            function columnaDato(valorGrande, etiquetaChica) {
+                const col = document.createElement('div');
+                col.style.cssText = 'flex:1;text-align:center;min-width:0;';
+                const grande = document.createElement('div');
+                grande.style.cssText = 'font-size:18px;font-weight:900;color:#0f172a;';
+                grande.textContent = valorGrande;
+                const chica = document.createElement('div');
+                chica.style.cssText = 'font-size:9px;font-weight:700;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+                chica.textContent = etiquetaChica;
+                col.appendChild(grande);
+                col.appendChild(chica);
+                return col;
+            }
+            const filaOctasSol = document.createElement('div');
+            filaOctasSol.style.cssText = 'display:flex;gap:8px;margin-top:8px;';
+            filaOctasSol.appendChild(columnaDato(r.cielo.octas + '/8', 'octas'));
+            const SOL_EMOJI = { si: '☀️', parcial: '🌤️', no: '☁️' };
+            filaOctasSol.appendChild(columnaDato(SOL_EMOJI[r.cielo.sol] || '❔', 'sol'));
+            cuerpo.appendChild(filaOctasSol);
+
+            const nube = NUBES.find(function(n) { return r.cielo.nubes.indexOf(n.slug) !== -1; });
+            const cieloDespejado = !nube && r.cielo.octas === 0;
+            const filaNube = document.createElement('div');
+            filaNube.style.cssText = 'text-align:center;margin-top:6px;margin-bottom:8px;';
+            const nubeGrande = document.createElement('div');
+            nubeGrande.style.cssText = 'font-size:14px;font-weight:900;color:#0f172a;line-height:1.3;';
+            nubeGrande.textContent = nube ? nube.real : (cieloDespejado ? '☀️ Cielo despejado' : '—');
+            const nubeChica = document.createElement('div');
+            nubeChica.style.cssText = 'font-size:9px;font-weight:700;color:#94a3b8;';
+            nubeChica.textContent = nube ? nube.facil : '';
+            filaNube.appendChild(nubeGrande);
+            filaNube.appendChild(nubeChica);
+            cuerpo.appendChild(filaNube);
+
+            // c) La foto (si hay, toca para agrandar) o si no el dibujo, 120px de alto como máximo.
+            if (r.foto_url) {
+                const img = document.createElement('img');
+                img.src = SERVIDOR_URL + r.foto_url;
+                img.alt = '';
+                img.draggable = false;
+                img.className = 'reporte-foto';
+                img.style.cssText = 'width:100%;height:120px;object-fit:cover;border-radius:10px;display:block;cursor:zoom-in;margin-bottom:8px;';
+                cuerpo.appendChild(img);
+            } else {
+                const dibujo = document.createElement('div');
+                dibujo.style.cssText = 'max-height:120px;overflow:hidden;margin-bottom:8px;';
+                dibujo.innerHTML = dibujarCieloSVG(r); // SVG armado por nosotros, no por el usuario
+                cuerpo.appendChild(dibujo);
             }
 
-            const pHora = document.createElement('span');
-            pHora.style.color = '#64748b';
-            pHora.textContent = new Date(g.ultimoCielo.ts).toLocaleTimeString('es-AR', {
-                hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires'
-            }) + ' hs';
-            cont.appendChild(pHora);
+            // d) Comparación con el satélite (si el servidor la mandó).
+            const seccionSatelite = domSeccionSatelite(r);
+            if (seccionSatelite) cuerpo.appendChild(seccionSatelite);
 
-            // Mini-historial: hasta 3 fotos de cielo de este lugar (no solo la
-            // última), para ver de un vistazo cómo fue cambiando.
-            const fotosCielo = g.reportes
-                .filter(function(r) { return r.tipo === 'cielo' && r.foto_url; })
-                .slice(0, 3);
-            if (fotosCielo.length) {
-                const filaFotos = document.createElement('div');
-                filaFotos.style.cssText = 'display:flex;gap:4px;margin-top:6px;';
-                fotosCielo.forEach(function(r) {
-                    const img = document.createElement('img');
-                    img.src = SERVIDOR_URL + r.foto_url;
-                    img.alt = '';
-                    img.draggable = false;
-                    img.className = 'reporte-foto';
-                    img.title = horaArgentina(r.ts) + ' hs';
-                    img.style.cssText = 'flex:1;min-width:0;height:70px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in;';
-                    filaFotos.appendChild(img);
-                });
-                cont.appendChild(filaFotos);
-            }
-
-            if (g.ultimoCielo.resumen) {
+            if (r.resumen) {
                 const pResumen = document.createElement('div');
-                pResumen.style.cssText = 'font-size:12px;color:#475569;margin-top:6px;';
-                pResumen.textContent = g.ultimoCielo.resumen;
-                cont.appendChild(pResumen);
+                pResumen.style.cssText = 'font-size:12px;color:#475569;margin-top:8px;';
+                pResumen.textContent = r.resumen;
+                cuerpo.appendChild(pResumen);
             }
-
-            const seccionSatelite = domSeccionSatelite(g.ultimoCielo);
-            if (seccionSatelite) cont.appendChild(seccionSatelite);
 
             const idEscuela = g.reportes[0].escuela;
             const nombreEma = EMA_POR_PLANILLA[idAPlanilla[idEscuela]];
@@ -418,67 +373,303 @@
                 linkEma.href = 'red-meteorologica.html?estacion=' + encodeURIComponent(nombreEma);
                 linkEma.textContent = '📡 Ver estación en vivo';
                 linkEma.style.cssText = 'display:block;margin-top:8px;font-size:12px;font-weight:700;color:#0ea5e9;text-decoration:underline;';
-                cont.appendChild(linkEma);
+                cuerpo.appendChild(linkEma);
             }
 
             const btnMas = document.createElement('button');
             btnMas.type = 'button';
             btnMas.textContent = g.total > 1 ? ('Ver detalle (+' + (g.total - 1) + ' más de este lugar)') : 'Ver detalle';
-            btnMas.style.cssText = 'margin-top:6px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
+            btnMas.style.cssText = 'margin-top:8px;font-size:12px;font-weight:700;color:#2563eb;background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;';
             btnMas.addEventListener('click', function(e) {
                 e.stopPropagation();
-                abrirDetalleReporte(g.ultimoCielo);
+                abrirDetalleReporte(r);
             });
-            cont.appendChild(btnMas);
+            cuerpo.appendChild(btnMas);
 
+            return { encabezado: encabezado, cuerpo: cuerpo };
+        }
+
+        // Popup de escritorio: encabezado fijo arriba (nunca se desplaza,
+        // así el nombre de la escuela siempre se ve) y solo el cuerpo con
+        // scroll propio, arrancando siempre desde arriba.
+        function construirPopupCielo(g, mapa, alturaMaxima) {
+            const partes = construirContenidoCielo(g, mapa);
+            const cont = document.createElement('div');
+            cont.style.cssText = 'max-height:' + Math.round(alturaMaxima) + 'px;width:230px;display:flex;flex-direction:column;overflow:hidden;';
+            partes.encabezado.className = 'encabezado-popup-cielo';
+            partes.encabezado.style.cssText += 'flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #e2e8f0;margin-bottom:8px;';
+            partes.cuerpo.className = 'cuerpo-popup-cielo';
+            // overflow-anchor:none evita que el navegador reacomode el
+            // scroll solo cuando la foto termina de cargar y cambia la
+            // altura del contenido.
+            partes.cuerpo.style.cssText += 'flex:1 1 auto;overflow-y:auto;overflow-anchor:none;min-height:0;';
+            cont.appendChild(partes.encabezado);
+            cont.appendChild(partes.cuerpo);
             return cont;
         }
 
+        // Celular (< 640px): en vez del popup de MapLibre (que en pantallas
+        // chicas quedaba recortado), el detalle se muestra como una hoja que
+        // sube desde abajo. Mientras está abierta se ocultan del todo la
+        // tarjeta de título, el selector de día y "Vista simple" (no solo
+        // se los tapa con z-index): así la ✕ de la hoja no se mezcla con la
+        // ⓘ ni con ningún otro botón de arriba.
+        const IDS_OCULTAR_CON_HOJA = ['tarjeta-titulo-mapa3d', 'selector-dia-mapa3d', 'btn-vista-3d'];
+        function abrirHojaCielo(g, mapa) {
+            const hoja = document.getElementById('hoja-popup-cielo');
+            const cuerpoHoja = document.getElementById('hoja-popup-cielo-cuerpo');
+            const partes = construirContenidoCielo(g, mapa);
+            cuerpoHoja.innerHTML = '';
+            cuerpoHoja.appendChild(partes.encabezado);
+            cuerpoHoja.appendChild(partes.cuerpo);
+            cuerpoHoja.scrollTop = 0;
+            hoja.classList.remove('hidden');
+            IDS_OCULTAR_CON_HOJA.forEach(function(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.dataset.ocultoPorHoja = el.classList.contains('hidden') ? '0' : '1';
+                el.classList.add('hidden');
+            });
+        }
+        function cerrarHojaCielo() {
+            document.getElementById('hoja-popup-cielo').classList.add('hidden');
+            IDS_OCULTAR_CON_HOJA.forEach(function(id) {
+                const el = document.getElementById(id);
+                if (el && el.dataset.ocultoPorHoja === '1') el.classList.remove('hidden');
+            });
+        }
+        document.getElementById('btn-cerrar-hoja-cielo').addEventListener('click', cerrarHojaCielo);
+
+        // Ícono según las octas (0-1 ☀️, 2-5 ⛅, 6-7 🌥️, 8 ☁️), o 🌫️ si el
+        // reporte marcó niebla entre los extras.
+        function iconoPorOctas(g) {
+            if (!g.ultimoCielo) return '❔';
+            if (g.ultimoCielo.cielo.extras && g.ultimoCielo.cielo.extras.indexOf('niebla') !== -1) return '🌫️';
+            const octas = g.ultimoCielo.cielo.octas;
+            if (octas <= 1) return '☀️';
+            if (octas <= 5) return '⛅';
+            if (octas <= 7) return '🌥️';
+            return '☁️';
+        }
+        // Anillo de progreso (como el símbolo de nubosidad de las cartas
+        // sinópticas): se llena en octavos según cuánto cielo está tapado.
+        function estiloAnilloOctas(g) {
+            const octas = g.ultimoCielo ? g.ultimoCielo.cielo.octas : 0;
+            const grados = Math.round((octas / 8) * 360);
+            return 'background: conic-gradient(' + colorDeGrupo(g) + ' ' + grados + 'deg, rgba(255,255,255,.45) ' + grados + 'deg 360deg);';
+        }
+        // Marcador circular de 36px (ícono + anillo de octas), con el nombre
+        // corto de la escuela abajo y un numerito si hay más de un reporte.
+        function domMarcadorCielo(g) {
+            const el = document.createElement('div');
+            el.className = 'marcador-cielo-3d';
+            // Sin "position" acá: este div es el que se le pasa a
+            // maplibregl.Marker, que depende de que SU "position:absolute"
+            // (puesto por la librería vía la clase .maplibregl-marker) no
+            // esté pisado. Un "position:relative" acá lo saca del
+            // posicionamiento absoluto y lo deja en el flujo normal del
+            // documento, corrido por los marcadores anteriores (así
+            // aparecían escuelas a decenas de km de su lugar real). Lo que
+            // necesite posicionarse relativo a este marcador (la insignia
+            // "+N") lo hace respecto del anillo, no de este elemento.
+            el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
+
+            const anillo = document.createElement('div');
+            anillo.style.cssText = 'position:relative;width:36px;height:36px;border-radius:50%;padding:3px;box-shadow:0 2px 6px rgba(0,0,0,.35);' + estiloAnilloOctas(g);
+            const circulo = document.createElement('div');
+            circulo.style.cssText = 'width:100%;height:100%;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;';
+            circulo.textContent = iconoPorOctas(g);
+            anillo.appendChild(circulo);
+
+            if (g.total > 1) {
+                // Globito pegado al borde del anillo (no del marcador entero:
+                // el marcador es más ancho por el nombre de abajo, y eso
+                // dejaba el "+N" flotando lejos del círculo).
+                const insignia = document.createElement('span');
+                insignia.textContent = '+' + (g.total - 1);
+                insignia.title = g.total + ' reportes de este lugar';
+                insignia.style.cssText = 'position:absolute;top:-4px;right:-4px;background:#1e293b;color:#fff;font-size:9px;font-weight:900;padding:1px 4px;border-radius:999px;border:2px solid #fff;line-height:1.3;';
+                anillo.appendChild(insignia);
+            }
+            el.appendChild(anillo);
+
+            const nombre = document.createElement('span');
+            nombre.className = 'nombre-marcador-cielo';
+            nombre.textContent = nombreCortoEscuela(g.reportes[0].escuela, g.nombre);
+            nombre.style.cssText = 'margin-top:3px;font-size:10px;font-weight:900;color:#fff;background:rgba(15,23,42,.72);' +
+                'padding:1px 6px;border-radius:999px;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            el.appendChild(nombre);
+
+            return el;
+        }
+
+        // Marcador de "racimo": varios reportes que quedarían a menos de
+        // ~40px en pantalla se agrupan en un solo círculo numerado; al
+        // tocarlo, el mapa se acerca lo suficiente para separarlos.
+        function domMarcadorRacimoCielo(gruposDelRacimo, totalReportes) {
+            const el = document.createElement('div');
+            el.className = 'marcador-cielo-3d';
+            const circulo = document.createElement('div');
+            circulo.style.cssText = 'width:38px;height:38px;border-radius:50%;background:#1e293b;color:#fff;' +
+                'display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;' +
+                'box-shadow:0 2px 6px rgba(0,0,0,.35);border:3px solid #fff;';
+            circulo.textContent = String(gruposDelRacimo.length);
+            circulo.title = gruposDelRacimo.map(function(g) { return g.nombre; }).join(', ') +
+                ' (' + totalReportes + ' reporte' + (totalReportes === 1 ? '' : 's') + ') · tocá para acercar';
+            el.appendChild(circulo);
+            return el;
+        }
+
         let marcadoresNubes3D = [];
+        let ultimosGruposConCielo = [];
+        // Agrupa en "racimos" los marcadores que quedarían a menos de 40px
+        // en pantalla (la distancia real en píxeles depende del zoom
+        // actual, por eso se recalcula en cada 'moveend'). Un racimo de 1
+        // sola escuela se dibuja como siempre; uno de varias, como un
+        // círculo numerado que acerca el zoom al tocarlo.
         function agregarMarcadoresNubes(mapa, grupos) {
             marcadoresNubes3D.forEach(function(m) { m.remove(); });
             marcadoresNubes3D = [];
+            if (!grupos.length) return;
 
-            grupos.forEach(function(g) {
-                if (!g.ultimoCielo) return;
-                const octas = g.ultimoCielo.cielo.octas;
-                const esDespejado = octas <= 2;
-                // Un solo ícono por escuela (más grande cuantas más octas), no
-                // uno por octavo: con varias escuelas cerca, varios íconos por
-                // marcador se superponían entre escuelas vecinas.
-                const el = document.createElement('div');
-                el.className = 'marcador-cielo-3d';
-                el.style.position = 'relative';
-                const span = document.createElement('span');
-                span.textContent = esDespejado ? '☀️' : '☁️';
-                span.style.fontSize = (18 + octas * 2) + 'px';
-                el.appendChild(span);
-                if (g.ultimoCielo.foto_url) {
-                    const insigniaFoto = document.createElement('span');
-                    insigniaFoto.textContent = '📷';
-                    insigniaFoto.title = 'Este reporte tiene foto';
-                    insigniaFoto.style.cssText = 'position:absolute;top:-4px;right:-6px;font-size:12px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));';
-                    el.appendChild(insigniaFoto);
-                }
-                const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
-                    .setLngLat([g.lon, g.lat])
-                    .addTo(mapa);
-                const popup = new maplibregl.Popup({ offset: 20, closeButton: true, maxWidth: '240px' })
-                    .setDOMContent(construirPopupCielo(g));
-                el.addEventListener('click', function() { marcador.setPopup(popup).togglePopup(); });
-                marcadoresNubes3D.push(marcador);
+            const puntos = grupos.map(function(g) {
+                const p = mapa.project([g.lon, g.lat]);
+                return { g: g, x: p.x, y: p.y };
             });
+            // Se mide con la caja del marcador (ancho x alto en pantalla),
+            // no con la distancia entre los puntos centrales: dos marcadores
+            // alineados en diagonal pueden tener el centro lejos y igual
+            // pisarse, o estar "cerca" en línea recta y no tocarse en
+            // ningún eje.
+            // El marcador con su nombre ocupa ~64px de alto (36 del
+            // círculo + el nombre debajo), no solo los 36 del círculo: con
+            // una caja más baja, el nombre de uno llegaba a tapar el
+            // círculo del de al lado sin que se consideraran "pisados".
+            const ANCHO_RACIMO = 44, ALTO_RACIMO = 64;
+            const racimos = [];
+            const visitado = new Array(puntos.length).fill(false);
+            for (let i = 0; i < puntos.length; i++) {
+                if (visitado[i]) continue;
+                const racimo = [puntos[i]];
+                visitado[i] = true;
+                for (let j = i + 1; j < puntos.length; j++) {
+                    if (visitado[j]) continue;
+                    const dx = Math.abs(puntos[i].x - puntos[j].x), dy = Math.abs(puntos[i].y - puntos[j].y);
+                    if (dx < ANCHO_RACIMO && dy < ALTO_RACIMO) {
+                        racimo.push(puntos[j]);
+                        visitado[j] = true;
+                    }
+                }
+                racimos.push(racimo);
+            }
+
+            const marcadoresConNombre = [];
+            racimos.forEach(function(racimo) {
+                if (racimo.length === 1) {
+                    const g = racimo[0].g;
+                    const el = domMarcadorCielo(g);
+                    const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+                        .setLngLat([g.lon, g.lat])
+                        .addTo(mapa);
+                    el.addEventListener('click', function() {
+                        if (window.innerWidth < 640) {
+                            abrirHojaCielo(g, mapa);
+                            return;
+                        }
+                        // El popup se arma recién al tocar el marcador (no
+                        // antes): así usa la posición en pantalla actual
+                        // para decidir si conviene abrirlo hacia arriba o
+                        // hacia abajo, y cuánto espacio real tiene. El alto
+                        // máximo tiene que descontar, además del margen al
+                        // borde: el propio "offset" del Popup (lo aleja del
+                        // punto) y el relleno/flecha que MapLibre le agrega
+                        // alrededor del contenido (no se puede medir antes
+                        // de abrirlo, así que se usa un estimado generoso).
+                        const OFFSET_POPUP = 24, CHROME_POPUP = 30;
+                        const alto = mapa.getContainer().clientHeight;
+                        const ALTO_MARCADOR = 55, MARGEN_BORDE = 16, ALTO_MINIMO = 120;
+                        const puntoPantalla = mapa.project([g.lon, g.lat]);
+                        const abrirHaciaArriba = puntoPantalla.y > alto / 2;
+                        const espacioDisponible = abrirHaciaArriba
+                            ? (puntoPantalla.y - ALTO_MARCADOR - OFFSET_POPUP - CHROME_POPUP - MARGEN_BORDE)
+                            : (alto - puntoPantalla.y - OFFSET_POPUP - CHROME_POPUP - MARGEN_BORDE);
+                        const alturaMaxima = Math.max(ALTO_MINIMO, espacioDisponible);
+                        const popup = new maplibregl.Popup({
+                            offset: OFFSET_POPUP,
+                            closeButton: true,
+                            maxWidth: '260px',
+                            anchor: abrirHaciaArriba ? 'bottom' : 'top'
+                        }).setDOMContent(construirPopupCielo(g, mapa, alturaMaxima));
+                        popup.on('open', function() {
+                            const elPopup = popup.getElement();
+                            const cuerpoEl = elPopup.querySelector('.cuerpo-popup-cielo');
+                            const encabezadoEl = elPopup.querySelector('.encabezado-popup-cielo');
+                            if (!cuerpoEl) return;
+                            cuerpoEl.scrollTop = 0;
+                            // Con el encabezado ya medido de verdad (no
+                            // estimado), el cuerpo se queda exactamente con
+                            // lo que sobra: así entre los dos nunca superan
+                            // la altura máxima calculada arriba.
+                            if (encabezadoEl) {
+                                const altoCuerpo = Math.max(60, Math.round(alturaMaxima) - encabezadoEl.offsetHeight);
+                                cuerpoEl.style.maxHeight = altoCuerpo + 'px';
+                            }
+                        });
+                        marcador.setPopup(popup).togglePopup();
+                    });
+                    marcadoresNubes3D.push(marcador);
+                    const nombreEl = el.querySelector('.nombre-marcador-cielo');
+                    if (nombreEl) marcadoresConNombre.push({ x: racimo[0].x, y: racimo[0].y, nombreEl: nombreEl });
+                } else {
+                    const gruposDelRacimo = racimo.map(function(p) { return p.g; });
+                    const lon = racimo.reduce(function(s, p) { return s + p.g.lon; }, 0) / racimo.length;
+                    const lat = racimo.reduce(function(s, p) { return s + p.g.lat; }, 0) / racimo.length;
+                    const totalReportes = racimo.reduce(function(s, p) { return s + p.g.total; }, 0);
+                    const el = domMarcadorRacimoCielo(gruposDelRacimo, totalReportes);
+                    const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+                        .setLngLat([lon, lat])
+                        .addTo(mapa);
+                    el.addEventListener('click', function() {
+                        const bounds = new maplibregl.LngLatBounds();
+                        gruposDelRacimo.forEach(function(g) { bounds.extend([g.lon, g.lat]); });
+                        mapa.fitBounds(bounds, { padding: 80, maxZoom: 17, duration: PREFIERE_MENOS_MOVIMIENTO ? 0 : 800 });
+                    });
+                    marcadoresNubes3D.push(marcador);
+                }
+            });
+
+            // Nombres que se pisan (aunque no hayan quedado en el mismo
+            // racimo, como EP 20/EP 34 a ~50px: el círculo no llega a
+            // tocarse pero la etiqueta de 92px sí): se oculta el del que se
+            // evaluó después, ya que el de al lado sigue visible.
+            const ANCHO_NOMBRE = 92, ALTO_NOMBRE = 24;
+            for (let i = 0; i < marcadoresConNombre.length; i++) {
+                for (let j = i + 1; j < marcadoresConNombre.length; j++) {
+                    const a = marcadoresConNombre[i], b = marcadoresConNombre[j];
+                    if (b.nombreEl.style.display === 'none') continue;
+                    if (Math.abs(a.x - b.x) < ANCHO_NOMBRE && Math.abs(a.y - b.y) < ALTO_NOMBRE) {
+                        b.nombreEl.style.display = 'none';
+                    }
+                }
+            }
+        }
+        function recalcularMarcadoresNubes() {
+            if (mapa3D) agregarMarcadoresNubes(mapa3D, ultimosGruposConCielo);
         }
 
-        // Título grande armado con los datos del período elegido (últimos 7
-        // días, o un día puntual si se usó el selector de día): primero
-        // lluvia (lo más urgente de mostrar), si no el cielo más repetido.
+        // Tarjeta de título (máximo 2 renglones): una frase corta arriba
+        // ("Hoy: parcialmente nublado") y la escuela en chico abajo, armadas
+        // con los datos del período elegido (últimos 7 días, o un día puntual
+        // si se usó el selector de día). Primero lluvia (lo más urgente de
+        // mostrar), si no el cielo más repetido.
         function armarTituloMapa3D(grupos, reportes) {
-            const el = document.getElementById('titulo-mapa-3d');
-            const prefijoPeriodo = mapa3DDia ? 'Ese día' : 'Esta semana';
+            const elFrase = document.getElementById('titulo-mapa-3d-frase');
+            const elEscuela = document.getElementById('titulo-mapa-3d-escuela');
+            const prefijoPeriodo = mapa3DDia ? 'Ese día' : 'Hoy';
             const lluvias = reportes.filter(function(r) { return r.tipo === 'lluvia'; });
             if (lluvias.length > 0) {
-                el.textContent = prefijoPeriodo + ': ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                elFrase.textContent = prefijoPeriodo + ': ' + lluvias.length + ' reporte' + (lluvias.length === 1 ? '' : 's') + ' de lluvia';
+                elEscuela.textContent = '';
                 return;
             }
             const conCielo = grupos.filter(function(g) { return g.ultimoCielo; });
@@ -486,17 +677,17 @@
                 const porCategoria = {};
                 conCielo.forEach(function(g) {
                     const octas = g.ultimoCielo.cielo.octas;
-                    const cat = octas <= 2 ? 'cielo despejado' : octas <= 5 ? 'cielo parcialmente nublado' : 'cielo cubierto';
+                    const cat = octas <= 1 ? 'despejado' : octas <= 5 ? 'parcialmente nublado' : octas <= 7 ? 'muy nublado' : 'cubierto';
                     (porCategoria[cat] = porCategoria[cat] || []).push(g.nombre);
                 });
                 const categorias = Object.keys(porCategoria).sort(function(a, b) { return porCategoria[b].length - porCategoria[a].length; });
                 const top = categorias[0];
-                const escuelas = porCategoria[top].slice(0, 2).join(' y ');
-                const comoSeDice = mapa3DDia ? 'Ese día en las escuelas' : 'Hoy en las escuelas';
-                el.textContent = comoSeDice + ': ' + top + ' en ' + escuelas;
+                elFrase.textContent = prefijoPeriodo + ': ' + top;
+                elEscuela.textContent = porCategoria[top].slice(0, 2).join(' y ');
                 return;
             }
-            el.textContent = mapa3DDia ? 'Sin reportes aprobados ese día' : 'Así reportan el clima las escuelas del proyecto';
+            elFrase.textContent = mapa3DDia ? 'Sin reportes aprobados ese día' : 'Así reportan el clima las escuelas';
+            elEscuela.textContent = '';
         }
 
         // Vista simple (2D, Leaflet): mismo agrupado que el mapa 3D, para cuando
@@ -523,10 +714,25 @@
                 cont.appendChild(texto);
                 marcador.bindPopup(cont);
             });
+            if (grupos.length) {
+                // Mismo motivo que en ajustarVistaAGrupos (mapa 3D): la
+                // tarjeta de título/selector de día flota por encima de los
+                // dos mapas (este y el 3D), así que acá también hace falta
+                // más padding arriba para no taparle una escuela.
+                mapa.fitBounds(grupos.map(function(g) { return [g.lat, g.lon]; }), {
+                    paddingTopLeft: [50, window.innerWidth < 640 ? 150 : 130],
+                    paddingBottomRight: [50, 80],
+                    maxZoom: 12
+                });
+            }
         }
 
-        // Estilo del mapa base: Argenmap oscuro del IGN (o la versión clara,
-        // oscurecida a mano, si la oscura no estuviera disponible).
+        // Estilo del mapa base: Argenmap del IGN, claro u oscuro.
+        // "hayOscuro" ahora significa "usar el mapa oscuro ahora mismo" (de
+        // noche, o forzado con el botón 🌙/☀️), no solo "¿está disponible el
+        // tile oscuro?": de día se usa el claro tal cual, sin oscurecerlo a
+        // mano (antes se oscurecía el claro como reemplazo del oscuro cuando
+        // no estaba disponible; eso ya no tendría sentido de día).
         function estiloArgenmap(hayOscuro) {
             const capa = hayOscuro ? 'argenmap_oscuro' : 'capabaseargenmap';
             return {
@@ -546,29 +752,81 @@
                 layers: [{
                     id: 'argenmap',
                     type: 'raster',
-                    source: 'argenmap',
-                    paint: hayOscuro ? {} : {
-                        'raster-brightness-max': 0.45,
-                        'raster-saturation': -0.4,
-                        'raster-contrast': 0.1
-                    }
+                    source: 'argenmap'
                 }]
             };
         }
 
-        let mapa3D = null;
-        let rotandoMapa3D = false;
-        function iniciarRotacionLenta() {
-            if (PREFIERE_MENOS_MOVIMIENTO || rotandoMapa3D || !mapa3D) return;
-            rotandoMapa3D = true;
-            function paso() {
-                if (!rotandoMapa3D) return;
-                mapa3D.setBearing(mapa3D.getBearing() + 0.03);
-                requestAnimationFrame(paso);
-            }
-            requestAnimationFrame(paso);
+        // De noche (hora Argentina) se usa el mapa oscuro del IGN; de día, el
+        // claro. "modoOscuroManual" permite forzarlo con el botón 🌙/☀️
+        // (null = automático, según la hora).
+        function esDeNocheArgentina() {
+            const hora = Number(new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false
+            }).format(new Date()));
+            return hora < 7 || hora >= 20;
         }
-        function detenerRotacionLenta() { rotandoMapa3D = false; }
+        let hayTileOscuroDisponible = false;
+        let modoOscuroManual = null;
+        function hayQueMostrarOscuro() {
+            if (!hayTileOscuroDisponible) return false;
+            if (modoOscuroManual !== null) return modoOscuroManual;
+            return esDeNocheArgentina();
+        }
+
+        // Ajusta la cámara a las escuelas con reportes del período (al cargar
+        // y al cambiar de día/semana). Sin reportes, muestra el Gran La Plata.
+        // Recalcula los racimos recién cuando la cámara termina de moverse
+        // (moveend), no antes: mientras se mueve, los marcadores todavía
+        // están en su posición de pantalla anterior.
+        function ajustarVistaAGrupos(mapa, grupos) {
+            function alAsentarse() { recalcularMarcadoresNubes(); }
+            const sinAnimacion = PREFIERE_MENOS_MOVIMIENTO;
+            if (!grupos.length) {
+                if (sinAnimacion) { mapa.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9 }); alAsentarse(); }
+                else { mapa.flyTo({ center: CENTRO_MAPA_3D, zoom: 9, duration: 1200 }); mapa.once('moveend', alAsentarse); }
+                return;
+            }
+            const bounds = new maplibregl.LngLatBounds();
+            grupos.forEach(function(g) { bounds.extend([g.lon, g.lat]); });
+            // Padding asimétrico: arriba hay que dejarle lugar a la tarjeta
+            // de título + selector de día (más alto en celular, donde la
+            // tarjeta ocupa más ancho relativo y se envuelve más); si no,
+            // una escuela como San Vicente podía terminar tapada debajo.
+            const padding = { top: window.innerWidth < 640 ? 150 : 130, bottom: 80, left: 50, right: 50 };
+            mapa.fitBounds(bounds, { padding: padding, maxZoom: 12, duration: sinAnimacion ? 0 : 1200 });
+            if (sinAnimacion) alAsentarse();
+            else mapa.once('moveend', alAsentarse);
+        }
+
+        // Tema (claro/oscuro) de la tarjeta de título y del selector de día,
+        // a juego con el tile del mapa: de noche casi igual que antes
+        // (fondo oscuro semitransparente, texto blanco); de día, blanca casi
+        // opaca con texto oscuro (si no, con el tile claro quedaba sin
+        // contraste). Se llama una vez al iniciar y cada vez que se toca 🌙.
+        function actualizarTemaMapa3D(hayOscuro) {
+            const tarjeta = document.getElementById('tarjeta-titulo-mapa3d');
+            if (!tarjeta) return;
+            const frase = document.getElementById('titulo-mapa-3d-frase');
+            const escuela = document.getElementById('titulo-mapa-3d-escuela');
+            const label = document.getElementById('mapa-3d-dia-label');
+            const flechas = [document.getElementById('btn-mapa3d-dia-anterior'), document.getElementById('btn-mapa3d-dia-siguiente')];
+            if (hayOscuro) {
+                tarjeta.className = 'max-w-[62%] sm:max-w-xs rounded-2xl px-4 py-3 shadow-lg pointer-events-none bg-slate-900/85 backdrop-blur-sm';
+                frase.className = 'font-black leading-snug text-base md:text-xl line-clamp-2 text-white';
+                escuela.className = 'text-[11px] md:text-xs font-bold mt-1 truncate text-slate-300';
+                label.className = 'text-xs font-black px-3 py-1 rounded-full truncate text-white bg-black/40';
+                flechas.forEach(function(b) { b.className = 'font-black text-sm w-7 h-7 rounded-full transition shrink-0 text-white bg-white/20 hover:bg-white/30'; });
+            } else {
+                tarjeta.className = 'max-w-[62%] sm:max-w-xs rounded-2xl px-4 py-3 shadow-lg pointer-events-none bg-white/90 backdrop-blur-sm';
+                frase.className = 'font-black leading-snug text-base md:text-xl line-clamp-2 text-slate-900';
+                escuela.className = 'text-[11px] md:text-xs font-bold mt-1 truncate text-slate-500';
+                label.className = 'text-xs font-black px-3 py-1 rounded-full truncate text-slate-900 bg-slate-200';
+                flechas.forEach(function(b) { b.className = 'font-black text-sm w-7 h-7 rounded-full transition shrink-0 text-slate-700 bg-slate-200 hover:bg-slate-300'; });
+            }
+        }
+
+        let mapa3D = null;
 
         function iniciarMapa3D(hayOscuro, cuandoListo) {
             mapa3D = new maplibregl.Map({
@@ -584,9 +842,15 @@
             // Atribución compacta (un "ⓘ" que se despliega) en vez de la franja
             // de texto completa, que en el celular quedaba atrás del botón.
             mapa3D.addControl(new maplibregl.AttributionControl({ compact: true }));
-            ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(function(ev) {
-                mapa3D.on(ev, detenerRotacionLenta);
-            });
+            // La distancia en píxeles entre dos marcadores cambia con el
+            // zoom/paneo: hay que rearmar los racimos cada vez que la cámara
+            // termina de moverse (incluye el vuelo inicial y el fitBounds a
+            // las escuelas con reportes). Antes el mapa rotaba solo (bearing
+            // automático): eso iba desactualizando los racimos todo el
+            // tiempo sin que terminara nunca de "asentarse", además de marear
+            // y gastar batería; ahora el bearing queda fijo (-15) y quien
+            // quiera lo gira a mano con el mapa.
+            mapa3D.on('moveend', recalcularMarcadoresNubes);
             mapa3D.on('load', function() {
                 // pitch 12 (antes 28, antes de eso 50): con más inclinación,
                 // una columna lejos del centro de la cámara se ve corrida de
@@ -597,7 +861,6 @@
                     mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 12, bearing: -15 });
                 } else {
                     mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 12, bearing: -15, duration: 2500, curve: 1.4 });
-                    mapa3D.once('moveend', iniciarRotacionLenta);
                 }
                 cuandoListo();
             });
@@ -620,9 +883,15 @@
             const btnDiaAnterior = document.getElementById('btn-mapa3d-dia-anterior');
             const btnDiaSiguiente = document.getElementById('btn-mapa3d-dia-siguiente');
             const labelDia = document.getElementById('mapa-3d-dia-label');
+            const btnNoche = document.getElementById('btn-mapa3d-noche');
+            const btnLeyenda = document.getElementById('btn-mapa3d-leyenda');
+            const panelLeyenda = document.getElementById('panel-mapa3d-leyenda');
+
+            actualizarTemaMapa3D(false);
 
             if (!soportaWebGL) {
                 boton.classList.add('hidden');
+                btnNoche.classList.add('hidden');
                 document.getElementById('mapa-3d').classList.add('hidden');
                 document.getElementById('mapa-3d-simple').classList.remove('hidden');
             } else {
@@ -634,7 +903,27 @@
                     if (mostrando3D && mapaSimpleInstancia) setTimeout(function() { mapaSimpleInstancia.invalidateSize(); }, 50);
                     if (!mostrando3D && mapa3D) setTimeout(function() { mapa3D.resize(); }, 50);
                 });
+                btnNoche.addEventListener('click', function() {
+                    // Ciclo: automático (según la hora) -> forzar de día -> forzar de noche -> automático...
+                    modoOscuroManual = modoOscuroManual === null ? false : (modoOscuroManual === false ? true : null);
+                    actualizarBotonNoche();
+                    actualizarTemaMapa3D(hayQueMostrarOscuro());
+                    if (mapa3D) mapa3D.setStyle(estiloArgenmap(hayQueMostrarOscuro()));
+                });
             }
+
+            function actualizarBotonNoche() {
+                const oscuro = hayQueMostrarOscuro();
+                btnNoche.textContent = oscuro ? '☀️' : '🌙';
+                btnNoche.title = modoOscuroManual === null
+                    ? 'Automático (según la hora) · tocá para forzar ' + (oscuro ? 'de día' : 'de noche')
+                    : 'Forzado ' + (oscuro ? 'de noche' : 'de día') + ' · tocá para volver a automático';
+            }
+
+            btnLeyenda.addEventListener('click', function() { panelLeyenda.classList.toggle('hidden'); });
+            document.addEventListener('click', function(e) {
+                if (!panelLeyenda.contains(e.target) && e.target !== btnLeyenda) panelLeyenda.classList.add('hidden');
+            });
 
             function actualizarLabelDia() {
                 if (!mapa3DDia) {
@@ -663,8 +952,9 @@
                         armarTituloMapa3D(grupos, reportes);
                         pintarMapaSimple(grupos);
                         if (soportaWebGL && mapa3D) {
-                            agregarColumnas(mapa3D, grupos);
-                            agregarMarcadoresNubes(mapa3D, grupos);
+                            ultimosGruposConCielo = grupos.filter(function(g) { return g.ultimoCielo; });
+                            agregarMarcadoresNubes(mapa3D, ultimosGruposConCielo);
+                            ajustarVistaAGrupos(mapa3D, grupos);
                         }
                         estado.classList.add('hidden');
                         actualizarLabelDia();
@@ -690,7 +980,12 @@
                 fetch('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/argenmap_oscuro@EPSG%3A3857@png/0/0/0.png', { method: 'HEAD' })
                     .then(function(r) { return r.ok; })
                     .catch(function() { return false; })
-                    .then(function(hayOscuro) { iniciarMapa3D(hayOscuro, cargarDatos); });
+                    .then(function(disponible) {
+                        hayTileOscuroDisponible = disponible;
+                        actualizarBotonNoche();
+                        actualizarTemaMapa3D(hayQueMostrarOscuro());
+                        iniciarMapa3D(hayQueMostrarOscuro(), cargarDatos);
+                    });
             } else {
                 cargarDatos();
             }

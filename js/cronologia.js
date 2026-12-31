@@ -37,28 +37,8 @@
         const DIAS_SEMANA_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
         const FRANJAS_CRON = [['manana', '🌅'], ['tarde', '🌞'], ['noche', '🌙']];
 
-        // Nombres cortos fijos para la columna angosta de la grilla (recortar
-        // el nombre completo con "…" dejaba escuelas indistinguibles, ej. "EP
-        // N°23 (Los Ta…" y "EP N°20 / ES N°…"). Clave = "planilla" (el mismo
-        // valor del <select> del formulario, ver planillaAId/idAPlanilla).
-        const NOMBRE_CORTO_POR_PLANILLA = {
-            'EP 10': 'EP 10 Arditi',
-            'EP 2': 'EP 2 Monte Veloz',
-            'EP 20 / ES 7': 'EP 20 La Hermosura',
-            'EP 21': 'EP 21 Starace',
-            'EP 23 Bavio': 'EP 23 Bavío',
-            'EP 23 Los Talas': 'EP 23 Los Talas',
-            'EP 24': 'EP 24 Payró',
-            'EP 26': 'EP 26 Vergara',
-            'EP 27': 'EP 27 El Destino',
-            'EP 34': 'EP 34 Malagamba',
-            'San Vicente': 'San Vicente de Paul'
-        };
-        function nombreCortoEscuela(idEscuela, nombreCompleto) {
-            const planilla = idAPlanilla[idEscuela];
-            if (planilla && NOMBRE_CORTO_POR_PLANILLA[planilla]) return NOMBRE_CORTO_POR_PLANILLA[planilla];
-            return nombreCompleto || 'Otro lugar';
-        }
+        // nombreCortoEscuela (y su diccionario) se movieron a utils.js: los usa
+        // también el mapa de reportes, no solo la grilla de la cronología.
 
         function iconoDeReporte(r) {
             const el = document.createElement('span');

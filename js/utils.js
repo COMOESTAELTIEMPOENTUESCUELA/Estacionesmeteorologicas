@@ -16,6 +16,30 @@
             });
         }
 
+        // Nombres cortos fijos (recortar el nombre completo con "…" dejaba
+        // escuelas indistinguibles, ej. "EP N°23 (Los Ta…" y "EP N°20 / ES
+        // N°…"). Clave = "planilla" (el mismo valor del <select> del
+        // formulario, ver planillaAId/idAPlanilla). Lo usan la grilla de la
+        // cronología y los marcadores del mapa de reportes.
+        const NOMBRE_CORTO_POR_PLANILLA = {
+            'EP 10': 'EP 10 Arditi',
+            'EP 2': 'EP 2 Monte Veloz',
+            'EP 20 / ES 7': 'EP 20 La Hermosura',
+            'EP 21': 'EP 21 Starace',
+            'EP 23 Bavio': 'EP 23 Bavío',
+            'EP 23 Los Talas': 'EP 23 Los Talas',
+            'EP 24': 'EP 24 Payró',
+            'EP 26': 'EP 26 Vergara',
+            'EP 27': 'EP 27 El Destino',
+            'EP 34': 'EP 34 Malagamba',
+            'San Vicente': 'San Vicente de Paul'
+        };
+        function nombreCortoEscuela(idEscuela, nombreCompleto) {
+            const planilla = idAPlanilla[idEscuela];
+            if (planilla && NOMBRE_CORTO_POR_PLANILLA[planilla]) return NOMBRE_CORTO_POR_PLANILLA[planilla];
+            return nombreCompleto || 'Otro lugar';
+        }
+
         function capaArgenmap() {
             return L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png', {
                 attribution: 'Instituto Geográfico Nacional',
@@ -62,6 +86,7 @@
                 '<span>' + escaparHtml(sat.mensaje || '') + '</span><br>' +
                 (nuestras != null ? 'Ustedes vieron ' + nuestras + '/8: ' + barraOctas(nuestras) + '<br>' : '') +
                 'El satélite vio ' + sat.sat_octas + '/8: ' + barraOctas(sat.sat_octas) +
+                '<div style="font-size:9px;font-style:italic;color:#94a3b8;margin-top:4px;">GOES-19 (NOAA)</div>' +
                 '</div>';
         }
         // Versión en DOM (textContent, sin innerHTML): para los popups del
@@ -89,6 +114,10 @@
             const satEl = document.createElement('div');
             satEl.textContent = 'El satélite vio ' + sat.sat_octas + '/8: ' + barraOctas(sat.sat_octas);
             cont.appendChild(satEl);
+            const cita = document.createElement('div');
+            cita.style.cssText = 'font-size:9px;font-style:italic;color:#94a3b8;margin-top:4px;';
+            cita.textContent = 'GOES-19 (NOAA)';
+            cont.appendChild(cita);
             return cont;
         }
 
