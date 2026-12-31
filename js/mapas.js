@@ -394,7 +394,8 @@
         function construirPopupCielo(g, mapa, alturaMaxima) {
             const partes = construirContenidoCielo(g, mapa);
             const cont = document.createElement('div');
-            cont.style.cssText = 'max-height:' + Math.round(alturaMaxima) + 'px;width:230px;display:flex;flex-direction:column;';
+            cont.style.cssText = 'max-height:' + Math.round(alturaMaxima) + 'px;width:230px;display:flex;flex-direction:column;overflow:hidden;';
+            partes.encabezado.className = 'encabezado-popup-cielo';
             partes.encabezado.style.cssText += 'flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #e2e8f0;margin-bottom:8px;';
             partes.cuerpo.className = 'cuerpo-popup-cielo';
             // overflow-anchor:none evita que el navegador reacomode el
@@ -564,23 +565,41 @@
                         // El popup se arma recién al tocar el marcador (no
                         // antes): así usa la posición en pantalla actual
                         // para decidir si conviene abrirlo hacia arriba o
-                        // hacia abajo, y cuánto espacio real tiene.
+                        // hacia abajo, y cuánto espacio real tiene. El alto
+                        // máximo tiene que descontar, además del margen al
+                        // borde: el propio "offset" del Popup (lo aleja del
+                        // punto) y el relleno/flecha que MapLibre le agrega
+                        // alrededor del contenido (no se puede medir antes
+                        // de abrirlo, así que se usa un estimado generoso).
+                        const OFFSET_POPUP = 24, CHROME_POPUP = 30;
                         const alto = mapa.getContainer().clientHeight;
                         const ALTO_MARCADOR = 55, MARGEN_BORDE = 16, ALTO_MINIMO = 120;
                         const puntoPantalla = mapa.project([g.lon, g.lat]);
                         const abrirHaciaArriba = puntoPantalla.y > alto / 2;
                         const espacioDisponible = abrirHaciaArriba
-                            ? (puntoPantalla.y - ALTO_MARCADOR - MARGEN_BORDE)
-                            : (alto - puntoPantalla.y - MARGEN_BORDE);
+                            ? (puntoPantalla.y - ALTO_MARCADOR - OFFSET_POPUP - CHROME_POPUP - MARGEN_BORDE)
+                            : (alto - puntoPantalla.y - OFFSET_POPUP - CHROME_POPUP - MARGEN_BORDE);
+                        const alturaMaxima = Math.max(ALTO_MINIMO, espacioDisponible);
                         const popup = new maplibregl.Popup({
-                            offset: 24,
+                            offset: OFFSET_POPUP,
                             closeButton: true,
                             maxWidth: '260px',
                             anchor: abrirHaciaArriba ? 'bottom' : 'top'
-                        }).setDOMContent(construirPopupCielo(g, mapa, Math.max(ALTO_MINIMO, espacioDisponible)));
+                        }).setDOMContent(construirPopupCielo(g, mapa, alturaMaxima));
                         popup.on('open', function() {
-                            const cuerpoEl = popup.getElement().querySelector('.cuerpo-popup-cielo');
-                            if (cuerpoEl) cuerpoEl.scrollTop = 0;
+                            const elPopup = popup.getElement();
+                            const cuerpoEl = elPopup.querySelector('.cuerpo-popup-cielo');
+                            const encabezadoEl = elPopup.querySelector('.encabezado-popup-cielo');
+                            if (!cuerpoEl) return;
+                            cuerpoEl.scrollTop = 0;
+                            // Con el encabezado ya medido de verdad (no
+                            // estimado), el cuerpo se queda exactamente con
+                            // lo que sobra: así entre los dos nunca superan
+                            // la altura máxima calculada arriba.
+                            if (encabezadoEl) {
+                                const altoCuerpo = Math.max(60, Math.round(alturaMaxima) - encabezadoEl.offsetHeight);
+                                cuerpoEl.style.maxHeight = altoCuerpo + 'px';
+                            }
                         });
                         marcador.setPopup(popup).togglePopup();
                     });
@@ -735,17 +754,11 @@
 
         // Ajusta la cámara a las escuelas con reportes del período (al cargar
         // y al cambiar de día/semana). Sin reportes, muestra el Gran La Plata.
-        // Frena la rotación lenta antes de moverse (si no, un fitBounds
-        // lanzado mientras el vuelo de entrada todavía está animando puede
-        // dejar la cámara en una posición intermedia) y, una vez que la
-        // cámara termina de moverse, recalcula los racimos y recién ahí
-        // reanuda la rotación.
+        // Recalcula los racimos recién cuando la cámara termina de moverse
+        // (moveend), no antes: mientras se mueve, los marcadores todavía
+        // están en su posición de pantalla anterior.
         function ajustarVistaAGrupos(mapa, grupos) {
-            detenerRotacionLenta();
-            function alAsentarse() {
-                recalcularMarcadoresNubes();
-                iniciarRotacionLenta();
-            }
+            function alAsentarse() { recalcularMarcadoresNubes(); }
             const sinAnimacion = PREFIERE_MENOS_MOVIMIENTO;
             if (!grupos.length) {
                 if (sinAnimacion) { mapa.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9 }); alAsentarse(); }
@@ -787,18 +800,6 @@
         }
 
         let mapa3D = null;
-        let rotandoMapa3D = false;
-        function iniciarRotacionLenta() {
-            if (PREFIERE_MENOS_MOVIMIENTO || rotandoMapa3D || !mapa3D) return;
-            rotandoMapa3D = true;
-            function paso() {
-                if (!rotandoMapa3D) return;
-                mapa3D.setBearing(mapa3D.getBearing() + 0.03);
-                requestAnimationFrame(paso);
-            }
-            requestAnimationFrame(paso);
-        }
-        function detenerRotacionLenta() { rotandoMapa3D = false; }
 
         function iniciarMapa3D(hayOscuro, cuandoListo) {
             mapa3D = new maplibregl.Map({
@@ -814,13 +815,14 @@
             // Atribución compacta (un "ⓘ" que se despliega) en vez de la franja
             // de texto completa, que en el celular quedaba atrás del botón.
             mapa3D.addControl(new maplibregl.AttributionControl({ compact: true }));
-            ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(function(ev) {
-                mapa3D.on(ev, detenerRotacionLenta);
-            });
             // La distancia en píxeles entre dos marcadores cambia con el
             // zoom/paneo: hay que rearmar los racimos cada vez que la cámara
             // termina de moverse (incluye el vuelo inicial y el fitBounds a
-            // las escuelas con reportes).
+            // las escuelas con reportes). Antes el mapa rotaba solo (bearing
+            // automático): eso iba desactualizando los racimos todo el
+            // tiempo sin que terminara nunca de "asentarse", además de marear
+            // y gastar batería; ahora el bearing queda fijo (-15) y quien
+            // quiera lo gira a mano con el mapa.
             mapa3D.on('moveend', recalcularMarcadoresNubes);
             mapa3D.on('load', function() {
                 // pitch 12 (antes 28, antes de eso 50): con más inclinación,
@@ -832,7 +834,6 @@
                     mapa3D.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 12, bearing: -15 });
                 } else {
                     mapa3D.flyTo({ center: CENTRO_MAPA_3D, zoom: 9.8, pitch: 12, bearing: -15, duration: 2500, curve: 1.4 });
-                    mapa3D.once('moveend', iniciarRotacionLenta);
                 }
                 cuandoListo();
             });
