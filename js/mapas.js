@@ -326,11 +326,12 @@
             cuerpo.appendChild(filaOctasSol);
 
             const nube = NUBES.find(function(n) { return r.cielo.nubes.indexOf(n.slug) !== -1; });
+            const cieloDespejado = !nube && r.cielo.octas === 0;
             const filaNube = document.createElement('div');
             filaNube.style.cssText = 'text-align:center;margin-top:6px;margin-bottom:8px;';
             const nubeGrande = document.createElement('div');
             nubeGrande.style.cssText = 'font-size:14px;font-weight:900;color:#0f172a;line-height:1.3;';
-            nubeGrande.textContent = nube ? nube.real : '—';
+            nubeGrande.textContent = nube ? nube.real : (cieloDespejado ? '☀️ Cielo despejado' : '—');
             const nubeChica = document.createElement('div');
             nubeChica.style.cssText = 'font-size:9px;font-weight:700;color:#94a3b8;';
             nubeChica.textContent = nube ? nube.facil : '';
