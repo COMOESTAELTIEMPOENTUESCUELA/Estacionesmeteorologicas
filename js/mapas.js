@@ -390,14 +390,17 @@
 
         // Popup de escritorio: encabezado fijo arriba (nunca se desplaza,
         // así el nombre de la escuela siempre se ve) y solo el cuerpo con
-        // scroll propio.
-        function construirPopupCielo(g, mapa) {
-            const alturaMaxima = Math.round(mapa.getContainer().clientHeight * 0.7);
+        // scroll propio, arrancando siempre desde arriba.
+        function construirPopupCielo(g, mapa, alturaMaxima) {
             const partes = construirContenidoCielo(g, mapa);
             const cont = document.createElement('div');
-            cont.style.cssText = 'max-height:' + alturaMaxima + 'px;width:230px;display:flex;flex-direction:column;';
+            cont.style.cssText = 'max-height:' + Math.round(alturaMaxima) + 'px;width:230px;display:flex;flex-direction:column;';
             partes.encabezado.style.cssText += 'flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #e2e8f0;margin-bottom:8px;';
-            partes.cuerpo.style.cssText += 'flex:1 1 auto;overflow-y:auto;min-height:0;';
+            partes.cuerpo.className = 'cuerpo-popup-cielo';
+            // overflow-anchor:none evita que el navegador reacomode el
+            // scroll solo cuando la foto termina de cargar y cambia la
+            // altura del contenido.
+            partes.cuerpo.style.cssText += 'flex:1 1 auto;overflow-y:auto;overflow-anchor:none;min-height:0;';
             cont.appendChild(partes.encabezado);
             cont.appendChild(partes.cuerpo);
             return cont;
@@ -405,8 +408,11 @@
 
         // Celular (< 640px): en vez del popup de MapLibre (que en pantallas
         // chicas quedaba recortado), el detalle se muestra como una hoja que
-        // sube desde abajo. Mientras está abierta se oculta "Vista simple"
-        // para que no quede flotando encima.
+        // sube desde abajo. Mientras está abierta se ocultan del todo la
+        // tarjeta de título, el selector de día y "Vista simple" (no solo
+        // se los tapa con z-index): así la ✕ de la hoja no se mezcla con la
+        // ⓘ ni con ningún otro botón de arriba.
+        const IDS_OCULTAR_CON_HOJA = ['tarjeta-titulo-mapa3d', 'selector-dia-mapa3d', 'btn-vista-3d'];
         function abrirHojaCielo(g, mapa) {
             const hoja = document.getElementById('hoja-popup-cielo');
             const cuerpoHoja = document.getElementById('hoja-popup-cielo-cuerpo');
@@ -414,17 +420,21 @@
             cuerpoHoja.innerHTML = '';
             cuerpoHoja.appendChild(partes.encabezado);
             cuerpoHoja.appendChild(partes.cuerpo);
+            cuerpoHoja.scrollTop = 0;
             hoja.classList.remove('hidden');
-            const botonVista = document.getElementById('btn-vista-3d');
-            if (botonVista) {
-                botonVista.dataset.ocultoPorHoja = botonVista.classList.contains('hidden') ? '0' : '1';
-                botonVista.classList.add('hidden');
-            }
+            IDS_OCULTAR_CON_HOJA.forEach(function(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.dataset.ocultoPorHoja = el.classList.contains('hidden') ? '0' : '1';
+                el.classList.add('hidden');
+            });
         }
         function cerrarHojaCielo() {
             document.getElementById('hoja-popup-cielo').classList.add('hidden');
-            const botonVista = document.getElementById('btn-vista-3d');
-            if (botonVista && botonVista.dataset.ocultoPorHoja === '1') botonVista.classList.remove('hidden');
+            IDS_OCULTAR_CON_HOJA.forEach(function(id) {
+                const el = document.getElementById(id);
+                if (el && el.dataset.ocultoPorHoja === '1') el.classList.remove('hidden');
+            });
         }
         document.getElementById('btn-cerrar-hoja-cielo').addEventListener('click', cerrarHojaCielo);
 
@@ -515,7 +525,12 @@
                 const p = mapa.project([g.lon, g.lat]);
                 return { g: g, x: p.x, y: p.y };
             });
-            const DIST_RACIMO = 40;
+            // Se mide con la caja del marcador (ancho x alto en pantalla),
+            // no con la distancia entre los puntos centrales: dos marcadores
+            // alineados en diagonal pueden tener el centro lejos y igual
+            // pisarse, o estar "cerca" en línea recta y no tocarse en
+            // ningún eje.
+            const ANCHO_RACIMO = 40, ALTO_RACIMO = 40;
             const racimos = [];
             const visitado = new Array(puntos.length).fill(false);
             for (let i = 0; i < puntos.length; i++) {
@@ -524,8 +539,8 @@
                 visitado[i] = true;
                 for (let j = i + 1; j < puntos.length; j++) {
                     if (visitado[j]) continue;
-                    const dx = puntos[i].x - puntos[j].x, dy = puntos[i].y - puntos[j].y;
-                    if (Math.sqrt(dx * dx + dy * dy) < DIST_RACIMO) {
+                    const dx = Math.abs(puntos[i].x - puntos[j].x), dy = Math.abs(puntos[i].y - puntos[j].y);
+                    if (dx < ANCHO_RACIMO && dy < ALTO_RACIMO) {
                         racimo.push(puntos[j]);
                         visitado[j] = true;
                     }
@@ -541,11 +556,33 @@
                     const marcador = new maplibregl.Marker({ element: el, anchor: 'bottom' })
                         .setLngLat([g.lon, g.lat])
                         .addTo(mapa);
-                    const popup = new maplibregl.Popup({ offset: 24, closeButton: true, maxWidth: '260px' })
-                        .setDOMContent(construirPopupCielo(g, mapa));
                     el.addEventListener('click', function() {
-                        if (window.innerWidth < 640) abrirHojaCielo(g, mapa);
-                        else marcador.setPopup(popup).togglePopup();
+                        if (window.innerWidth < 640) {
+                            abrirHojaCielo(g, mapa);
+                            return;
+                        }
+                        // El popup se arma recién al tocar el marcador (no
+                        // antes): así usa la posición en pantalla actual
+                        // para decidir si conviene abrirlo hacia arriba o
+                        // hacia abajo, y cuánto espacio real tiene.
+                        const alto = mapa.getContainer().clientHeight;
+                        const ALTO_MARCADOR = 55, MARGEN_BORDE = 16, ALTO_MINIMO = 120;
+                        const puntoPantalla = mapa.project([g.lon, g.lat]);
+                        const abrirHaciaArriba = puntoPantalla.y > alto / 2;
+                        const espacioDisponible = abrirHaciaArriba
+                            ? (puntoPantalla.y - ALTO_MARCADOR - MARGEN_BORDE)
+                            : (alto - puntoPantalla.y - MARGEN_BORDE);
+                        const popup = new maplibregl.Popup({
+                            offset: 24,
+                            closeButton: true,
+                            maxWidth: '260px',
+                            anchor: abrirHaciaArriba ? 'bottom' : 'top'
+                        }).setDOMContent(construirPopupCielo(g, mapa, Math.max(ALTO_MINIMO, espacioDisponible)));
+                        popup.on('open', function() {
+                            const cuerpoEl = popup.getElement().querySelector('.cuerpo-popup-cielo');
+                            if (cuerpoEl) cuerpoEl.scrollTop = 0;
+                        });
+                        marcador.setPopup(popup).togglePopup();
                     });
                     marcadoresNubes3D.push(marcador);
                     const nombreEl = el.querySelector('.nombre-marcador-cielo');
@@ -569,13 +606,15 @@
             });
 
             // Nombres que se pisan (aunque no hayan quedado en el mismo
-            // racimo): se oculta el del que se evaluó después, ya que el de
-            // al lado sigue visible.
+            // racimo, como EP 20/EP 34 a ~50px: el círculo no llega a
+            // tocarse pero la etiqueta de 92px sí): se oculta el del que se
+            // evaluó después, ya que el de al lado sigue visible.
+            const ANCHO_NOMBRE = 92, ALTO_NOMBRE = 24;
             for (let i = 0; i < marcadoresConNombre.length; i++) {
                 for (let j = i + 1; j < marcadoresConNombre.length; j++) {
                     const a = marcadoresConNombre[i], b = marcadoresConNombre[j];
                     if (b.nombreEl.style.display === 'none') continue;
-                    if (Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 22) {
+                    if (Math.abs(a.x - b.x) < ANCHO_NOMBRE && Math.abs(a.y - b.y) < ALTO_NOMBRE) {
                         b.nombreEl.style.display = 'none';
                     }
                 }
@@ -696,15 +735,28 @@
 
         // Ajusta la cámara a las escuelas con reportes del período (al cargar
         // y al cambiar de día/semana). Sin reportes, muestra el Gran La Plata.
+        // Frena la rotación lenta antes de moverse (si no, un fitBounds
+        // lanzado mientras el vuelo de entrada todavía está animando puede
+        // dejar la cámara en una posición intermedia) y, una vez que la
+        // cámara termina de moverse, recalcula los racimos y recién ahí
+        // reanuda la rotación.
         function ajustarVistaAGrupos(mapa, grupos) {
+            detenerRotacionLenta();
+            function alAsentarse() {
+                recalcularMarcadoresNubes();
+                iniciarRotacionLenta();
+            }
+            const sinAnimacion = PREFIERE_MENOS_MOVIMIENTO;
             if (!grupos.length) {
-                if (PREFIERE_MENOS_MOVIMIENTO) mapa.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9 });
-                else mapa.flyTo({ center: CENTRO_MAPA_3D, zoom: 9, duration: 1200 });
+                if (sinAnimacion) { mapa.jumpTo({ center: CENTRO_MAPA_3D, zoom: 9 }); alAsentarse(); }
+                else { mapa.flyTo({ center: CENTRO_MAPA_3D, zoom: 9, duration: 1200 }); mapa.once('moveend', alAsentarse); }
                 return;
             }
             const bounds = new maplibregl.LngLatBounds();
             grupos.forEach(function(g) { bounds.extend([g.lon, g.lat]); });
-            mapa.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: PREFIERE_MENOS_MOVIMIENTO ? 0 : 1200 });
+            mapa.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: sinAnimacion ? 0 : 1200 });
+            if (sinAnimacion) alAsentarse();
+            else mapa.once('moveend', alAsentarse);
         }
 
         // Tema (claro/oscuro) de la tarjeta de título y del selector de día,

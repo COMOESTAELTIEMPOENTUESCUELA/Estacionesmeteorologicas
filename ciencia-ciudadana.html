@@ -164,8 +164,12 @@
 
                 <!-- Celular (<640px): el detalle de un reporte de cielo se abre
                      como una hoja desde abajo (bottom sheet), no como popup de
-                     MapLibre (que en pantallas chicas quedaba recortado). -->
-                <div id="hoja-popup-cielo" class="hidden absolute inset-x-0 bottom-0 z-30 bg-white rounded-t-3xl shadow-2xl flex flex-col" style="height:60%;">
+                     MapLibre (que en pantallas chicas quedaba recortado).
+                     z-index bien alto y "top:auto" a propósito: tiene que
+                     quedar siempre pegada al borde inferior, por encima de
+                     la tarjeta de título y de los botones 🌙/ⓘ (que además
+                     se ocultan mientras está abierta, ver abrirHojaCielo). -->
+                <div id="hoja-popup-cielo" class="hidden absolute inset-x-0 bottom-0 z-40 bg-white rounded-t-3xl shadow-2xl flex flex-col" style="top:auto;height:60%;">
                     <div class="flex items-center justify-between gap-3 px-4 py-3 border-b-2 border-slate-100 shrink-0">
                         <strong class="text-slate-800 text-sm">Detalle del reporte</strong>
                         <button id="btn-cerrar-hoja-cielo" type="button" class="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-full transition" title="Cerrar">✕</button>
