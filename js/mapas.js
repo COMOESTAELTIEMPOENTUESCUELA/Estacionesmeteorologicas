@@ -462,7 +462,16 @@
         function domMarcadorCielo(g) {
             const el = document.createElement('div');
             el.className = 'marcador-cielo-3d';
-            el.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;';
+            // Sin "position" acá: este div es el que se le pasa a
+            // maplibregl.Marker, que depende de que SU "position:absolute"
+            // (puesto por la librería vía la clase .maplibregl-marker) no
+            // esté pisado. Un "position:relative" acá lo saca del
+            // posicionamiento absoluto y lo deja en el flujo normal del
+            // documento, corrido por los marcadores anteriores (así
+            // aparecían escuelas a decenas de km de su lugar real). Lo que
+            // necesite posicionarse relativo a este marcador (la insignia
+            // "+N") lo hace respecto del anillo, no de este elemento.
+            el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
 
             const anillo = document.createElement('div');
             anillo.style.cssText = 'position:relative;width:36px;height:36px;border-radius:50%;padding:3px;box-shadow:0 2px 6px rgba(0,0,0,.35);' + estiloAnilloOctas(g);
@@ -531,7 +540,11 @@
             // alineados en diagonal pueden tener el centro lejos y igual
             // pisarse, o estar "cerca" en línea recta y no tocarse en
             // ningún eje.
-            const ANCHO_RACIMO = 40, ALTO_RACIMO = 40;
+            // El marcador con su nombre ocupa ~64px de alto (36 del
+            // círculo + el nombre debajo), no solo los 36 del círculo: con
+            // una caja más baja, el nombre de uno llegaba a tapar el
+            // círculo del de al lado sin que se consideraran "pisados".
+            const ANCHO_RACIMO = 44, ALTO_RACIMO = 64;
             const racimos = [];
             const visitado = new Array(puntos.length).fill(false);
             for (let i = 0; i < puntos.length; i++) {
@@ -701,7 +714,15 @@
                 marcador.bindPopup(cont);
             });
             if (grupos.length) {
-                mapa.fitBounds(grupos.map(function(g) { return [g.lat, g.lon]; }), { padding: [50, 50], maxZoom: 12 });
+                // Mismo motivo que en ajustarVistaAGrupos (mapa 3D): la
+                // tarjeta de título/selector de día flota por encima de los
+                // dos mapas (este y el 3D), así que acá también hace falta
+                // más padding arriba para no taparle una escuela.
+                mapa.fitBounds(grupos.map(function(g) { return [g.lat, g.lon]; }), {
+                    paddingTopLeft: [50, window.innerWidth < 640 ? 150 : 130],
+                    paddingBottomRight: [50, 80],
+                    maxZoom: 12
+                });
             }
         }
 
@@ -767,7 +788,12 @@
             }
             const bounds = new maplibregl.LngLatBounds();
             grupos.forEach(function(g) { bounds.extend([g.lon, g.lat]); });
-            mapa.fitBounds(bounds, { padding: 70, maxZoom: 12, duration: sinAnimacion ? 0 : 1200 });
+            // Padding asimétrico: arriba hay que dejarle lugar a la tarjeta
+            // de título + selector de día (más alto en celular, donde la
+            // tarjeta ocupa más ancho relativo y se envuelve más); si no,
+            // una escuela como San Vicente podía terminar tapada debajo.
+            const padding = { top: window.innerWidth < 640 ? 150 : 130, bottom: 80, left: 50, right: 50 };
+            mapa.fitBounds(bounds, { padding: padding, maxZoom: 12, duration: sinAnimacion ? 0 : 1200 });
             if (sinAnimacion) alAsentarse();
             else mapa.once('moveend', alAsentarse);
         }
